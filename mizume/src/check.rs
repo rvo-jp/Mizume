@@ -22,8 +22,8 @@ use crate::model::{
     ApprovedPostcondition, ArchivePin, BYTE_LIMIT, CAbiType, CArgument, CBufferResult,
     CLengthEncoding, CResourceBorrow, CSignature, CSignatureRef, Delegation, FORMAT, FileEffect,
     FileEffectPolicy, FilePermission, FileReadLimit, Graph, Id, Input, LineIndexKind, Literal,
-    MAX_PROTECTED_INPUTS, Membership, Node, PublicationSource, ReturnValue, Role, Type, USAGE_EXIT,
-    valid_fixture_argument,
+    MAX_PROTECTED_INPUTS, Membership, Node, PublicationSource, RecordFrame, ReturnValue, Role,
+    Type, USAGE_EXIT, valid_fixture_argument,
 };
 use publication::CheckedPublication;
 use serde::Serialize;
@@ -280,6 +280,29 @@ pub(crate) fn field_projection(graph: &Graph, function: Id, field: Id) -> Option
         .record_fields(*record)?
         .contains(&field)
         .then_some((*result, *ty))
+}
+
+pub(crate) fn record_frame_input(
+    graph: &Graph,
+    function: Id,
+    frame: &RecordFrame,
+) -> Option<(usize, Id)> {
+    let Node::Function {
+        params,
+        returns: Type::Record(record),
+        ..
+    } = graph.nodes.get(&function)?
+    else {
+        return None;
+    };
+    let slot = params
+        .iter()
+        .position(|&parameter| parameter == frame.from)?;
+    let fields = graph.record_fields(*record)?;
+    (matches!(graph.nodes.get(&frame.from), Some(Node::Parameter { ty: Type::Record(input), .. }) if input == record)
+        && frame.except.windows(2).all(|pair| pair[0] != pair[1])
+        && frame.except.iter().all(|field| fields.contains(field)))
+        .then_some((slot, *record))
 }
 
 pub(crate) fn delegation_wrapper(graph: &Graph, target: Id) -> Id {
@@ -1805,6 +1828,16 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                                 {
                                     analysis.error("invalid_postcondition", id,
                                         "retain a determination over distinct parameters and an optional scalar result field of one supported public function");
+                                }
+                            }
+                            ApprovedPostcondition::KeepsFields { keeps_fields } => {
+                                if !*retained
+                                    || !public_function
+                                    || !matches!(targets.as_slice(), [target]
+                                    if record_frame_input(graph, *target, keeps_fields).is_some())
+                                {
+                                    analysis.error("invalid_postcondition", id,
+                                        "retain a record field condition for one public function with the same input and result record and distinct exceptions from that record");
                                 }
                             }
                         }

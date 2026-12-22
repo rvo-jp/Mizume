@@ -6,9 +6,11 @@ use super::{alignment::AlignedBase, result_equivalence};
 use crate::{
     diagnostic::Diagnostic,
     kernel::{Outcome, failure},
-    model::{ApprovedPostcondition, DeterminedResult, Graph, Id, Node},
+    model::{ApprovedPostcondition, DeterminedResult, Graph, Id, Node, RecordFrame},
     model::{same_function_dependencies, same_function_slice},
-    native::equivalence::{DeterminationVerifier, Postcondition, proves_same_result},
+    native::equivalence::{
+        DeterminationVerifier, Postcondition, proves_same_result, verify_record_frame,
+    },
 };
 use composition::Composition;
 use module_groups::ModuleGroups;
@@ -59,6 +61,9 @@ enum Condition {
         base_predicate: Id,
     },
     Determined(DeterminedResult),
+    KeepsFields {
+        keeps_fields: RecordFrame,
+    },
 }
 
 impl Condition {
@@ -68,7 +73,7 @@ impl Condition {
                 base_commit,
                 base_predicate,
             } => Some((base_commit, *base_predicate)),
-            Self::Determined(_) => None,
+            Self::Determined(_) | Self::KeepsFields { .. } => None,
         }
     }
 }
@@ -383,6 +388,7 @@ fn obligations<'a>(
                     base_predicate: *predicate,
                 },
                 ApprovedPostcondition::Determined(result) => Condition::Determined(result.clone()),
+                ApprovedPostcondition::KeepsFields { keeps_fields } => Condition::KeepsFields { keeps_fields: keeps_fields.clone() },
             };
             let relevant = functions.iter().copied().filter(move |function| {
                 !matches!(selection, Selection::Affected(impacted) if !impacted.contains(function))
@@ -450,6 +456,17 @@ pub(crate) fn check_postconditions(
                         inferred_total: Vec::new(),
                     }),
                     result,
+                };
+            }
+            Condition::KeepsFields { keeps_fields } => {
+                return Check {
+                    requirement,
+                    function,
+                    module: *module,
+                    condition: condition.clone(),
+                    reused: false,
+                    composition: None,
+                    result: verify_record_frame(candidate, function, keeps_fields),
                 };
             }
         };

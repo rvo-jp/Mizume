@@ -1585,3 +1585,89 @@ fn a_proven_field_determination_can_support_callers_without_covering_other_field
     );
     assert_eq!(std::fs::read(&path).unwrap(), committed);
 }
+
+#[test]
+fn a_retained_record_frame_protects_fields_added_after_it_was_approved() {
+    if !solver_available() {
+        return;
+    }
+    let _native = native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("policy.spg.json");
+    let component = json!({"format":1,"nodes":{
+        "1":{"kind":"module","name":"policies","functions":[6],"exports":[6]},
+        "2":{"kind":"record_type","name":"policy","fields":[3,4]},
+        "3":{"kind":"record_field","name":"days_retained","ty":"i32"},
+        "4":{"kind":"record_field","name":"period_seconds","ty":"i32"},
+        "6":{"kind":"function","name":"amend","params":[7,8],"body":9,"result":10,"returns":{"record":2}},
+        "7":{"kind":"parameter","name":"baseline","ty":{"record":2}},
+        "8":{"kind":"parameter","name":"days","ty":"i32"},
+        "9":{"kind":"block","statements":[]},
+        "10":{"kind":"record_update","record":2,"base":11,"fields":[{"field":3,"value":12}]},
+        "11":{"kind":"read","binding":7},
+        "12":{"kind":"read","binding":8},
+        "15":{"kind":"requirement","targets":[6],"retained":true,
+            "statement":"An amendment can change only retention days",
+            "postcondition":{"keeps_fields":{"from":7,"except":[3]}}}
+    }});
+    std::fs::write(
+        dir.path().join("policy.component.json"),
+        serde_json::to_vec(&component).unwrap(),
+    )
+    .unwrap();
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-11-25");
+    let (error, first) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":0,"verify":true,"edits":[
+            {"op":"assemble_component","component":"policy.component.json","symbols":[2,3,4,10,11,12,15]}
+        ]}),
+    );
+    assert!(!error, "{first}");
+    let symbols = &first["refactorings"][0]["assembled_component"]["symbols"];
+    let checks = json!([symbols["15"]]);
+    assert_eq!(first["verified_postconditions"], checks);
+    let (error, overview) = tool(&mut mcp, "overview", json!({}));
+    assert!(!error, "{overview}");
+    let new_field = overview["next_id"].as_u64().unwrap();
+    let (error, evolved) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":[
+            {"op":"insert","node":{"kind":"record_field","name":"quota","ty":"i32"}},
+            {"op":"replace","id":symbols["2"],"node":{
+                "kind":"record_type","name":"policy","fields":[new_field,symbols["3"],symbols["4"]]
+            }}
+        ]}),
+    );
+    assert!(!error, "{evolved}");
+    assert_eq!(evolved["verified_postconditions"], checks);
+    let committed = std::fs::read(&path).unwrap();
+    let (error, overview) = tool(&mut mcp, "overview", json!({}));
+    assert!(!error, "{overview}");
+    let new_value = overview["next_id"].as_u64().unwrap();
+    let (error, changed) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":2,"verify":true,"edits":[
+            {"op":"insert","node":{"kind":"i32","value":0}},
+            {"op":"replace","id":symbols["10"],"node":{
+                "kind":"record_update","record":symbols["2"],"base":symbols["11"],
+                "fields":[{"field":symbols["3"],"value":symbols["12"]},{"field":new_field,"value":new_value}]
+            }}
+        ]}),
+    );
+    assert!(
+        error && super::super::diagnostic(&changed, "postcondition_failed"),
+        "{changed}"
+    );
+    let proof = &changed["diagnostics"][0]["postcondition"];
+    assert_eq!(proof["requirement"], symbols["15"]);
+    let field = new_field.to_string();
+    assert_ne!(
+        proof["inputs"][0]["fields"][&field],
+        proof["result"]["fields"][&field]
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), committed);
+}

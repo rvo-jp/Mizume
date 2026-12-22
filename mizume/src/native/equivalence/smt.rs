@@ -1198,6 +1198,43 @@ pub(super) fn domain_query(
     Ok(Some((query, strategy)))
 }
 
+pub(super) fn record_frame_query(
+    graph: &Graph,
+    function: Id,
+    signature: &Boundary,
+    from: usize,
+    retained: &[Id],
+) -> Lowered<String> {
+    let mut lower = Lower::new(graph, "frame");
+    lower.function(function, 0)?;
+    let arguments = arguments(signature);
+    let mut query = preamble(signature, &arguments, &[&lower.definitions]);
+    output_terms(
+        &mut query, AFTER, &mut lower, function, signature, &arguments, None,
+    )?;
+    let ValueShape::Record { fields, .. } = &signature.returns else {
+        unreachable!("a checked record frame returns the same record as its input");
+    };
+    let mut differences = Vec::new();
+    for field in retained {
+        let input = field_symbol(&arguments[from], *field);
+        let output = field_symbol(AFTER, *field);
+        for ((prior, _), (next, _)) in fields[field]
+            .scalars(&input)
+            .into_iter()
+            .zip(fields[field].scalars(&output))
+        {
+            differences.push(format!("(distinct {prior} {next})"));
+        }
+    }
+    if differences.is_empty() {
+        query.push_str("(assert false)\n");
+    } else {
+        writeln!(query, "(assert (or {}))", differences.join(" ")).unwrap();
+    }
+    Ok(query)
+}
+
 fn differing_outputs(before: &ValueShape, after: &ValueShape) -> String {
     let before_scalars = before.scalars(BEFORE);
     let after_scalars = after.scalars(AFTER);

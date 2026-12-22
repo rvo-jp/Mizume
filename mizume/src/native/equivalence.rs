@@ -13,6 +13,7 @@ mod shape;
 pub(crate) use integer_holes::{Assignment, MAX_HOLES, fit_integer_holes};
 pub(crate) use postcondition::{
     DeterminationVerifier, Postcondition, proves_postcondition_group, verify_postcondition,
+    verify_record_frame,
 };
 pub(crate) use smt::AbstractCaller;
 mod smt;

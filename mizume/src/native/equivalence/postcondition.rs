@@ -7,8 +7,9 @@ use super::{
     solver,
 };
 use crate::{
+    check::record_frame_input,
     kernel::{Outcome, failure},
-    model::{Graph, Id, Input, Literal, ReturnValue, Type},
+    model::{Graph, Id, Input, Literal, RecordFrame, ReturnValue, Type},
 };
 pub(crate) use determination::DeterminationVerifier;
 use serde::Serialize;
@@ -38,6 +39,61 @@ pub(crate) enum Postcondition {
 pub(crate) struct ComparedRun {
     inputs: Vec<Input>,
     result: ReturnValue,
+}
+
+pub(crate) fn verify_record_frame(
+    graph: &Graph,
+    function: Id,
+    frame: &RecordFrame,
+) -> Postcondition {
+    let (from, record) =
+        record_frame_input(graph, function, frame).expect("validated record frame");
+    let signature = match Boundary::for_function(graph, function) {
+        Ok(signature) => signature,
+        Err(issue) => return unsupported("candidate", issue),
+    };
+    let retained: Vec<_> = graph
+        .record_fields(record)
+        .expect("validated record")
+        .iter()
+        .copied()
+        .filter(|field| frame.except.binary_search(field).is_err())
+        .collect();
+    let query = match smt::record_frame_query(graph, function, &signature, from, &retained) {
+        Ok(query) => query,
+        Err(issue) => return unsupported("candidate", issue),
+    };
+    match solver::solve(
+        query,
+        &signature,
+        &[(AFTER, &signature.returns)],
+        solver::Strategy::Equality,
+        solver::Purpose::Verification,
+    ) {
+        Ok(None) => Postcondition::Satisfied,
+        Ok(Some(mut witness)) => {
+            let result = witness.outputs.pop().expect("one requested record result");
+            let (Input::Record { fields: prior, .. }, ReturnValue::Record { fields: after, .. }) =
+                (&witness.inputs[from], &result)
+            else {
+                unreachable!("a checked record frame compares records");
+            };
+            if retained.iter().any(|field| prior[field] != after[field])
+                && replay(graph, function, &witness.inputs, &result)
+            {
+                Postcondition::Violated {
+                    inputs: witness.inputs,
+                    result,
+                    comparison: None,
+                }
+            } else {
+                Postcondition::Inconclusive {
+                    reason: "native_witness_not_confirmed",
+                }
+            }
+        }
+        Err(reason) => Postcondition::Inconclusive { reason },
+    }
 }
 
 pub(crate) fn proves_postcondition_group(

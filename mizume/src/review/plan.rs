@@ -131,7 +131,7 @@ impl PreparedPlan {
                         .verified_result_equivalence
                         .binary_search(&check.id)
                         .is_err())
-                || (check.kinds.postcondition
+                || (check.kinds.postcondition.is_some()
                     && proofs
                         .verified_postconditions
                         .binary_search(&check.id)

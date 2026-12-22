@@ -144,7 +144,7 @@ impl Requirement {
             runtime_output_commit: checks.publish_output,
             preserve_reference: checks.reference_policy,
             result_equivalence: checks.result_equivalence,
-            postcondition: checks.postcondition,
+            postcondition: checks.postcondition.is_some(),
         })
     }
 }

@@ -1845,22 +1845,34 @@ pub enum ApprovedPostcondition {
         predicate: Id,
     },
     Determined(DeterminedResult),
+    KeepsFields {
+        keeps_fields: RecordFrame,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DeterminedResult {
-    #[serde(deserialize_with = "sorted_formals")]
+    #[serde(deserialize_with = "sorted_ids")]
     #[schemars(extend("uniqueItems" = true))]
     pub determined_by: Vec<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub field: Option<Id>,
 }
 
-fn sorted_formals<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<Id>, D::Error> {
-    let mut formals = Vec::<Id>::deserialize(deserializer)?;
-    formals.sort_unstable();
-    Ok(formals)
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RecordFrame {
+    pub from: Id,
+    #[serde(deserialize_with = "sorted_ids")]
+    #[schemars(extend("uniqueItems" = true))]
+    pub except: Vec<Id>,
+}
+
+fn sorted_ids<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<Id>, D::Error> {
+    let mut ids = Vec::<Id>::deserialize(deserializer)?;
+    ids.sort_unstable();
+    Ok(ids)
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -3684,17 +3696,27 @@ macro_rules! node_edges {
                     }
                     _ => {}
                 }
-                if let Some(ApprovedPostcondition::Determined(DeterminedResult {
-                    determined_by,
-                    field,
-                })) = postcondition.$borrow()
-                {
-                    for parameter in determined_by {
-                        $reference!(parameter);
+                match postcondition.$borrow() {
+                    Some(ApprovedPostcondition::Determined(DeterminedResult {
+                        determined_by,
+                        field,
+                    })) => {
+                        for parameter in determined_by {
+                            $reference!(parameter);
+                        }
+                        if let Some(field) = field {
+                            $reference!(field);
+                        }
                     }
-                    if let Some(field) = field {
-                        $reference!(field);
+                    Some(ApprovedPostcondition::KeepsFields {
+                        keeps_fields: RecordFrame { from, except },
+                    }) => {
+                        $reference!(from);
+                        for field in except {
+                            $reference!(field);
+                        }
                     }
+                    _ => {}
                 }
                 if let Some(spec) = delegation {
                     match spec {
@@ -3945,8 +3967,14 @@ pub(crate) struct RequirementChecks {
     parameter_flow: bool,
     pub(crate) reference_policy: bool,
     pub(crate) result_equivalence: bool,
-    pub(crate) postcondition: bool,
-    determined_result: bool,
+    pub(crate) postcondition: Option<PostconditionKind>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum PostconditionKind {
+    Predicate,
+    Determined,
+    KeepsFields,
 }
 
 impl RequirementChecks {
@@ -3967,7 +3995,7 @@ impl RequirementChecks {
     }
 
     pub(crate) fn has_saved_condition(self) -> bool {
-        self.structural() || self.result_equivalence || self.postcondition
+        self.structural() || self.result_equivalence || self.postcondition.is_some()
     }
 }
 
@@ -4036,11 +4064,11 @@ impl Node {
             parameter_flow: parameter_flow.is_some(),
             reference_policy: *preserve_reference,
             result_equivalence: preserve_result_from.is_some(),
-            postcondition: postcondition.is_some(),
-            determined_result: matches!(
-                postcondition.as_deref(),
-                Some(ApprovedPostcondition::Determined(_))
-            ),
+            postcondition: postcondition.as_deref().map(|condition| match condition {
+                ApprovedPostcondition::Predicate { .. } => PostconditionKind::Predicate,
+                ApprovedPostcondition::Determined(_) => PostconditionKind::Determined,
+                ApprovedPostcondition::KeepsFields { .. } => PostconditionKind::KeepsFields,
+            }),
         })
     }
 
@@ -4350,9 +4378,14 @@ impl Node {
             postcondition: Some(postcondition),
             ..
         } = self
-            && let ApprovedPostcondition::Determined(result) = postcondition.as_mut()
         {
-            result.determined_by.sort_unstable();
+            match postcondition.as_mut() {
+                ApprovedPostcondition::Determined(result) => result.determined_by.sort_unstable(),
+                ApprovedPostcondition::KeepsFields { keeps_fields } => {
+                    keeps_fields.except.sort_unstable()
+                }
+                ApprovedPostcondition::Predicate { .. } => {}
+            }
         }
     }
 }
