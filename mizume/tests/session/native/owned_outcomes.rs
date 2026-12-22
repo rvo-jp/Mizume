@@ -1,0 +1,169 @@
+use super::{Session, diagnostic, empty_block, fs, native_process_guard};
+use serde_json::{Value, json};
+use std::{path::Path, process::Command};
+
+fn read(session: &mut Session, binding: &Value) -> Value {
+    session.insert(json!({"kind":"read","binding":binding}))
+}
+
+#[test]
+fn a_returned_outcome_publishes_only_its_success_and_can_be_read_inside_a_match() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = Session::open(&temp.path().join("report.spg.json"));
+    session.ok(json!({"op":"begin","revision":0}));
+    let accepted =
+        session.insert(json!({"kind":"sum_variant","name":"Ready","payload":"owned_bytes"}));
+    let declined = session.insert(json!({"kind":"sum_variant","name":"Declined","payload":"i32"}));
+    let outcome = session
+        .insert(json!({"kind":"sum_type","name":"ReportOutcome","variants":[accepted,declined]}));
+    let outcome_type = json!({"sum":outcome});
+
+    let path = session.insert(json!({"kind":"parameter","name":"path","ty":"path"}));
+    let input = read(&mut session, &path);
+    let buffer = session.insert(json!({"kind":"byte_buffer","name":"report","source":input}));
+    let result = session.insert(json!({"kind":"seal_bytes","buffer":buffer}));
+    let body = session.insert(json!({"kind":"block","statements":[buffer]}));
+    let load = session.insert(json!({"kind":"function","name":"load","params":[path],
+        "body":body,"result":result,"returns":"owned_bytes"}));
+
+    let source = session.insert(json!({"kind":"parameter","name":"source","ty":"path"}));
+    let eligible = session.insert(json!({"kind":"parameter","name":"eligible","ty":"bool"}));
+    let input = read(&mut session, &source);
+    let call = session.insert(json!({"kind":"call","function":load,"args":[input]}));
+    let yes =
+        session.insert(json!({"kind":"sum_value","sum":outcome,"variant":accepted,"payload":call}));
+    let reason = session.insert(json!({"kind":"i32","value":17}));
+    let no = session
+        .insert(json!({"kind":"sum_value","sum":outcome,"variant":declined,"payload":reason}));
+    let decision = read(&mut session, &eligible);
+    let result = session.insert(json!({"kind":"if_value","condition":decision,
+        "when_true":yes,"when_false":no,"returns":outcome_type}));
+    let body = empty_block(&mut session);
+    let producer = session.insert(
+        json!({"kind":"function","name":"produce","params":[source,eligible],
+        "body":body,"result":result,"returns":outcome_type}),
+    );
+
+    let destination = session.insert(json!({"kind":"parameter","name":"destination","ty":"path"}));
+    let cli = session.insert(
+        json!({"kind":"command_line","entry":producer,"output":destination,
+        "help":"report SOURCE ELIGIBLE DESTINATION\n"}),
+    );
+    let candidate = session.insert(json!({"kind":"parameter","name":"candidate","ty":"byte_view"}));
+    let view = read(&mut session, &candidate);
+    let length = session.insert(json!({"kind":"view_len","view":view}));
+    let maximum = session.insert(json!({"kind":"size","value":8}));
+    let accepts = session
+        .insert(json!({"kind":"binary","op":"size_less_than","left":length,"right":maximum}));
+    let body = empty_block(&mut session);
+    let verifier = session.insert(
+        json!({"kind":"function","name":"verify_report","params":[candidate],
+        "body":body,"result":accepts,"returns":"bool"}),
+    );
+    let publication = session.insert(
+        json!({"kind":"requirement","targets":[producer],"retained":true,
+        "statement":"Publish only the accepted report",
+        "publish_output_on_success":{"destination":destination,"protect_completed_input_reads":true,
+            "verify_candidate":{"function":verifier}}}),
+    );
+    session.ok(json!({"op":"set_entry","entry":producer}));
+    session.ok(json!({"op":"commit"}));
+    let binary = temp.path().join("report");
+    session.ok(json!({"op":"compile","output":binary}));
+
+    let source_path = temp.path().join("source");
+    let output = temp.path().join("output");
+    fs::write(&output, b"past").unwrap();
+    let run = |eligible: &str, output: &Path| {
+        Command::new(&binary)
+            .arg(&source_path)
+            .arg(eligible)
+            .arg(output)
+            .output()
+            .unwrap()
+    };
+    assert_eq!(run("false", &output).status.code(), Some(65));
+    assert_eq!(run("true", &output).status.code(), Some(74));
+    assert_eq!(fs::read(&output).unwrap(), b"past");
+    fs::write(&source_path, b"report").unwrap();
+    assert!(run("true", &output).status.success());
+    assert_eq!(fs::read(&output).unwrap(), b"report");
+    assert_eq!(run("true", &source_path).status.code(), Some(65));
+    fs::write(&source_path, b"report too long").unwrap();
+    assert_eq!(run("true", &output).status.code(), Some(65));
+    assert_eq!(fs::read(&output).unwrap(), b"report");
+
+    session.ok(json!({"op":"begin","revision":1}));
+    session.ok(json!({"op":"set_requirement_retained","id":publication,"retained":false}));
+    session.ok(json!({"op":"remove","id":publication}));
+    session.ok(json!({"op":"remove","id":cli}));
+    session.ok(json!({"op":"remove","id":destination}));
+    let source = session.insert(json!({"kind":"parameter","name":"source","ty":"path"}));
+    let eligible = session.insert(json!({"kind":"parameter","name":"eligible","ty":"bool"}));
+    let argument = read(&mut session, &source);
+    let decision = read(&mut session, &eligible);
+    let completed =
+        session.insert(json!({"kind":"call","function":producer,"args":[argument,decision]}));
+    let borrowed = session.insert(json!({"kind":"parameter","name":"data","ty":"byte_view"}));
+    let data = read(&mut session, &borrowed);
+    let length = session.insert(json!({"kind":"view_len","view":data}));
+    let length = session.insert(json!({"kind":"size_low_i32","value":length}));
+    let reason = session.insert(json!({"kind":"parameter","name":"reason","ty":"i32"}));
+    let reason_value = read(&mut session, &reason);
+    let inspected = session.insert(
+        json!({"kind":"match_sum","sum":outcome,"value":completed,"returns":"i32",
+        "arms":[{"variant":accepted,"binding":borrowed,"result":length},
+            {"variant":declined,"binding":reason,"result":reason_value}]}),
+    );
+    let body = empty_block(&mut session);
+    let consumer = session.insert(
+        json!({"kind":"function","name":"inspect","params":[source,eligible],
+        "body":body,"result":inspected,"returns":"i32"}),
+    );
+    session.ok(json!({"op":"set_entry","entry":consumer}));
+    session.ok(json!({"op":"commit"}));
+    let inspect = temp.path().join("inspect");
+    session.ok(json!({"op":"compile","output":inspect}));
+    assert_eq!(
+        Command::new(&inspect)
+            .arg(&source_path)
+            .arg("true")
+            .status()
+            .unwrap()
+            .code(),
+        Some(15)
+    );
+    assert_eq!(
+        Command::new(&inspect)
+            .arg(&source_path)
+            .arg("false")
+            .status()
+            .unwrap()
+            .code(),
+        Some(17)
+    );
+
+    session.ok(json!({"op":"begin","revision":2}));
+    let argument = read(&mut session, &source);
+    let decision = read(&mut session, &eligible);
+    let unreceived =
+        session.insert(json!({"kind":"call","function":producer,"args":[argument,decision]}));
+    let discard = session.insert(json!({"kind":"discard","value":unreceived}));
+    session.ok(json!({"op":"replace","id":body,"node":{"kind":"block","statements":[discard]}}));
+    assert!(diagnostic(
+        &session.ask(json!({"op":"commit"})),
+        "unbound_owned_outcome"
+    ));
+    session.ok(json!({"op":"rollback"}));
+
+    session.ok(json!({"op":"begin","revision":2}));
+    let stored = session.insert(json!({"kind":"record_field","name":"copy","ty":outcome_type}));
+    session.insert(json!({"kind":"record_type","name":"Storage","fields":[stored]}));
+    assert!(diagnostic(
+        &session.ask(json!({"op":"commit"})),
+        "owned_outcome_type"
+    ));
+    session.ok(json!({"op":"rollback"}));
+    session.close();
+}

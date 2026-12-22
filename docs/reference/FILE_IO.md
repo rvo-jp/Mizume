@@ -411,7 +411,7 @@ Kernel はその値を前提に分岐と呼び出しをたどり、条件式自�
 
 #### 戻り値のバイト列を発行する
 
-`owned_bytes` を返す関数を実行入口にする場合、`command_line.output` は、その関数の仮引数とは別に作成した `path` 型の `parameter` のID。`publish_output_on_success` は同じIDを発行先に指定する。この例では52が生成関数、14が生成に渡す入力、19がCLIだけが受け取る発行先。
+`owned_bytes` またはバイト列を所有する直和型を返す関数を実行入口にする場合、`command_line.output` は、その関数の仮引数とは別に作成した `path` 型の `parameter` のID。`publish_output_on_success` は同じIDを発行先に指定する。この例では52が生成関数、14が生成に渡す入力、19がCLIだけが受け取る発行先。
 
 ```json
 {"kind":"command_line","entry":52,"output":19,"positionals":[14,19],"help":"report INPUT OUTPUT\n"}
@@ -419,6 +419,8 @@ Kernel はその値を前提に分岐と呼び出しをたどり、条件式自�
 ```
 
 実行入口から名前付きファイルへの書込みを拒否し、入口の戻り値を処理系が確定する。`verify_candidate` を指定した場合、検査関数は最初に返されたバイト列を読取り専用の `byte_view` として受け取り、その後に `arguments` を受け取る。合格したバイト列だけをファイルの置換へ渡す。不合格は一時出力を作る前に終了値65を返す。[追加引数とパス保護の条件](#検査してから候補を発行する)を適用する。 `overview` の `entry_contract` では、この発行先を `returned_output` に示す。 [所有するバイト列](DESIGN.md#確定したバイト列を関数から返す)
+
+直和型では `owned_bytes` を持つ種類を発行する。他の種類が選ばれた場合は、検査やファイルの準備をせず終了値65を返す。 [所有する結果と失敗の値](DESIGN.md#バイト列を所有する結果を返す)
 
 #### 入力への上書きを拒否する
 

@@ -8,6 +8,7 @@ use std::{fs, process::Command};
 mod file_observation;
 mod input_capture;
 mod owned_bytes;
+mod owned_outcomes;
 mod returned_output;
 
 #[test]

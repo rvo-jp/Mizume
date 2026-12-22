@@ -163,7 +163,17 @@ pub(super) fn llvm(
 pub(super) fn uses_byte_storage(node: &Node) -> bool {
     matches!(
         node,
-        Node::ByteBuffer { .. } | Node::WithBytes { .. } | Node::WithFileBytes { .. }
+        Node::ByteBuffer { .. }
+            | Node::WithBytes { .. }
+            | Node::WithFileBytes { .. }
+            | Node::Function {
+                returns: Type::OwnedBytes,
+                ..
+            }
+            | Node::SumVariant {
+                payload: Some(Type::OwnedBytes),
+                ..
+            }
     )
 }
 
@@ -265,10 +275,6 @@ pub(crate) fn functions<'a>(
             Node::WithLineIndex { .. } => {
                 uses_line_index = true;
             }
-            Node::Function {
-                returns: Type::OwnedBytes,
-                ..
-            } => uses_buffers = true,
             Node::WithFileInput { .. } => {
                 uses_file_ranges = true;
             }

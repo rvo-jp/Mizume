@@ -15,7 +15,7 @@ pub(crate) use command_line::{
 pub(crate) use dependencies::{same_function_dependencies, same_function_slice};
 pub(crate) use node_table::{DeclarationKind, NodeTable};
 pub(crate) use publication::{
-    OutputPaths, OutputPublication, OutputVerification, PublicationSuccess,
+    OutputPaths, OutputPublication, OutputVerification, PublicationSuccess, ReturnedArtifact,
 };
 pub(crate) use stream_check::StreamCheck;
 
@@ -4220,6 +4220,26 @@ impl Graph {
         match self.nodes.get(&id)? {
             Node::SumType { variants, .. } => Some(variants),
             _ => None,
+        }
+    }
+
+    pub(crate) fn owned_bytes_variant(&self, sum: Id) -> Option<Id> {
+        self.sum_variants(sum)?.iter().copied().find(|variant| {
+            matches!(
+                self.nodes.get(variant),
+                Some(Node::SumVariant {
+                    payload: Some(Type::OwnedBytes),
+                    ..
+                })
+            )
+        })
+    }
+
+    pub(crate) fn can_own_bytes(&self, ty: Type) -> bool {
+        match ty {
+            Type::OwnedBytes => true,
+            Type::Sum(sum) => self.owned_bytes_variant(sum).is_some(),
+            _ => false,
         }
     }
 

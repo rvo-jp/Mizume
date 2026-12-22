@@ -20,7 +20,7 @@ use crate::model::{
     ArchivePin, BYTE_LIMIT, CAbiType, CArgument, CBufferResult, CLengthEncoding, CResourceBorrow,
     CSignature, CSignatureRef, Delegation, FORMAT, FileEffect, FileEffectPolicy, FilePermission,
     FileReadLimit, Graph, Id, Input, LineIndexKind, Literal, MAX_PROTECTED_INPUTS, Membership,
-    Node, OutputPaths, PublicationSuccess, ReturnValue, Role, Type, USAGE_EXIT,
+    Node, OutputPaths, PublicationSuccess, ReturnValue, ReturnedArtifact, Role, Type, USAGE_EXIT,
     valid_fixture_argument,
 };
 use serde::Serialize;
@@ -588,6 +588,9 @@ fn sum_fixture_matches(
     complete: bool,
     private: bool,
 ) -> bool {
+    if graph.owned_bytes_variant(value.sum).is_some() {
+        return false;
+    }
     match (
         graph.sum_payload(value.sum, value.variant),
         value.payload.as_deref(),
@@ -686,7 +689,7 @@ pub(crate) struct CheckedPublication {
     requirement: Id,
     pub(crate) paths: OutputPaths,
     pub(crate) success: Option<PublicationSuccess>,
-    pub(crate) returned_artifact: bool,
+    pub(crate) returned_artifact: Option<ReturnedArtifact>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -882,9 +885,10 @@ fn check_publication_paths(
         .filter(|entry| targets == [entry.entry]);
     let is_path = |id| interface.is_some_and(|entry| entry.is_path_argument(id));
     let inputs = &paths.protect_inputs;
-    let returned_artifact =
-        interface.is_some_and(|entry| entry.publishes_returned_bytes(paths.destination));
-    if !is_path(paths.destination) && !returned_artifact {
+    let returned_artifact = interface
+        .filter(|entry| entry.publishes_returned_bytes(paths.destination))
+        .and_then(|entry| graph.returned_artifact(entry.entry));
+    if !is_path(paths.destination) && returned_artifact.is_none() {
         analysis.error(
             "invalid_output_commit",
             requirement,
@@ -948,7 +952,7 @@ fn check_publication_verifier(
             && (ty != Type::Path || output.protect_inputs.contains(&argument)))
         .then_some(ty)
     });
-    let candidate_type = if publication.returned_artifact {
+    let candidate_type = if publication.returned_artifact.is_some() {
         Type::ByteView
     } else {
         Type::Path
@@ -964,7 +968,7 @@ fn check_publication_verifier(
     ) || !types.is_some_and(|types| {
         signature_matches(graph, verify.function, Type::Bool, types.into_iter())
     }) {
-        let signature = if publication.returned_artifact {
+        let signature = if publication.returned_artifact.is_some() {
             "select a Boolean verifier receiving the returned read-only bytes, then any selected entry arguments"
         } else {
             "select a Boolean verifier that receives the candidate path, any returned evidence, then the selected entry arguments"
@@ -1039,7 +1043,7 @@ fn check_output_commit(graph: &Graph, publication: &CheckedPublication, analysis
         FilePermission::Any(FileEffect::Read),
         FilePermission::Any(FileEffect::ReadRelative),
     ]);
-    if !publication.returned_artifact {
+    if publication.returned_artifact.is_none() {
         allowed.insert(FilePermission::Parameter {
             effect: FileEffect::Write,
             parameter: publication.paths.destination,
@@ -1052,7 +1056,7 @@ fn check_output_commit(graph: &Graph, publication: &CheckedPublication, analysis
             let mut diagnostic = Diagnostic::new(
                 "output_commit_invalid_path",
                 requirement,
-                if publication.returned_artifact {
+                if publication.returned_artifact.is_some() {
                     "return the output bytes without writing to any file"
                 } else {
                     "each write must use the output passed by the selected entry parameter"
@@ -1304,7 +1308,7 @@ impl<'a> Buildable<'a> {
             || self
                 .transactional_output
                 .as_ref()
-                .is_some_and(|output| output.returned_artifact);
+                .is_some_and(|output| output.returned_artifact.is_some());
         (report_broken_pipe, report_file_limit)
     }
 
@@ -1375,14 +1379,15 @@ pub(crate) fn entry_types(graph: &Graph, entry: Id) -> Option<Vec<Type>> {
         let variant = output
             .verify_candidate
             .and_then(|verify| verify.success_variant);
-        match returns {
-            Type::OwnedBytes
-                if variant.is_none()
-                    && graph.entry_interface().is_some_and(|entry| {
-                        entry.publishes_returned_bytes(output.destination)
-                    }) => {}
-            Type::Sum(_) if variant.is_some() => {}
-            _ => return None,
+        let returned = variant.is_none()
+            && graph
+                .entry_interface()
+                .is_some_and(|entry| entry.publishes_returned_bytes(output.destination))
+            && graph.returned_artifact(entry).is_some();
+        let staged =
+            matches!(returns, Type::Sum(_)) && variant.is_some() && !graph.can_own_bytes(*returns);
+        if !(returned || staged) {
+            return None;
         }
     }
     i32::try_from(params.len()).ok()?.checked_add(1)?;
@@ -1476,14 +1481,21 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 "type must reference a choice declaration",
             );
         }
-        if let Some(Type::Sum(sum)) = node.declared_type()
-            && graph.sum_variants(sum).is_none()
-        {
-            analysis.error(
-                "invalid_sum_type",
-                id,
-                "type must reference a sum declaration",
-            );
+        if let Some(Type::Sum(sum)) = node.declared_type() {
+            if graph.sum_variants(sum).is_none() {
+                analysis.error(
+                    "invalid_sum_type",
+                    id,
+                    "type must reference a sum declaration",
+                );
+            } else if graph.owned_bytes_variant(sum).is_some()
+                && !matches!(
+                    node,
+                    Node::Function { .. } | Node::IfValue { .. } | Node::Hole { .. }
+                )
+            {
+                analysis.error("owned_outcome_type", id, "return a byte-owning outcome without storing or passing it as a copyable value");
+            }
         }
         match node {
             Node::NativeArchive {
@@ -3231,17 +3243,48 @@ impl Checker<'_> {
         }
     }
 
-    fn owned_bytes_use(&self, expression: Id) -> Option<OwnedBytesUse> {
-        let parent = self.graph.incoming().parent(expression)?;
-        match self.graph.nodes[&parent] {
-            Node::Function {
-                result,
-                returns: Type::OwnedBytes,
-                ..
-            } if result == expression => Some(OwnedBytesUse::Return),
-            Node::WithBytes { value, .. } if value == expression => Some(OwnedBytesUse::Scope),
-            _ => None,
+    fn owned_bytes_use(&self, mut expression: Id, mut ty: Type) -> Option<OwnedBytesUse> {
+        for _ in 0..MAX_DEPTH {
+            let parent = self.graph.incoming().parent(expression)?;
+            match self.graph.nodes[&parent] {
+                Node::Function {
+                    result, returns, ..
+                } if result == expression && returns == ty => {
+                    return Some(OwnedBytesUse::Return);
+                }
+                Node::WithBytes { value, .. } if value == expression && ty == Type::OwnedBytes => {
+                    return Some(OwnedBytesUse::Scope);
+                }
+                Node::MatchSum { sum, value, .. }
+                    if value == expression
+                        && ty == Type::Sum(sum)
+                        && self.graph.owned_bytes_variant(sum).is_some() =>
+                {
+                    return Some(OwnedBytesUse::Scope);
+                }
+                Node::SumValue {
+                    sum,
+                    variant,
+                    payload: Some(payload),
+                } if payload == expression
+                    && ty == Type::OwnedBytes
+                    && self.graph.owned_bytes_variant(sum) == Some(variant) =>
+                {
+                    ty = Type::Sum(sum);
+                }
+                Node::IfValue {
+                    when_true,
+                    when_false,
+                    returns,
+                    ..
+                } if matches!(ty, Type::Sum(_))
+                    && returns == ty
+                    && [when_true, when_false].contains(&expression) => {}
+                _ => return None,
+            }
+            expression = parent;
         }
+        None
     }
 
     fn expect(&mut self, id: Id, expected: Type, scope: &Scope) {
@@ -3986,11 +4029,11 @@ impl Checker<'_> {
                 }
             }
             Node::SealBytes { buffer } => {
-                if self.owned_bytes_use(id) != Some(OwnedBytesUse::Return) {
+                if self.owned_bytes_use(id, Type::OwnedBytes) != Some(OwnedBytesUse::Return) {
                     self.analysis.error(
                         "unbound_owned_bytes",
                         id,
-                        "seal a mutable byte buffer as the direct owned result of the function",
+                        "seal a mutable byte buffer at the function's return boundary",
                     );
                 }
                 self.expect_mutable_buffer(id, *buffer, scope)
@@ -5008,12 +5051,19 @@ impl Checker<'_> {
             }
             return None;
         };
-        if *returns == Type::OwnedBytes && self.owned_bytes_use(id).is_none() {
-            self.analysis.error(
-                "unbound_owned_bytes",
-                id,
-                "receive an owned byte value in with_bytes or return it directly to the caller",
-            );
+        if self.graph.can_own_bytes(*returns) && self.owned_bytes_use(id, *returns).is_none() {
+            let (code, message) = if matches!(returns, Type::Sum(_)) {
+                (
+                    "unbound_owned_outcome",
+                    "receive the byte-owning outcome in match_sum or return ownership to the caller",
+                )
+            } else {
+                (
+                    "unbound_owned_bytes",
+                    "receive an owned byte value in with_bytes or return it to the caller",
+                )
+            };
+            self.analysis.error(code, id, message);
         }
         if !scope.resources.is_empty() {
             let effects = EffectIndex::of(self.graph, false);

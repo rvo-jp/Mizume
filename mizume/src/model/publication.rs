@@ -35,6 +35,12 @@ pub(crate) struct PublicationSuccess {
     pub evidence: Type,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum ReturnedArtifact {
+    Bytes,
+    Outcome { sum: Id, success: Id },
+}
+
 impl OutputVerification {
     pub(crate) fn success(&self, graph: &Graph, entry: Id) -> Option<PublicationSuccess> {
         let variant = self.success_variant?;
@@ -161,6 +167,23 @@ impl Node {
 }
 
 impl Graph {
+    pub(crate) fn returned_artifact(&self, function: Id) -> Option<ReturnedArtifact> {
+        match self.nodes.get(&function)? {
+            Node::Function {
+                returns: Type::OwnedBytes,
+                ..
+            } => Some(ReturnedArtifact::Bytes),
+            Node::Function {
+                returns: Type::Sum(sum),
+                ..
+            } => Some(ReturnedArtifact::Outcome {
+                sum: *sum,
+                success: self.owned_bytes_variant(*sum)?,
+            }),
+            _ => None,
+        }
+    }
+
     pub(crate) fn entry_publication(&self) -> Option<(Id, OutputPaths)> {
         let entry = self.entry?;
         self.nodes.iter().find_map(|(&id, node)| match node {

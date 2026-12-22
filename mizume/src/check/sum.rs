@@ -1,5 +1,5 @@
 //! A sum value can be constructed only with the payload of its single chosen variant.
-use super::{Analysis, Checker, Scope};
+use super::{Analysis, Checker, OwnedBytesUse, Scope};
 use crate::model::{Graph, Id, MAX_SUM_VARIANTS, Node, SumArm, Type};
 use std::collections::BTreeSet;
 
@@ -21,17 +21,38 @@ pub(super) fn check_definition<'a>(
             "name a distinct sum with one to sixteen variants",
         );
     }
+    let owned = variants
+        .iter()
+        .filter(|variant| {
+            matches!(
+                graph.nodes.get(variant),
+                Some(Node::SumVariant {
+                    payload: Some(Type::OwnedBytes),
+                    ..
+                })
+            )
+        })
+        .count();
+    if owned > 1 {
+        analysis.error(
+            "multiple_owned_outcomes",
+            id,
+            "choose a single byte-owning variant for a returned outcome",
+        );
+    }
     let mut names = BTreeSet::new();
     for &variant in variants {
         if let Some(Node::SumVariant { name, payload }) = graph.nodes.get(&variant)
             && (name.trim().is_empty()
                 || !names.insert(name)
-                || !payload.is_none_or(|ty| ty.is_native_scalar() || matches!(ty, Type::Record(_))))
+                || !payload.is_none_or(|ty| {
+                    ty.is_native_scalar() || matches!(ty, Type::Record(_) | Type::OwnedBytes)
+                }))
         {
             analysis.error(
                 "invalid_sum_variant",
                 variant,
-                "use a distinct nonempty name and an optional scalar or record payload",
+                "use a distinct nonempty name and an optional scalar, record or owned byte payload",
             );
         }
     }
@@ -46,6 +67,15 @@ impl Checker<'_> {
         payload: Option<Id>,
         scope: &Scope,
     ) -> Option<Type> {
+        if self.graph.owned_bytes_variant(sum).is_some()
+            && self.owned_bytes_use(id, Type::Sum(sum)) != Some(OwnedBytesUse::Return)
+        {
+            self.analysis.error(
+                "unbound_owned_outcome",
+                id,
+                "return the outcome directly from its function",
+            );
+        }
         match (self.graph.sum_payload(sum, variant), payload) {
             (Some(Some(ty)), Some(value)) => self.expect(value, ty, scope),
             (Some(None), None) => {}
@@ -116,7 +146,12 @@ impl Checker<'_> {
                     continue;
                 }
                 let mut local = scope.clone();
-                self.check_read_parameter(binding, ty, "invalid_match_binding", &mut local);
+                let observed = if ty == Type::OwnedBytes {
+                    Type::ByteView
+                } else {
+                    ty
+                };
+                self.check_read_parameter(binding, observed, "invalid_match_binding", &mut local);
                 self.expect(arm.result, returns, &local);
             } else {
                 self.expect(arm.result, returns, scope);

@@ -22,10 +22,7 @@ pub(super) fn check(
     else {
         unreachable!("checked command-line role");
     };
-    let Some(Node::Function {
-        params, returns, ..
-    }) = graph.nodes.get(entry)
-    else {
+    let Some(Node::Function { params, .. }) = graph.nodes.get(entry) else {
         analysis.error(
             "invalid_command_line",
             id,
@@ -54,7 +51,7 @@ pub(super) fn check(
         if let Some(Node::Parameter { name, .. }) = parameter {
             check_display_name(analysis, *output, name);
         }
-        if *returns != Type::OwnedBytes
+        if graph.returned_artifact(*entry).is_none()
             || !matches!(parameter, Some(Node::Parameter { ty: Type::Path, .. }))
             || !graph
                 .entry_publication()
@@ -101,6 +98,9 @@ pub(super) fn check(
             else {
                 return false;
             };
+            if graph.owned_bytes_variant(*sum).is_some() {
+                return false;
+            }
             signature_matches(
                 graph,
                 parser.function,

@@ -2,7 +2,10 @@ use super::lower::{byte_constant, emit_buffer_view, llvm_type, sums::emit_payloa
 use crate::{
     check::Buildable,
     effects::{EffectIndex, ReadBudgets},
-    model::{CliArgumentParser, CliChoice, Graph, Id, Node, OutputVerification, Type, USAGE_EXIT},
+    model::{
+        CliArgumentParser, CliChoice, Graph, Id, Node, OutputVerification, ReturnedArtifact, Type,
+        USAGE_EXIT,
+    },
 };
 use std::{collections::BTreeMap, fmt::Write};
 
@@ -169,7 +172,8 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
     }
     let publication = program.transactional_output();
     let deferred = publication.map(|publication| &publication.paths);
-    let returned_artifact = publication.filter(|output| output.returned_artifact);
+    let returned_artifact =
+        publication.and_then(|output| output.returned_artifact.map(|artifact| (output, artifact)));
     let staged_verifier = deferred
         .filter(|_| returned_artifact.is_none())
         .and_then(|paths| paths.verify_candidate.as_ref());
@@ -211,12 +215,12 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
     }
     let success = publication.and_then(|publication| publication.success.as_ref());
     let arguments = operands.join(", ");
-    let evidence = if let Some(out) = returned_artifact {
+    let evidence = if let Some((out, artifact)) = returned_artifact {
         let index = path_index(out.paths.destination);
         emit_returned_artifact(
             ir,
-            &arguments,
-            entry,
+            program,
+            artifact,
             index,
             out.paths.verify_candidate.as_ref(),
             &operands,
@@ -284,14 +288,42 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
 
 fn emit_returned_artifact(
     ir: &mut String,
-    arguments: &str,
-    entry: Id,
+    program: &Buildable<'_>,
+    artifact: ReturnedArtifact,
     destination_index: usize,
     verification: Option<&OutputVerification>,
     operands: &[String],
     argument_index: impl Fn(Id) -> usize,
 ) {
-    writeln!(ir, "  %artifact = call ptr @mizume.fn.{entry}({arguments})").unwrap();
+    let entry = program.entry();
+    let arguments = operands.join(", ");
+    let accepted = match artifact {
+        ReturnedArtifact::Bytes => {
+            writeln!(ir, "  %artifact = call ptr @mizume.fn.{entry}({arguments})").unwrap();
+            "true".to_owned()
+        }
+        ReturnedArtifact::Outcome { sum, success } => {
+            writeln!(
+                ir,
+                "  %artifact_outcome = call {} @mizume.fn.{entry}({arguments})",
+                llvm_type(Type::Sum(sum))
+            )
+            .unwrap();
+            emit_payload_check(
+                program.graph(),
+                ir,
+                sum,
+                success,
+                "artifact_outcome",
+                "artifact",
+            )
+        }
+    };
+    writeln!(
+        ir,
+        "  br i1 {accepted}, label %verify_artifact, label %artifact_refused\nverify_artifact:"
+    )
+    .unwrap();
     if let Some(verification) = verification {
         emit_buffer_view(ir, "%artifact", "%artifact_view");
         let mut verify_args = vec![format!("{} %artifact_view", llvm_type(Type::ByteView))];
@@ -304,7 +336,7 @@ fn emit_returned_artifact(
         writeln!(
             ir,
             r#"  %artifact_accepted = call i1 @mizume.fn.{}({})
-  %exit = select i1 %artifact_accepted, i32 0, i32 65
+  %artifact_status = select i1 %artifact_accepted, i32 0, i32 65
   br i1 %artifact_accepted, label %stage_artifact, label %drop_artifact
 stage_artifact:"#,
             verification.function,
@@ -312,9 +344,9 @@ stage_artifact:"#,
         )
         .unwrap();
     } else {
-        ir.push_str("  %exit = add i32 0, 0\n");
+        ir.push_str("  %artifact_status = add i32 0, 0\n");
     }
-    writeln!(ir, "  call void @mizume_bytes_save(ptr %artifact, ptr %text_{destination_index})\n  br label %drop_artifact\ndrop_artifact:\n  call void @mizume_bytes_drop(ptr %artifact)").unwrap();
+    writeln!(ir, "  call void @mizume_bytes_save(ptr %artifact, ptr %text_{destination_index})\n  br label %drop_artifact\ndrop_artifact:\n  call void @mizume_bytes_drop(ptr %artifact)\n  br label %artifact_done\nartifact_refused:\n  br label %artifact_done\nartifact_done:\n  %exit = phi i32 [ %artifact_status, %drop_artifact ], [ 65, %artifact_refused ]").unwrap();
 }
 
 fn emit_publication_verification(

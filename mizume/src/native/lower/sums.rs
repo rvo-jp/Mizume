@@ -1,5 +1,5 @@
 //! Keep the tag and payload representation private to native lowering.
-use super::{Function, llvm_type};
+use super::{Function, emit_buffer_view, llvm_type};
 use crate::model::{Graph, Id, SumArm, Type};
 use std::fmt::Write;
 
@@ -68,6 +68,15 @@ impl Function<'_> {
         let value = self.expression(value);
         let ty = llvm_type(Type::Sum(sum));
         let returns = llvm_type(returns);
+        let owned = self.graph.owned_bytes_variant(sum);
+        if let Some(variant) = owned {
+            let (position, _) = payload_position(self.graph, sum, variant);
+            writeln!(
+                self.body,
+                "  %owned_match_{id} = extractvalue {ty} {value}, {position}"
+            )
+            .unwrap();
+        }
         writeln!(self.body, "  %variant_{id} = extractvalue {ty} {value}, 0\n  switch i32 %variant_{id}, label %unreachable_{id} [").unwrap();
         for arm in arms {
             for variant in arm.variants() {
@@ -85,6 +94,13 @@ impl Function<'_> {
             let variant = arm.variant;
             self.match_payload(id, sum, &value, arm);
             let result = self.expression(arm.result);
+            if owned.is_some_and(|variant| arm.variants().any(|candidate| candidate == variant)) {
+                writeln!(
+                    self.body,
+                    "  call void @mizume_bytes_drop(ptr %owned_match_{id})"
+                )
+                .unwrap();
+            }
             // Nested branching expressions may have ended in a new basic block.
             writeln!(self.body, "  br label %match_edge_{id}_{variant}\nmatch_edge_{id}_{variant}:\n  br label %matched_{id}").unwrap();
             values.push(format!("[ {result}, %match_edge_{id}_{variant} ]"));
@@ -106,6 +122,15 @@ impl Function<'_> {
         };
         let ty = llvm_type(Type::Sum(sum));
         let (position, payload_type) = payload_position(self.graph, sum, variant);
+        if payload_type == Type::OwnedBytes {
+            writeln!(self.body, "{branch}:").unwrap();
+            emit_buffer_view(
+                &mut self.body,
+                &format!("%owned_match_{id}"),
+                &format!("%param_{binding}"),
+            );
+            return;
+        }
         if arm.alternatives.is_empty() {
             writeln!(
                 self.body,
