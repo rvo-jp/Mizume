@@ -506,7 +506,7 @@ fn with_args<T: serde::de::DeserializeOwned>(
             "inexact_json_integer",
             None,
             format!(
-                "JSON integers must be within ±{MAX_EXACT_JSON_INTEGER}; use an unsigned decimal string for a larger size"
+                "JSON integers must be within ±{MAX_EXACT_JSON_INTEGER}; use a decimal string for fields that support a wider integer"
             ),
         ));
     }

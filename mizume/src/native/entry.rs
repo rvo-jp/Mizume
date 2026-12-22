@@ -139,9 +139,9 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
             continue;
         }
         let parser = match ty {
-            Type::I32 => "mizume_arg_i32",
-            Type::I64 => "mizume_arg_i64",
-            Type::Bool => "mizume_arg_bool",
+            Type::I32 => "mizume.arg.i32",
+            Type::I64 => "mizume.arg.i64",
+            Type::Bool => "mizume.arg.bool",
             Type::Size
             | Type::F64
             | Type::ByteOutput
@@ -546,7 +546,7 @@ pub(super) fn initialize_budget(
 // argv supplies NUL-terminated strings. The loop advances only after a digit,
 // and the accumulator is bounded before its next multiply.
 const PARSE_SIGNED: &str = r#"
-define internal { i1, i64 } @mizume_arg_signed(ptr %text, i64 %positive_limit, i64 %negative_limit) {
+define internal { i1, i64 } @mizume.arg.signed(ptr %text, i64 %positive_limit, i64 %negative_limit) {
 entry:
   %first = load i8, ptr %text
   %negative = icmp eq i8 %first, 45
@@ -593,8 +593,8 @@ invalid:
 "#;
 
 const PARSE_I32: &str = r#"
-define internal { i1, i32 } @mizume_arg_i32(ptr %text) {
-  %wide = call { i1, i64 } @mizume_arg_signed(ptr %text, i64 2147483647, i64 2147483648)
+define internal { i1, i32 } @mizume.arg.i32(ptr %text) {
+  %wide = call { i1, i64 } @mizume.arg.signed(ptr %text, i64 2147483647, i64 2147483648)
   %valid = extractvalue { i1, i64 } %wide, 0
   %number = extractvalue { i1, i64 } %wide, 1
   %value = trunc i64 %number to i32
@@ -605,17 +605,17 @@ define internal { i1, i32 } @mizume_arg_i32(ptr %text) {
 "#;
 
 const PARSE_I64: &str = r#"
-define internal { i1, i64 } @mizume_arg_i64(ptr %text) {
-  %result = call { i1, i64 } @mizume_arg_signed(ptr %text, i64 9223372036854775807, i64 9223372036854775808)
+define internal { i1, i64 } @mizume.arg.i64(ptr %text) {
+  %result = call { i1, i64 } @mizume.arg.signed(ptr %text, i64 9223372036854775807, i64 9223372036854775808)
   ret { i1, i64 } %result
 }
 "#;
 
 const PARSE_BOOL: &str = r#"
-@mizume_true = private unnamed_addr constant [5 x i8] c"true\00"
-@mizume_false = private unnamed_addr constant [6 x i8] c"false\00"
+@mizume.arg.true = private unnamed_addr constant [5 x i8] c"true\00"
+@mizume.arg.false = private unnamed_addr constant [6 x i8] c"false\00"
 
-define internal i1 @mizume_arg_matches(ptr %text, ptr %literal) {
+define internal i1 @mizume.arg.matches(ptr %text, ptr %literal) {
 entry:
   br label %scan
 scan:
@@ -638,14 +638,14 @@ different:
   ret i1 false
 }
 
-define internal { i1, i1 } @mizume_arg_bool(ptr %text) {
+define internal { i1, i1 } @mizume.arg.bool(ptr %text) {
 entry:
-  %is_true = call i1 @mizume_arg_matches(ptr %text, ptr @mizume_true)
+  %is_true = call i1 @mizume.arg.matches(ptr %text, ptr @mizume.arg.true)
   br i1 %is_true, label %true, label %check_false
 true:
   ret { i1, i1 } { i1 true, i1 true }
 check_false:
-  %is_false = call i1 @mizume_arg_matches(ptr %text, ptr @mizume_false)
+  %is_false = call i1 @mizume.arg.matches(ptr %text, ptr @mizume.arg.false)
   %result = insertvalue { i1, i1 } { i1 false, i1 false }, i1 %is_false, 0
   ret { i1, i1 } %result
 }

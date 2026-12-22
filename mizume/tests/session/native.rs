@@ -1984,7 +1984,7 @@ fn shared_library_keeps_the_c_abi_and_links_the_pinned_archive() {
     }
     fs::write(
         root.join("adapter.c"),
-        "#include <stdint.h>\nuint32_t provided(void) { return 42; }\n",
+        "#include <stdint.h>\nuint32_t mizume_arg_signed(void) { return 42; }\n",
     )
     .unwrap();
     let object = compiler
@@ -2025,7 +2025,7 @@ fn shared_library_keeps_the_c_abi_and_links_the_pinned_archive() {
         ("libanswer.1.dylib", target, "aarch64-unknown-linux-gnu")
     };
     let mut edits = [
-        insert(json!({"kind":"c_import","symbol":"provided",
+        insert(json!({"kind":"c_import","symbol":"mizume_arg_signed",
                       "signature":{"params":[],"returns":"u32"},"archive":{"dependency":8}})),
         insert(json!({"kind":"unsafe_c_call","import":1,"args":[]})),
         insert(json!({"kind":"block","statements":[]})),
@@ -2134,6 +2134,27 @@ fn shared_library_keeps_the_c_abi_and_links_the_pinned_archive() {
     };
     assert!(symbols.status.success(), "{symbols:?}");
     assert_eq!(std::str::from_utf8(&symbols.stdout).unwrap().trim(), public);
+
+    let (failed, result) = tool(
+        &mut session,
+        "deliver",
+        json!({"revision":1,"output":"answer-cli","edits":[
+            insert(json!({"kind":"parameter","name":"unused","ty":"i64"})),
+            insert(json!({"kind":"call","function":4,"args":[]})),
+            insert(json!({"kind":"block","statements":[]})),
+            insert(json!({"kind":"function","name":"main","params":[9],"body":11,
+                "result":10,"returns":"i32"})),
+            {"op":"set_entry","entry":12},
+            insert(json!({"kind":"requirement","statement":"CLI uses the pinned C adapter",
+                "targets":[12],"argv":["-5"],"exit_code":42}))
+        ]}),
+    );
+    assert!(!failed, "{result}");
+    let run = Command::new(root.join("answer-cli"))
+        .arg("-5")
+        .output()
+        .unwrap();
+    assert_eq!(run.status.code(), Some(42), "{run:?}");
 
     contents.push(0);
     fs::write(pinned, contents).unwrap();
