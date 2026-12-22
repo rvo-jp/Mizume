@@ -1,6 +1,9 @@
 //! Discharge compatible members of the same module requirement together.
 use super::{CheckContext, Composition, Obligation};
-use crate::{model::Id, native::equivalence::proves_postcondition_group};
+use crate::{
+    model::Id,
+    native::equivalence::{proof_receipt, proves_postcondition_group},
+};
 
 const MIN_GROUP: usize = 4;
 const MAX_GROUP: usize = 64;
@@ -12,6 +15,11 @@ pub(super) struct ModuleGroups {
 }
 
 impl ModuleGroups {
+    pub(super) fn for_verification() -> Option<Self> {
+        // Preserve evidence for unchanged members across receipt replays.
+        (!proof_receipt::is_active()).then(Self::default)
+    }
+
     // Only use group results on the ordered pass. Strict lookahead can arrive
     // out of order to satisfy the prerequisites for a compositional proof.
     pub(super) fn prove(

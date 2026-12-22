@@ -388,8 +388,11 @@ pub(crate) fn check_postconditions(
 
     let strict = matches!(selection, Selection::StopOnFailure);
     let (mut composition, prerequisites) = Composition::new(candidate, &applicable, strict);
-    let mut module_groups = (reuse.is_none() && !matches!(selection, Selection::Affected(_)))
-        .then(ModuleGroups::default);
+    let mut module_groups = if reuse.is_none() && !matches!(selection, Selection::Affected(_)) {
+        ModuleGroups::for_verification()
+    } else {
+        None
+    };
     let mut evaluate = |context: &mut CheckContext<'_>, position: usize, in_order: bool| {
         let obligation = &applicable[position];
         let Obligation {

@@ -148,6 +148,10 @@ pub(crate) fn record(check: impl FnOnce() -> Outcome<()>) -> Outcome<Receipt> {
     Ok(run.receipt)
 }
 
+pub(crate) fn is_active() -> bool {
+    PROOFS.with(|slot| slot.borrow().is_some())
+}
+
 pub(crate) fn hits() -> usize {
     PROOFS.with(|slot| slot.borrow().as_ref().map_or(0, |run| run.hits))
 }
