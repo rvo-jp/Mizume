@@ -273,9 +273,8 @@ impl Comparison {
         let old_publication = base.entry_publication().map(|(_, paths)| paths);
         let new_publication = candidate.entry_publication().map(|(_, paths)| paths);
         let changed_runtime_policy = old_publication != new_publication
-            || seeds
-                .iter()
-                .any(|id| read_limits(base.nodes.get(id)) != read_limits(candidate.nodes.get(id)));
+            || crate::effects::ReadBudgets::from_graph(base)
+                != crate::effects::ReadBudgets::from_graph(&candidate);
         // Native exit-code examples run the selected executable even if their
         // declaration links to a different program node.
         if changed_runtime_policy

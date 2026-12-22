@@ -1,25 +1,32 @@
 //! Effective file read budgets used during code generation and review.
-use crate::model::{BYTE_LIMIT, FileReadLimit, Graph, Id, Node, ReadLimitScope};
+use crate::model::{BYTE_LIMIT, BoundFileReadLimit, Graph, Id, Node, ReadLimitScope};
 use std::collections::BTreeMap;
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, Eq, PartialEq)]
 struct ReadLimits {
     per_read: Option<u32>,
     per_invocation: Option<u32>,
 }
 
+#[derive(Eq, PartialEq)]
 pub(crate) struct ReadBudgets(BTreeMap<Option<Id>, ReadLimits>);
 
 impl ReadBudgets {
     pub(crate) fn from_graph(graph: &Graph) -> Self {
         let mut limits = BTreeMap::<Option<Id>, ReadLimits>::new();
+        let Some(entry) = graph.entry_interface() else {
+            return Self(limits);
+        };
         for node in graph.nodes.values() {
             if let Node::Requirement {
                 file_read_limits: Some(entries),
                 ..
             } = node
             {
-                for limit in entries {
+                for &limit in entries {
+                    let limit = entry
+                        .bind_read_limit(limit)
+                        .expect("checked executable read limit");
                     let for_path = limits.entry(limit.parameter).or_default();
                     let bound = match limit.scope {
                         ReadLimitScope::PerRead => &mut for_path.per_read,
@@ -71,7 +78,7 @@ impl ReadBudgets {
     pub(crate) fn maximum(
         &self,
         paths: impl Iterator<Item = Id>,
-        condition: &FileReadLimit,
+        condition: &BoundFileReadLimit,
         candidate_bytes: Option<u64>,
     ) -> u64 {
         let shared = self.total(None);

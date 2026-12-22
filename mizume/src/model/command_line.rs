@@ -1,5 +1,5 @@
 //! Declare how a native executable binds public arguments to SPG parameters.
-use super::{Graph, Id, Node, PublicationSource, Type};
+use super::{BoundFileReadLimit, FileReadLimit, Graph, Id, Node, PublicationSource, Type};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -173,6 +173,25 @@ pub(crate) struct EntryInterface<'a> {
 }
 
 impl<'a> EntryInterface<'a> {
+    pub(crate) fn bind_read_limit(self, limit: FileReadLimit) -> Option<BoundFileReadLimit> {
+        let parameter = match (limit.parameter, limit.role) {
+            (None, None) => None,
+            (Some(parameter), None) if self.is_path_argument(parameter) => Some(parameter),
+            (None, Some(role)) => self
+                .graph
+                .role_parameter(self.params, role, Type::Path)
+                .map(|(_, parameter)| parameter)
+                .filter(|&parameter| self.is_path_argument(parameter))
+                .map(Some)?,
+            _ => return None,
+        };
+        Some(BoundFileReadLimit {
+            parameter,
+            max_bytes: limit.max_bytes,
+            scope: limit.scope,
+        })
+    }
+
     pub(crate) fn output(self) -> Option<Id> {
         self.command.and_then(|cli| cli.output)
     }

@@ -867,7 +867,9 @@ fn review_preserves_file_policies_at_public_argument_positions() {
     let path = dir.path().join("candidate.spg.json");
     let mut seed = Session::open(&path);
     seed.ok(json!({"op":"begin","revision":0}));
-    let input = seed.insert(json!({"kind":"parameter","name":"input","ty":"path"}));
+    let reading = seed
+        .insert(json!({"kind":"parameter_role","key":"writer/source","name":"source","ty":"path"}));
+    let input = seed.insert(json!({"kind":"parameter","name":"input","ty":"path","role":reading}));
     let output = seed.insert(json!({"kind":"parameter","name":"output","ty":"path"}));
     let body = empty_block(&mut seed);
     let result = seed.insert(json!({"kind":"i32","value":0}));
@@ -883,7 +885,7 @@ fn review_preserves_file_policies_at_public_argument_positions() {
     let cli = seed.insert(command([&input, &output]));
     let reads = seed.insert(json!({"kind":"requirement","statement":"Bound input reads",
         "targets":[entry],"retained":true,
-        "file_read_limits":[{"parameter":input,"max_bytes":4,"scope":"per_invocation"}]}));
+        "file_read_limits":[{"role":reading,"max_bytes":4,"scope":"per_invocation"}]}));
     let approval = |publication| {
         json!({
             "kind":"requirement","statement":"Commit output on success without replacing the input",

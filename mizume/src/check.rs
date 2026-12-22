@@ -659,8 +659,9 @@ fn valid_file_read_limits(graph: &Graph, targets: &[Id], limits: &[FileReadLimit
     }
     let mut seen = BTreeSet::new();
     limits.iter().all(|limit| {
-        seen.insert((limit.parameter, limit.scope))
-            && limit.parameter.is_none_or(|id| entry.is_path_argument(id))
+        entry
+            .bind_read_limit(*limit)
+            .is_some_and(|bound| seen.insert((bound.parameter, bound.scope)))
     })
 }
 

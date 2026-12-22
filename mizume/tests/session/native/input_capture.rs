@@ -1273,7 +1273,7 @@ fn a_report_can_use_only_the_input_bytes_it_checked() {
     session.insert(json!({"kind":"requirement","targets":[entry],"retained":true,
         "statement":"Replace the report only after successfully processing the input",
         "allowed_file_effects":[{"effect":"read","role":input_role},{"effect":"write","role":output_role}],
-        "file_read_limits":[{"parameter":input,"max_bytes":4,"scope":"per_invocation"}],
+        "file_read_limits":[{"role":input_role,"max_bytes":4,"scope":"per_invocation"}],
         "publish_output_on_success":{"from_file_effects":true,"regular_destination":true,
                                      "verify_candidate":{"function":verifier}}}));
     let accepted = session.insert(

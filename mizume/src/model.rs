@@ -211,8 +211,17 @@ impl BooleanCondition {
 pub(crate) struct FileReadLimit {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parameter: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<Id>,
     pub max_bytes: u32,
     #[serde(default, skip_serializing_if = "ReadLimitScope::is_per_read")]
+    pub scope: ReadLimitScope,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct BoundFileReadLimit {
+    pub parameter: Option<Id>,
+    pub max_bytes: u32,
     pub scope: ReadLimitScope,
 }
 
@@ -3779,6 +3788,12 @@ macro_rules! node_edges {
                         } = limit
                         {
                             $reference!(parameter);
+                        }
+                        if let FileReadLimit {
+                            role: Some(role), ..
+                        } = limit
+                        {
+                            $reference!(role, ParameterRole, read);
                         }
                     }
                 }

@@ -79,6 +79,8 @@ pub(super) fn edits() -> &'static Value {
         file_input["oneOf"] = json!([supplied("path"), supplied("relative"), supplied("artifact")]);
         schema["$defs"]["FileReadLimit"]["properties"]["scope"]["default"] =
             json!(ReadLimitScope::default());
+        schema["$defs"]["FileReadLimit"]["not"] =
+            json!({"allOf":[supplied("parameter"),supplied("role")]});
         c_abi_positions(&mut schema);
         let example = &mut schema["$defs"]["ReferenceExample"];
         example["properties"]["statement"]["minLength"] = json!(1);

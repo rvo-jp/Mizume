@@ -8,7 +8,10 @@ use crate::{
     },
     diagnostic::Diagnostic,
     effects::{EffectIndex, PendingFileEffects, ReadBudgets},
-    model::{EntryInterface, FileReadLimit, Graph, Id, Membership, Node, PublicationSource},
+    model::{
+        BoundFileReadLimit, EntryInterface, FileReadLimit, Graph, Id, Membership, Node,
+        PublicationSource,
+    },
 };
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -116,7 +119,8 @@ struct ReadPolicy<'a> {
 }
 
 impl ReadPolicy<'_> {
-    fn at_executable_boundary(&self, mut limit: FileReadLimit) -> Option<FileReadLimit> {
+    fn at_executable_boundary(&self, limit: FileReadLimit) -> Option<BoundFileReadLimit> {
+        let mut limit = self.before.0.bind_read_limit(limit)?;
         if let Some(path) = limit.parameter {
             // argv positions are observable even when a graph keeps the same parameter IDs.
             limit.parameter = Some(self.after.path_at(self.before.slot(path)?)?);
