@@ -8,6 +8,7 @@ pub(super) mod sums;
 mod view_bounds;
 mod view_fold;
 mod view_scan;
+mod words;
 use arrays::ArrayStorage;
 use file_folds::{
     LineContext, emit_file_fold, emit_fold_schedules, fold_state_type, validation_layout,
@@ -1655,19 +1656,16 @@ relative_file_done_{id}:"#
                 "  %length_{id} = extractvalue {{ ptr, i64 }} {view}, 1"
             )
             .unwrap();
-            if width == 1 {
-                writeln!(
-                    self.body,
-                    "  %valid_{id} = icmp ult i64 {index}, %length_{id}"
-                )
-                .unwrap();
-            } else {
-                // Subtract from the length so an index near SIZE_MAX cannot wrap into bounds.
-                writeln!(self.body, "  %wide_{id} = icmp uge i64 %length_{id}, {width}\n  %last_{id} = sub i64 %length_{id}, {width}\n  %fits_{id} = icmp ule i64 {index}, %last_{id}\n  %valid_{id} = and i1 %wide_{id}, %fits_{id}").unwrap();
-            }
+            let valid = words::span_fits(
+                &mut self.body,
+                &format!("view_{id}"),
+                &format!("%length_{id}"),
+                &index,
+                width,
+            );
             writeln!(
                 self.body,
-                "  br i1 %valid_{id}, label %load_{id}, label %absent_{id}\nload_{id}:"
+                "  br i1 {valid}, label %load_{id}, label %absent_{id}\nload_{id}:"
             )
             .unwrap();
         }
@@ -1677,32 +1675,21 @@ relative_file_done_{id}:"#
         } else {
             format!("%loaded_{id}")
         };
-        let mut value = if swap || bits < 32 {
-            format!("%raw_{id}")
+        let value = if bits < 32 {
+            format!("%word_{id}")
         } else {
             loaded.clone()
         };
-        // The native targets are little-endian; the foreign address may be unaligned.
         writeln!(
             self.body,
-            r#"  %base_{id} = extractvalue {{ ptr, i64 }} {view}, 0
-  %addr_{id} = getelementptr i8, ptr %base_{id}, i64 {index}
-  {value} = load i{bits}, ptr %addr_{id}, align 1"#
+            "  %base_{id} = extractvalue {{ ptr, i64 }} {view}, 0"
         )
         .unwrap();
-        if swap {
-            let swapped = if bits < 32 {
-                format!("%swapped_{id}")
-            } else {
-                loaded.clone()
-            };
-            writeln!(
-                self.body,
-                "  {swapped} = call i{bits} @llvm.bswap.i{bits}(i{bits} {value})"
-            )
-            .unwrap();
-            value = swapped;
+        words::UnalignedWord {
+            bits,
+            big_endian: swap,
         }
+        .load(&mut self.body, &value, &format!("%base_{id}"), &index);
         if bits < 32 {
             writeln!(self.body, "  {loaded} = zext i{bits} {value} to i32").unwrap();
         }

@@ -105,7 +105,7 @@ impl BinaryLayout {
                 .nodes
                 .get(&field)
                 .and_then(Node::declared_type)
-                .filter(|ty| matches!(ty, Type::I32 | Type::I64 | Type::Size))
+                .filter(|ty| ty.integer_width().is_some())
                 .ok_or("store only i32, i64 or size record fields")?;
             if !unused.remove(&field) {
                 return Err("store each declared record field at most once");
@@ -116,7 +116,7 @@ impl BinaryLayout {
         for field in unused {
             let value = graph
                 .record_default(field)
-                .filter(|literal| matches!(literal.ty(), Type::I32 | Type::I64 | Type::Size))
+                .filter(|literal| literal.ty().integer_width().is_some())
                 .ok_or("store each field or declare an integer default for it")?;
             defaults.push((field, value));
         }

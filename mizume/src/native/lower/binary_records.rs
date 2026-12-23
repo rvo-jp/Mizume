@@ -1,3 +1,4 @@
+use super::words::{UnalignedWord, span_fits};
 use super::{Function, llvm_type, scalar_literal, sums::emit_variant};
 use crate::model::{BinaryLayout, BinaryPlacement, BinaryReadOutcome, ByteOrder, Id, Type};
 use std::fmt::Write;
@@ -56,22 +57,38 @@ impl Function<'_> {
         source: &str,
         offset: &str,
     ) -> BinaryFrame {
-        let width = layout.width;
         let stamp = u32::from_le_bytes(layout.stamp);
         let address = format!("%binary_{id}_address");
+        let length = format!("%binary_{id}_length");
         writeln!(
             self.body,
-            r#"  %binary_{id}_length = extractvalue {{ ptr, i64 }} {source}, 1
-  %binary_{id}_wide = icmp uge i64 %binary_{id}_length, {width}
-  %binary_{id}_last = sub i64 %binary_{id}_length, {width}
-  %binary_{id}_fits = icmp ule i64 {offset}, %binary_{id}_last
-  %binary_{id}_bounded = and i1 %binary_{id}_wide, %binary_{id}_fits
-  br i1 %binary_{id}_bounded, label %binary_{id}_load, label %binary_{id}_short
+            "  {length} = extractvalue {{ ptr, i64 }} {source}, 1"
+        )
+        .unwrap();
+        let fits = span_fits(
+            &mut self.body,
+            &format!("binary_{id}"),
+            &length,
+            offset,
+            layout.width.into(),
+        );
+        writeln!(
+            self.body,
+            r#"  br i1 {fits}, label %binary_{id}_load, label %binary_{id}_short
 binary_{id}_load:
   %binary_{id}_data = extractvalue {{ ptr, i64 }} {source}, 0
-  {address} = getelementptr i8, ptr %binary_{id}_data, i64 {offset}
-  %binary_{id}_stamp = load i32, ptr {address}, align 1
-  %binary_{id}_stamped = icmp eq i32 %binary_{id}_stamp, {stamp}"#
+  {address} = getelementptr i8, ptr %binary_{id}_data, i64 {offset}"#
+        )
+        .unwrap();
+        let actual_stamp = format!("%binary_{id}_stamp");
+        UnalignedWord {
+            bits: 32,
+            big_endian: false,
+        }
+        .load(&mut self.body, &actual_stamp, &address, 0);
+        writeln!(
+            self.body,
+            "  %binary_{id}_stamped = icmp eq i32 {actual_stamp}, {stamp}"
         )
         .unwrap();
         let mut record = String::from("zeroinitializer");
@@ -92,12 +109,9 @@ binary_{id}_load:
         let name = format!("binary_{id}_old");
         let (values, mut checks) = self.binary_observations(&name, layout, &record);
         checks.push(format!("%binary_{id}_stamped"));
-        for (index, (value, observation)) in values.iter().zip(&layout.observations).enumerate() {
-            let word = self.load_binary_word(
-                &format!("{name}_stored_{index}"),
-                &address,
-                observation.placement,
-            );
+        for (index, (placement, value)) in values.iter().enumerate() {
+            let word =
+                self.load_binary_word(&format!("{name}_stored_{index}"), &address, *placement);
             let checked = format!("%{name}_observed_{index}");
             writeln!(self.body, "  {checked} = icmp eq i64 {word}, {value}").unwrap();
             checks.push(checked);
@@ -119,27 +133,9 @@ binary_{id}_inspect:
     }
 
     fn load_binary_word(&mut self, name: &str, base: &str, slot: BinaryPlacement) -> String {
-        let offset = slot.offset;
-        let bits = slot.bits();
-        let value = format!("%{name}_raw");
-        writeln!(self.body,"  %{name}_address = getelementptr i8, ptr {base}, i64 {offset}\n  {value} = load i{bits}, ptr %{name}_address, align 1").unwrap();
-        self.binary_byte_order(name, &value, slot)
-    }
-
-    fn binary_byte_order(&mut self, name: &str, value: &str, slot: BinaryPlacement) -> String {
-        // Like ViewWord, the supported native targets are little endian.
-        if slot.endian == ByteOrder::Big {
-            let bits = slot.bits();
-            let exchanged = format!("%{name}_endian");
-            writeln!(
-                self.body,
-                "  {exchanged} = call i{bits} @llvm.bswap.i{bits}(i{bits} {value})"
-            )
-            .unwrap();
-            exchanged
-        } else {
-            value.to_owned()
-        }
+        let value = format!("%{name}");
+        placement_word(slot).load(&mut self.body, &value, base, slot.offset);
+        value
     }
 
     fn binary_observations(
@@ -147,7 +143,7 @@ binary_{id}_inspect:
         name: &str,
         layout: &BinaryLayout,
         record: &str,
-    ) -> (Vec<String>, Vec<String>) {
+    ) -> (Vec<(BinaryPlacement, String)>, Vec<String>) {
         let mut values = Vec::new();
         let mut predicates = Vec::new();
         for (index, observation) in layout.observations.iter().enumerate() {
@@ -161,7 +157,7 @@ binary_{id}_inspect:
                 writeln!(self.body, "  {nonnegative} = icmp sge i64 {value}, 0").unwrap();
                 predicates.push(nonnegative);
             }
-            values.push(value);
+            values.push((observation.placement, value));
         }
         (values, predicates)
     }
@@ -221,13 +217,11 @@ binary_{id}_patch:"#,
             .unwrap();
             self.store_binary_word(&name, &frame.address, placement, &field_value);
         }
-        for (index, (value, observation)) in
-            observations.iter().zip(&layout.observations).enumerate()
-        {
+        for (index, (placement, value)) in observations.iter().enumerate() {
             self.store_binary_word(
                 &format!("binary_{id}_store_observation_{index}"),
                 &frame.address,
-                observation.placement,
+                *placement,
                 value,
             );
         }
@@ -235,9 +229,13 @@ binary_{id}_patch:"#,
     }
 
     fn store_binary_word(&mut self, name: &str, base: &str, slot: BinaryPlacement, value: &str) {
-        let offset = slot.offset;
-        let bits = slot.bits();
-        let value = self.binary_byte_order(name, value, slot);
-        writeln!(self.body,"  %{name}_address = getelementptr i8, ptr {base}, i64 {offset}\n  store i{bits} {value}, ptr %{name}_address, align 1").unwrap();
+        placement_word(slot).store(&mut self.body, name, base, slot.offset, value);
+    }
+}
+
+fn placement_word(slot: BinaryPlacement) -> UnalignedWord {
+    UnalignedWord {
+        bits: slot.bits().into(),
+        big_endian: slot.endian == ByteOrder::Big,
     }
 }

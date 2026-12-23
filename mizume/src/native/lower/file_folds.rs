@@ -496,22 +496,17 @@ store_word_{label}:
             field.end()
         )
         .unwrap();
-        let mut word = format!("%raw_word_{label}");
-        if field.format.is_big_endian() {
-            writeln!(
-                ending.body,
-                "  %swapped_word_{label} = call i{width} @llvm.bswap.i{width}(i{width} {word})"
-            )
-            .unwrap();
-            word = format!("%swapped_word_{label}");
+        super::words::UnalignedWord {
+            bits: width,
+            big_endian: field.format.is_big_endian(),
         }
-        writeln!(
-            ending.body,
-            r#"  %word_address_{label} = getelementptr i8, ptr %{edge}, i64 {}
-  store i{width} {word}, ptr %word_address_{label}, align 1"#,
-            field.offset
-        )
-        .unwrap();
+        .store(
+            &mut ending.body,
+            &format!("word_{label}"),
+            &format!("%{edge}"),
+            field.offset,
+            &format!("%raw_word_{label}"),
+        );
         if field.when.is_some() {
             writeln!(
                 ending.body,
