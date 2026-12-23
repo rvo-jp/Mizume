@@ -19,12 +19,13 @@ use crate::effects::{
     self, EffectIndex, PendingFileEffects, check_requirements as check_file_effect_requirements,
 };
 use crate::model::{
-    ApprovedPostcondition, ArchivePin, ArrayRepeat, BYTE_LIMIT, BinaryLayouts, CAbiType, CArgument,
-    CBufferResult, CLengthEncoding, CResourceBorrow, CSignature, CSignatureRef, Delegation, FORMAT,
-    FileEffect, FileEffectPolicy, FilePermission, FileReadLimit, Graph, Id, Input, LineIndexKind,
-    Literal, MAX_PROTECTED_INPUTS, Membership, Node, PairedLineOrder, PairedLineOutcome,
-    PredicatePin, PublicationSource, RecordFrame, RecordFrameSource, RecordProjection, ReturnValue,
-    Role, Type, USAGE_EXIT, predicate_arguments, valid_fixture_argument,
+    ApprovedPostcondition, ArchivePin, ArrayRepeat, BYTE_LIMIT, BinaryLayouts, BlockShape,
+    CAbiType, CArgument, CBufferResult, CLengthEncoding, CResourceBorrow, CSignature,
+    CSignatureRef, Delegation, FORMAT, FileEffect, FileEffectPolicy, FilePermission, FileReadLimit,
+    Graph, Id, Input, LineIndexKind, Literal, MAX_PROTECTED_INPUTS, Membership, Node,
+    PairedLineOrder, PairedLineOutcome, PredicatePin, PublicationSource, RecordFrame,
+    RecordFrameSource, RecordProjection, ReturnValue, Role, Type, USAGE_EXIT, predicate_arguments,
+    valid_fixture_argument,
 };
 use publication::CheckedPublication;
 use serde::Serialize;
@@ -4710,11 +4711,33 @@ impl Checker<'_> {
                         (line.binding, Type::ByteView)
                     }
                     (None, None, Some(block)) => {
-                        let capacities = [
-                            block.width,
-                            block.prefix_bytes,
-                            block.request.as_ref().map(|request| request.fragment_bytes),
-                        ];
+                        let capacities = match block.shape() {
+                            Some(BlockShape::Fixed { width, prefix }) => [Some(width), prefix],
+                            Some(BlockShape::Requested(request)) => {
+                                [Some(request.fragment_bytes), None]
+                            }
+                            Some(BlockShape::Framed(format)) => {
+                                match BinaryLayouts::resolve(self.graph, format) {
+                                    Ok(layouts) => [Some(layouts.max_frame_width()), None],
+                                    Err(message) => {
+                                        self.analysis.error(
+                                            "invalid_binary_record_layout",
+                                            id,
+                                            message,
+                                        );
+                                        [None, None]
+                                    }
+                                }
+                            }
+                            None => {
+                                self.analysis.error(
+                                    "invalid_block_input",
+                                    id,
+                                    "select a fixed width, a state-based request, or a binary layout",
+                                );
+                                [None, None]
+                            }
+                        };
                         if capacities
                             .into_iter()
                             .flatten()
@@ -4726,16 +4749,6 @@ impl Checker<'_> {
                                 format!(
                                     "give each block width a capacity from 1 to {BYTE_LIMIT} bytes"
                                 ),
-                            );
-                        }
-                        if !matches!(
-                            (&block.width, &block.prefix_bytes, &block.request),
-                            (Some(_), _, None) | (None, None, Some(_))
-                        ) {
-                            self.analysis.error(
-                                "invalid_block_input",
-                                id,
-                                "select a fixed width with an optional prefix or a state-based request",
                             );
                         }
                         (block.binding, Type::ByteView)
@@ -4905,7 +4918,10 @@ impl Checker<'_> {
                         }
                     }
                 }
-                let request = block.as_ref().and_then(|block| block.request.as_ref());
+                let request = block.as_ref().and_then(|block| match block.shape() {
+                    Some(BlockShape::Requested(request)) => Some(request),
+                    _ => None,
+                });
                 if let Some(request) = request {
                     let mut request_scope = update_scope.clone();
                     request_scope.bindings.remove(&input);

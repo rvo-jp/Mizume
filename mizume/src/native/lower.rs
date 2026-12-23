@@ -19,9 +19,9 @@ use crate::{
     check::Buildable,
     effects::fold_path_decision,
     model::{
-        CAbiType, CArgument, CLengthEncoding, CResourceBorrow, CSignatureRef, FieldValue,
-        FileInputRange, FileValidation, Graph, Id, JsonField, LineCounts, Literal, Node, Operator,
-        RelativeFileRead, Type, WordFormat,
+        BinaryLayouts, BlockShape, CAbiType, CArgument, CLengthEncoding, CResourceBorrow,
+        CSignatureRef, FieldValue, FileInputRange, FileValidation, Graph, Id, JsonField,
+        LineCounts, Literal, Node, Operator, RelativeFileRead, Type, WordFormat,
     },
 };
 use std::{
@@ -453,7 +453,7 @@ pub(crate) fn functions<'a>(
     }
     if uses_blocks {
         module.push_str(
-            "declare i32 @mizume_file_blocks(ptr, ptr, ptr, ptr, i32, i32, i32, i32, ptr, ptr, ptr, ptr, ptr)\n",
+            "declare i32 @mizume_file_blocks(ptr, ptr, ptr, ptr, i32, i32, i32, i32, ptr, ptr, ptr, ptr, ptr, ptr)\n",
         );
     }
     if pairs_lines {
@@ -2803,14 +2803,26 @@ load_done_{id}:
                     } else {
                         ("null".into(), "null".into(), "null".into(), "null".into())
                     };
-                    let (width, request) = if let Some(request) = &block.request {
-                        (request.fragment_bytes, format!("@mizume.fold.request.{id}"))
-                    } else {
-                        (block.width.expect("checked fixed width"), "null".to_owned())
-                    };
+                    let (width, prefix, request, frame) =
+                        match block.shape().expect("checked block shape") {
+                            BlockShape::Fixed { width, prefix } => {
+                                (width, prefix.unwrap_or(0), "null".into(), "null".into())
+                            }
+                            BlockShape::Requested(request) => (
+                                request.fragment_bytes,
+                                0,
+                                format!("@mizume.fold.request.{id}"),
+                                "null".into(),
+                            ),
+                            BlockShape::Framed(layout) => {
+                                let width = BinaryLayouts::resolve(self.graph, layout)
+                                    .expect("checked framed input layout")
+                                    .max_frame_width();
+                                (width, 0, "null".into(), format!("@mizume.fold.frame.{id}"))
+                            }
+                        };
                     let args = format!(
-                        "ptr {source}, ptr {budget}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, i32 {width}, i32 {}, i32 {}, ptr {sink}, ptr {plan}, ptr {request}, ptr {before}, ptr {after}",
-                        block.prefix_bytes.unwrap_or(0),
+                        "ptr {source}, ptr {budget}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, i32 {width}, i32 {prefix}, i32 {}, ptr {sink}, ptr {plan}, ptr {request}, ptr {frame}, ptr {before}, ptr {after}",
                         u8::from(status.is_none()),
                     );
                     ("mizume_file_blocks", args)

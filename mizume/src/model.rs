@@ -1053,6 +1053,30 @@ pub struct BlockInput {
     pub prefix_bytes: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request: Option<BlockRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<Id>,
+}
+
+pub(crate) enum BlockShape<'a> {
+    Fixed { width: u32, prefix: Option<u32> },
+    Requested(&'a BlockRequest),
+    Framed(Id),
+}
+
+impl BlockInput {
+    pub(crate) fn shape(&self) -> Option<BlockShape<'_>> {
+        match (
+            self.width,
+            self.prefix_bytes,
+            self.request.as_ref(),
+            self.layout,
+        ) {
+            (Some(width), prefix, None, None) => Some(BlockShape::Fixed { width, prefix }),
+            (None, None, Some(request), None) => Some(BlockShape::Requested(request)),
+            (None, None, None, Some(layout)) => Some(BlockShape::Framed(layout)),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -3544,7 +3568,10 @@ macro_rules! node_edges {
                     $child!(byte, Parameter);
                 }
                 if let Some(BlockInput {
-                    binding, request, ..
+                    binding,
+                    request,
+                    layout,
+                    ..
                 }) = block
                 {
                     $child!(binding, Parameter);
@@ -3554,6 +3581,9 @@ macro_rules! node_edges {
                     {
                         $child!(bytes, Expression);
                         $child!(complete, Parameter);
+                    }
+                    if let Some(layout) = layout {
+                        $reference!(layout);
                     }
                 }
                 if let Some(LineInput {

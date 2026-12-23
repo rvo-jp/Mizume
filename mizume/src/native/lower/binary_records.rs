@@ -22,6 +22,35 @@ enum BinaryWrite {
     Initialize,
 }
 
+pub(super) fn emit_binary_frame_width(
+    graph: &crate::model::Graph,
+    fold: Id,
+    format: Id,
+    module: &mut String,
+) {
+    let layouts = BinaryLayouts::resolve(graph, format).expect("checked framed input layout");
+    writeln!(
+        module,
+        "define internal i32 @mizume.fold.frame.{fold}(ptr %prefix) {{\nentry:"
+    )
+    .unwrap();
+    STAMP_WORD.load(module, "%stamp", "%prefix", 0);
+    writeln!(module, "  switch i32 %stamp, label %unknown [").unwrap();
+    for (index, layout) in layouts.selected(false).enumerate() {
+        writeln!(
+            module,
+            "    i32 {}, label %known_{index}",
+            u32::from_le_bytes(layout.stamp)
+        )
+        .unwrap();
+    }
+    writeln!(module, "  ]").unwrap();
+    for (index, layout) in layouts.selected(false).enumerate() {
+        writeln!(module, "known_{index}:\n  ret i32 {}", layout.width).unwrap();
+    }
+    writeln!(module, "unknown:\n  ret i32 0\n}}").unwrap();
+}
+
 #[derive(Clone, Copy)]
 enum BinaryAccess<'a> {
     Read(BinaryReadOutcome),

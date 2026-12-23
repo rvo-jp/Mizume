@@ -1342,11 +1342,15 @@ void mizume_file_fold(const char *path, struct read_budget *budget, void *state,
 
 typedef int32_t (*block_update)(void *, const unsigned char *, size_t, int32_t);
 typedef uint64_t (*block_request)(void *);
+typedef uint32_t (*block_frame_width)(const unsigned char *);
+
+enum block_shape { fixed_block, requested_block, stamped_block };
 
 struct block_scan {
     void *state;
     block_update apply;
     block_request request;
+    block_frame_width frame_width;
     unsigned char *pending;
     size_t used;
     size_t width;
@@ -1357,16 +1361,17 @@ struct block_scan {
 };
 
 static inline void visit_block(struct block_scan *scan, const unsigned char *data,
-                               size_t size, int requested) {
-    const int complete = !requested || scan->remaining == size;
-    scan->remaining = requested ? scan->remaining - size : scan->width;
+                               size_t size, enum block_shape shape) {
+    const int complete = shape != requested_block || scan->remaining == size;
+    scan->remaining = shape == requested_block ? scan->remaining - size
+        : shape == fixed_block ? scan->width : 0;
     scan->stopped = scan->apply(scan->state, data, size, complete) != 0;
 }
 
 static inline int32_t scan_block_window(struct block_scan *scan, const unsigned char *data,
-                                        size_t length, int requested) {
+                                        size_t length, enum block_shape shape) {
     while (length != 0 && !scan->stopped) {
-        if (requested && scan->remaining == 0) {
+        if (shape == requested_block && scan->remaining == 0) {
             const uint64_t next = scan->request(scan->state);
             if (next == 0 || next > UINT32_MAX) {
                 scan->status = bad_data;
@@ -1374,17 +1379,42 @@ static inline int32_t scan_block_window(struct block_scan *scan, const unsigned 
             }
             scan->remaining = (size_t)next;
         }
-        const size_t piece = requested && scan->remaining > scan->capacity
+        if (shape == stamped_block && scan->remaining == 0) {
+            const size_t stamp_bytes = 4;
+            const unsigned char *stamp = data;
+            if (scan->used != 0 || length < stamp_bytes) {
+                /* A split stamp is the beginning of the same pending frame. */
+                const size_t missing = stamp_bytes - scan->used;
+                const size_t taken = missing < length ? missing : length;
+                memcpy(scan->pending + scan->used, data, taken);
+                scan->used += taken;
+                data += taken;
+                length -= taken;
+                if (scan->used < stamp_bytes) {
+                    break;
+                }
+                stamp = scan->pending;
+            }
+            const size_t width = scan->frame_width(stamp);
+            if (width < stamp_bytes || width > scan->capacity) {
+                scan->status = bad_data;
+                return 1;
+            }
+            scan->remaining = width;
+        }
+        const size_t piece = shape == requested_block && scan->remaining > scan->capacity
             ? scan->capacity : scan->remaining;
         const size_t missing = piece - scan->used;
         const size_t taken = missing < length ? missing : length;
         if (scan->used == 0 && taken == piece) {
-            visit_block(scan, data, piece, requested);
+            visit_block(scan, data, piece, shape);
         } else {
-            memcpy(scan->pending + scan->used, data, taken);
+            if (taken != 0) {
+                memcpy(scan->pending + scan->used, data, taken);
+            }
             scan->used += taken;
             if (scan->used == piece) {
-                visit_block(scan, scan->pending, piece, requested);
+                visit_block(scan, scan->pending, piece, shape);
                 scan->used = 0;
             }
         }
@@ -1395,11 +1425,15 @@ static inline int32_t scan_block_window(struct block_scan *scan, const unsigned 
 }
 
 static int32_t scan_fixed_blocks(void *context, const unsigned char *data, size_t length) {
-    return scan_block_window(context, data, length, 0);
+    return scan_block_window(context, data, length, fixed_block);
 }
 
 static int32_t scan_requested_blocks(void *context, const unsigned char *data, size_t length) {
-    return scan_block_window(context, data, length, 1);
+    return scan_block_window(context, data, length, requested_block);
+}
+
+static int32_t scan_stamped_blocks(void *context, const unsigned char *data, size_t length) {
+    return scan_block_window(context, data, length, stamped_block);
 }
 
 struct block_copy_plan {
@@ -1422,9 +1456,9 @@ struct block_copy {
 };
 
 static inline int32_t scan_blocks_and_copy(void *context, const unsigned char *data, size_t length,
-                                            int requested) {
+                                            enum block_shape shape) {
     struct block_copy *copy = context;
-    if (scan_block_window(copy->scan, data, length, requested)) {
+    if (scan_block_window(copy->scan, data, length, shape)) {
         return 1;
     }
     if (length > copy->remaining) {
@@ -1437,11 +1471,15 @@ static inline int32_t scan_blocks_and_copy(void *context, const unsigned char *d
 }
 
 static int32_t scan_fixed_blocks_and_copy(void *context, const unsigned char *data, size_t length) {
-    return scan_blocks_and_copy(context, data, length, 0);
+    return scan_blocks_and_copy(context, data, length, fixed_block);
 }
 
 static int32_t scan_requested_blocks_and_copy(void *context, const unsigned char *data, size_t length) {
-    return scan_blocks_and_copy(context, data, length, 1);
+    return scan_blocks_and_copy(context, data, length, requested_block);
+}
+
+static int32_t scan_stamped_blocks_and_copy(void *context, const unsigned char *data, size_t length) {
+    return scan_blocks_and_copy(context, data, length, stamped_block);
 }
 
 static int finalize_block_copy(const struct block_copy_plan *plan, void *state, int fd,
@@ -1489,6 +1527,7 @@ static int finalize_block_copy(const struct block_copy_plan *plan, void *state, 
 static int read_blocks(const char *path, struct read_budget *budget, void *state,
                        block_update apply, uint32_t capacity, uint32_t width, uint32_t prefix,
                        const char *destination, const struct block_copy_plan *plan, block_request request,
+                       block_frame_width frame_width,
                        const struct bytes *copy_prefix, const struct bytes *copy_suffix) {
     const size_t prefix_length = copy_prefix != NULL ? copy_prefix->len : 0;
     const size_t suffix_length = copy_suffix != NULL ? copy_suffix->len : 0;
@@ -1518,9 +1557,10 @@ static int read_blocks(const char *path, struct read_budget *budget, void *state
         }
     }
     struct block_scan scan = {
-        .state = state, .apply = apply, .request = request, .pending = pending,
+        .state = state, .apply = apply, .request = request, .frame_width = frame_width,
+        .pending = pending,
         .width = width, .capacity = piece_capacity,
-        .remaining = request != NULL ? 0 : (prefix != 0 ? prefix : width),
+        .remaining = request != NULL || frame_width != NULL ? 0 : (prefix != 0 ? prefix : width),
     };
     struct block_copy copy = {.scan = &scan};
     if (plan != NULL) {
@@ -1535,10 +1575,11 @@ static int read_blocks(const char *path, struct read_budget *budget, void *state
             }
         }
     }
-    fold_update visit = request != NULL ? scan_requested_blocks : scan_fixed_blocks;
-    if (plan != NULL) {
-        visit = request != NULL ? scan_requested_blocks_and_copy : scan_fixed_blocks_and_copy;
-    }
+    const fold_update visit = frame_width != NULL
+        ? (plan != NULL ? scan_stamped_blocks_and_copy : scan_stamped_blocks)
+        : request != NULL
+            ? (plan != NULL ? scan_requested_blocks_and_copy : scan_requested_blocks)
+            : (plan != NULL ? scan_fixed_blocks_and_copy : scan_fixed_blocks);
     const struct input_scan input = scan_fold(fd, budget, limit, fold_window(capacity, limit),
         plan != NULL ? (void *)&copy : (void *)&scan, visit, NULL, path == NULL);
     protect_candidate_input(plan != NULL && plan->candidate, path, input);
@@ -1546,7 +1587,11 @@ static int read_blocks(const char *path, struct read_budget *budget, void *state
     if (status == 0) {
         status = copy.status != 0 ? copy.status : scan.status;
         if (status == 0 && !scan.stopped && scan.used != 0) {
-            scan.stopped = apply(state, pending, scan.used, 0) != 0;
+            if (frame_width != NULL) {
+                status = bad_data;
+            } else {
+                scan.stopped = apply(state, pending, scan.used, 0) != 0;
+            }
         }
         if (status == 0 && plan != NULL
                 && (scan.stopped || (plan->accept != NULL && !plan->accept(state)))) {
@@ -1567,9 +1612,10 @@ int32_t mizume_file_blocks(const char *path, struct read_budget *budget, void *s
                            block_update apply, uint32_t capacity, uint32_t width,
                            uint32_t prefix, int32_t exit_on_failure, const char *destination,
                            const struct block_copy_plan *plan, block_request request,
+                           block_frame_width frame_width,
                            const struct bytes *copy_prefix, const struct bytes *copy_suffix) {
     int status = read_blocks(path, budget, state, apply, capacity, width, prefix, destination, plan,
-                             request, copy_prefix, copy_suffix);
+                             request, frame_width, copy_prefix, copy_suffix);
     if (status != 0 && exit_on_failure != 0) {
         mizume_abort(status);
     }

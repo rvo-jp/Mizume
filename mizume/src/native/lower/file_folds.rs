@@ -5,7 +5,10 @@ mod lines;
 mod pair;
 use super::{FieldLayout, FileFoldCode, Function, call_symbol, llvm_type};
 use crate::{
-    model::{FileEmission, FileTransform, FileValidation, FileWordPatch, Graph, Id, Node, Type},
+    model::{
+        BlockShape, FileEmission, FileTransform, FileValidation, FileWordPatch, Graph, Id, Node,
+        Type,
+    },
     native::{
         affine_fold::{self, IdentityRun, schedule::CopySchedule},
         fold_lookup, fold_parallel,
@@ -75,7 +78,7 @@ pub(super) fn emit_file_fold(
         let view = llvm_type(Type::ByteView);
         let binding = block.binding;
         let mut completion = String::new();
-        if let Some(request) = &block.request {
+        if let Some(BlockShape::Requested(request)) = block.shape() {
             let mut plan = Function::new(graph, fields, None, FileFoldCode::default());
             let bytes = plan.expression(request.bytes);
             module.push_str(&plan.constants);
@@ -91,6 +94,9 @@ pub(super) fn emit_file_fold(
                 request.complete
             )
             .unwrap();
+        }
+        if let Some(BlockShape::Framed(layout)) = block.shape() {
+            super::binary_records::emit_binary_frame_width(graph, id, layout, module);
         }
         writeln!(
             module,

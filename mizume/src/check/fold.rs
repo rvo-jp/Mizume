@@ -69,6 +69,9 @@ pub(super) fn unsupported(graph: &Graph, root: Id) -> Option<Id> {
             | Node::RecordValue { .. }
             | Node::RecordUpdate { .. }
             | Node::RecordGet { .. }
+            | Node::ProjectRecord { .. }
+            | Node::ReadBinaryRecord { .. }
+            | Node::BinaryRecordWidth { .. }
             // A reachable Hole still prevents native generation.
             | Node::Hole { .. } => {}
             Node::Array { .. } if node.is_fixed_inline_array() => {}

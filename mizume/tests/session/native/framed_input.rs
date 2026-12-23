@@ -1,0 +1,121 @@
+use super::{Command, Session, diagnostic, fs, json, native_process_guard};
+
+#[test]
+fn file_folds_find_mixed_frame_boundaries_and_discard_invalid_output() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = Session::open(&temp.path().join("framed.spg.json"));
+    session.ok(json!({"op":"begin","revision":0}));
+    let field =
+        session.insert(json!({"kind":"record_field","name":"number","ty":"i32","default":0}));
+    let record =
+        session.insert(json!({"kind":"record_type","name":"measurement","fields":[field]}));
+    let definition = |version, width, offset| {
+        json!({"kind":"binary_record_layout","name":format!("v{version}"),
+        "record":record,"width":width,"stamp":[77,90,76,version],
+        "fields":[{"field":field,"offset":offset,"endian":"little"}]})
+    };
+    let old = session.insert(definition(1, 8, 4));
+    let new = session.insert(definition(2, 12, 8));
+    let stamp_only = session.insert(
+        json!({"kind":"binary_record_layout","name":"v3","record":record,
+        "width":4,"stamp":[77,90,76,3],"fields":[]}),
+    );
+    let layout = session.insert(json!({"kind":"binary_layout_family","name":"frames",
+        "members":[{"layout":old},{"layout":new},{"layout":stamp_only}]}));
+    let decoded =
+        session.insert(json!({"kind":"sum_variant","name":"decoded","payload":{"record":record}}));
+    let invalid = session.insert(json!({"kind":"sum_variant","name":"invalid"}));
+    let outcome = session
+        .insert(json!({"kind":"sum_type","name":"frame_outcome","variants":[decoded,invalid]}));
+
+    let input = session.insert(json!({"kind":"parameter","name":"source","ty":"path"}));
+    let output = session.insert(json!({"kind":"parameter","name":"output","ty":"path"}));
+    let input_path = session.insert(json!({"kind":"read","binding":input}));
+    let output_path = session.insert(json!({"kind":"read","binding":output}));
+    let init = session.insert(json!({"kind":"i32","value":0}));
+    let state = session.insert(json!({"kind":"parameter","name":"total","ty":"i32"}));
+    let frame = session.insert(json!({"kind":"parameter","name":"frame","ty":"byte_view"}));
+    let frame_view = session.insert(json!({"kind":"read","binding":frame}));
+    let offset = session.insert(json!({"kind":"size","value":0}));
+    let read = session.insert(
+        json!({"kind":"read_binary_record","layout":layout,"source":frame_view,"offset":offset,
+        "outcome":{"sum":outcome,"decoded":decoded,"invalid":invalid}}),
+    );
+    let current =
+        session.insert(json!({"kind":"parameter","name":"current","ty":{"record":record}}));
+    let current_value = session.insert(json!({"kind":"read","binding":current}));
+    let measure = session.insert(json!({"kind":"record_get","field":field,"value":current_value}));
+    let previous = session.insert(json!({"kind":"read","binding":state}));
+    let added = session.insert(json!({"kind":"binary","op":"add","left":previous,"right":measure}));
+    let fallback = session.insert(json!({"kind":"i32","value":-1}));
+    let next = session.insert(json!({"kind":"match_sum","sum":outcome,"value":read,"returns":"i32",
+        "arms":[{"variant":decoded,"binding":current,"result":added},{"variant":invalid,"result":fallback}]}));
+
+    let accept = session.insert(json!({"kind":"bool","value":true}));
+    let copy_fold = |block| {
+        json!({"kind":"fold_file","path":input_path,"initial":init,"state":state,"update":next,
+        "block":block,"max_buffer_bytes":3,"stdin_max_bytes":256,
+        "output":{"path":output_path,"max_bytes":256,"copy_input":true,"accept":accept}})
+    };
+    let fold = session.insert(copy_fold(json!({"binding":frame,"layout":layout})));
+    let report = session.insert(json!({"kind":"byte_buffer","name":"report"}));
+    let append = session.insert(json!({"kind":"append_i32","buffer":report,"value":fold}));
+    let show = session.insert(json!({"kind":"write_stream","buffer":report,"stream":"stdout"}));
+    let body = session.insert(json!({"kind":"block","statements":[report,append,show]}));
+    let success = session.insert(json!({"kind":"i32","value":0}));
+    let entry = session.insert(
+        json!({"kind":"function","name":"copy_framed","params":[input,output],
+        "body":body,"result":success,"returns":"i32"}),
+    );
+    session.ok(json!({"op":"set_entry","entry":entry}));
+    session.ok(json!({"op":"commit"}));
+    let binary = temp.path().join("copy_framed");
+    session.ok(json!({"op":"compile","output":binary}));
+
+    let a = [77, 90, 76, 1, 7, 0, 0, 0];
+    let b = [77, 90, 76, 2, 1, 2, 3, 4, 9, 0, 0, 0];
+    let mixed = [&a[..], &[77, 90, 76, 3], &b[..], &a[..]].concat();
+    let input = temp.path().join("input");
+    let output = temp.path().join("output");
+    for (bytes, result) in [
+        (&[][..], Some("0")),
+        (&mixed[..], Some("23")),
+        (&mixed[..9], None),
+        (&mixed[..11], None),
+        (&mixed[..13], None),
+        (&mixed[..17], None),
+        (&[77, 90, 76, 4, 0, 0, 0, 0][..], None),
+    ] {
+        fs::write(&input, bytes).unwrap();
+        fs::write(&output, b"approved").unwrap();
+        let ran = Command::new(&binary)
+            .arg(&input)
+            .arg(&output)
+            .output()
+            .unwrap();
+        assert_eq!(
+            ran.status.code(),
+            Some(if result.is_some() { 0 } else { 65 }),
+            "{ran:?}"
+        );
+        assert_eq!(ran.stdout, result.unwrap_or("").as_bytes());
+        assert_eq!(
+            fs::read(&output).unwrap(),
+            if result.is_some() { bytes } else { b"approved" }
+        );
+    }
+
+    session.ok(json!({"op":"begin","revision":1}));
+    let conflict = copy_fold(json!({"binding":frame,"layout":layout,"width":8}));
+    session.ok(json!({"op":"replace","id":fold,"node":conflict}));
+    let rejected = session.ask(json!({"op":"commit"}));
+    assert!(diagnostic(&rejected, "invalid_block_input"), "{rejected}");
+    session.ok(json!({"op":"rollback"}));
+    session.ok(json!({"op":"begin","revision":1}));
+    session.ok(json!({"op":"replace","id":old,"node":definition(1,8_388_609,4)}));
+    let rejected = session.ask(json!({"op":"commit"}));
+    assert!(diagnostic(&rejected, "invalid_block_width"), "{rejected}");
+    session.ok(json!({"op":"rollback"}));
+    session.close();
+}

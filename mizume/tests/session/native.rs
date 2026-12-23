@@ -7,6 +7,7 @@ use std::{fs, process::Command};
 
 mod binary_layouts;
 mod file_observation;
+mod framed_input;
 mod input_capture;
 mod ordered_lines;
 mod owned_bytes;

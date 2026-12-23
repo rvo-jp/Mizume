@@ -127,6 +127,14 @@ impl BinaryLayouts {
             .filter_map(move |(layout, writable)| (!write || *writable).then_some(layout))
     }
 
+    pub(crate) fn max_frame_width(&self) -> u32 {
+        self.members
+            .iter()
+            .map(|(layout, _)| layout.width)
+            .max()
+            .expect("nonempty binary format")
+    }
+
     /// Reach published formats through the declarations that determine their wire behavior.
     pub(crate) fn changed_public_format(
         before: &Graph,
