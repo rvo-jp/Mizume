@@ -1,6 +1,6 @@
 mod search;
 
-use search::{Observation, Observations, ProbeError, Rollout, Schedule, Subject};
+use search::{Channel, Observation, Observations, ProbeError, Rollout, Schedule, Subject};
 use std::{env, fs::File, io::Write, path::Path, process::Command};
 
 include!("channels.rs");
@@ -35,8 +35,8 @@ fn probe(oracle: &Path, release: &Path, subject: Subject<'_>) -> Result<Observat
     let report = String::from_utf8(output.stdout)?;
     let words: Vec<_> = report.split_whitespace().collect();
     match words.as_slice() {
-        ["compatible"] => Ok(Observation::Compatible),
-        ["incompatible", input, output] => Ok(Observation::Incompatible {
+        ["compatible"] => Ok(Observation::FullRange),
+        ["incompatible", input, output] => Ok(Observation::FirstMismatch {
             input: input.parse()?,
             output: if *output == "none" {
                 None
@@ -75,7 +75,11 @@ fn check(oracle: &Path, release: &Path) -> Result<(), ProbeError> {
                     .position(|candidate| *candidate == name)
                     .unwrap()
             };
-            (role(*sender), role(*reader))
+            Channel {
+                sender: role(*sender),
+                reader: role(*reader),
+                maximum: u8::MAX,
+            }
         })
         .collect();
     let run_probe = |subject| probe(oracle, release, subject);
@@ -116,7 +120,7 @@ fn check(oracle: &Path, release: &Path) -> Result<(), ProbeError> {
     };
     assert_eq!(
         learned.observe(bad)?,
-        Observation::Incompatible {
+        Observation::FirstMismatch {
             input: 255,
             output: None
         }
@@ -147,10 +151,10 @@ fn check(oracle: &Path, release: &Path) -> Result<(), ProbeError> {
         context: "no-defaults",
         ..ordinary
     };
-    assert_eq!(learned.observe(ordinary)?, Observation::Compatible);
+    assert_eq!(learned.observe(ordinary)?, Observation::FullRange);
     assert_eq!(
         learned.observe(same_sources)?,
-        Observation::Incompatible {
+        Observation::FirstMismatch {
             input: 0,
             output: None
         }
@@ -160,12 +164,12 @@ fn check(oracle: &Path, release: &Path) -> Result<(), ProbeError> {
         context: "feature-unified",
         ..ordinary
     };
-    assert_eq!(learned.observe(unified)?, Observation::Compatible);
+    assert_eq!(learned.observe(unified)?, Observation::FullRange);
 
     // Conventional CI can populate all exact pair cases before planning.
     let mut eager = Observations::new(run_probe);
     for rollout in [&original, &revised] {
-        for &(sender, reader) in rollout.channels {
+        for &Channel { sender, reader, .. } in rollout.channels {
             for sender in rollout.revisions[sender] {
                 for reader in rollout.revisions[reader] {
                     eager.observe(Subject {
@@ -184,6 +188,35 @@ fn check(oracle: &Path, release: &Path) -> Result<(), ProbeError> {
     );
     assert_eq!(eager.probe_count(), eager_probes);
 
+    // Only the promised preview prefix changes. Keep the same build context and
+    // use the regressed candidate list without the repaired reader.
+    let narrowed_channels: Vec<_> = channels
+        .iter()
+        .map(|channel| Channel {
+            maximum: if ROLES[channel.reader] == "preview" {
+                254
+            } else {
+                channel.maximum
+            },
+            ..*channel
+        })
+        .collect();
+    let narrowed = Rollout {
+        channels: &narrowed_channels,
+        ..withdrawn
+    };
+    let before_policy = learned.probe_count();
+    let narrowed_plan = narrowed
+        .search(|subject| learned.observe(subject))?
+        .ok_or("expected the old bridge to satisfy the narrower preview prefix")?;
+    let lazy_policy_probes = learned.probe_count() - before_policy;
+    assert_eq!(
+        narrowed.search(|subject| eager.observe(subject))?.as_ref(),
+        Some(&narrowed_plan)
+    );
+    assert_eq!(eager.probe_count(), eager_probes);
+    write_steps(release, "narrowed.steps", &narrowed, &narrowed_plan)?;
+
     println!("original: {original_probes} real pair probes");
     println!(
         "revised: {revised_probes} new pair probes with prior observations, {} with a fresh cache",
@@ -195,6 +228,9 @@ fn check(oracle: &Path, release: &Path) -> Result<(), ProbeError> {
     );
     println!("withdrawing the repaired bridge or disabling default features blocked the schedule");
     println!("an added dependency re-enabled the same pair through Cargo feature unification");
+    println!(
+        "narrowed preview prefix: {lazy_policy_probes} new lazy pair probes, zero with the existing full matrix"
+    );
     Ok(())
 }
 

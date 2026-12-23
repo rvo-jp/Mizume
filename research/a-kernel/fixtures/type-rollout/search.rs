@@ -14,8 +14,18 @@ pub struct Subject<'a> {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Observation {
-    Compatible,
-    Incompatible { input: u8, output: Option<u8> },
+    FullRange,
+    FirstMismatch { input: u8, output: Option<u8> },
+}
+
+impl Observation {
+    /// The probe ran from zero in order and stopped only at a mismatch.
+    fn covers(self, maximum: u8) -> bool {
+        match self {
+            Self::FullRange => true,
+            Self::FirstMismatch { input, .. } => maximum < input,
+        }
+    }
 }
 
 pub struct Observations<'a, F> {
@@ -47,13 +57,20 @@ where
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct Channel {
+    pub sender: usize,
+    pub reader: usize,
+    pub maximum: u8,
+}
+
 /// All role lists start with the live revision and end with the desired revision.
 /// The release policy authorizes moving one role to any later listed revision.
 /// The channel contract is independent of roles outside the observed pair in
 /// this build context.
 pub struct Rollout<'a> {
     pub revisions: &'a [&'a [&'a str]],
-    pub channels: &'a [(usize, usize)],
+    pub channels: &'a [Channel],
     pub context: &'a str,
 }
 
@@ -78,14 +95,19 @@ impl<'a> Rollout<'a> {
         if self
             .channels
             .iter()
-            .any(|&(sender, reader)| sender >= goal.len() || reader >= goal.len())
+            .any(|channel| channel.sender >= goal.len() || channel.reader >= goal.len())
         {
             return Err("channel role index is out of range".into());
         }
 
         let first = vec![0; goal.len()];
-        for &(sender, reader) in self.channels {
-            if observe(self.subject(&first, sender, reader))? != Observation::Compatible {
+        for &Channel {
+            sender,
+            reader,
+            maximum,
+        } in self.channels
+        {
+            if !observe(self.subject(&first, sender, reader))?.covers(maximum) {
                 return Ok(None);
             }
         }
@@ -105,13 +127,16 @@ impl<'a> Rollout<'a> {
                         continue;
                     }
                     let mut compatible = true;
-                    for &(sender, reader) in self.channels {
+                    for &Channel {
+                        sender,
+                        reader,
+                        maximum,
+                    } in self.channels
+                    {
                         if role != sender && role != reader {
                             continue;
                         }
-                        if observe(self.subject(&candidate, sender, reader))?
-                            != Observation::Compatible
-                        {
+                        if !observe(self.subject(&candidate, sender, reader))?.covers(maximum) {
                             compatible = false;
                             break;
                         }
@@ -144,14 +169,14 @@ mod tests {
             if std::mem::take(&mut first) {
                 Err("probe process could not run".into())
             } else {
-                Ok(Observation::Compatible)
+                Ok(Observation::FullRange)
             }
         });
         assert!(observations.observe(subject).is_err());
         assert_eq!(observations.probe_count(), 0);
         assert_eq!(
             observations.observe(subject).unwrap(),
-            Observation::Compatible
+            Observation::FullRange
         );
         assert_eq!(observations.probe_count(), 1);
     }

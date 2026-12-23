@@ -54,15 +54,17 @@ TOML
 
 search_assembly() {
     search_manifest
-    cargo run --offline --locked --quiet --manifest-path "$manifest"
+    cargo run --offline --locked --quiet --manifest-path "$manifest" -- "$@"
 }
 
 search_replay_steps() {
+    steps=$1
+    shift
     schedule=schedule-old
     manual=manual-old
     archive=archive-old
     preview=preview-old
-    search_assembly
+    search_assembly "$@"
     while read -r role candidate; do
         case "$role" in
             schedule) schedule=$candidate ;;
@@ -72,8 +74,8 @@ search_replay_steps() {
             *) echo "unknown rollout role $role" >&2; return 1 ;;
         esac
         printf 'advance %s to %s\n' "$role" "$candidate"
-        search_assembly
-    done <"$1"
+        search_assembly "$@"
+    done <"$steps"
     test "$schedule,$manual,$archive,$preview" = 'schedule-new,manual-new,archive-new,preview-new'
 }
 
@@ -100,6 +102,8 @@ replay_search() {
     cp "$fixture/handoff.rs" "$release/search-oracle/src/"
     cp "$fixture/check.rs" "$release/search-assembly/src/main.rs"
     cp "$fixture/handoff.rs" "$fixture/channels.rs" "$release/search-assembly/src/"
+    rustc --edition=2024 -D warnings --test "$fixture/handoff.rs" -o "$release/handoff-tests"
+    "$release/handoff-tests"
     rustc --edition=2024 -D warnings "$fixture/search-case.rs" -o "$release/search-case"
     "$release/search-case" "$fixture/replay-search.sh" "$release"
 
@@ -119,6 +123,8 @@ replay_search() {
     search_replay_steps "$release/original.steps"
     printf 'Replaying the revised plan with all application channels linked together.\n'
     search_replay_steps "$release/revised.steps"
+    printf 'Replaying the withdrawn candidate list with preview inputs through 254.\n'
+    search_replay_steps "$release/narrowed.steps" 254
 }
 
 if [ "${1:-}" = --probe ]; then
