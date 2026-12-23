@@ -3386,10 +3386,11 @@ impl Checker<'_> {
     }
 
     fn expect(&mut self, id: Id, expected: Type, scope: &Scope) {
-        if let Node::ArrayBorrow { array } = self.graph.nodes[&id] {
+        if let Node::ArrayBorrow { array, view } = self.graph.nodes[&id] {
             let element = self.array_element_type(id, array, scope, false);
-            if let (Some(ty), Type::ArrayView(view)) = (element, expected)
-                && self.graph.array_view_element(view) == Some(ty)
+            if let (Some(ty), Type::ArrayView(parameter)) = (element, expected)
+                && view.is_none_or(|explicit| explicit == parameter)
+                && self.graph.array_view_element(parameter) == Some(ty)
             {
                 return;
             }

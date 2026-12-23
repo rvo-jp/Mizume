@@ -1324,6 +1324,9 @@ fn runtime_array_redeclarations_use_the_current_checked_length() {
         if inline {
             session.ok(json!({"op":"begin","revision":1}));
             session.ok(json!({"op":"replace","id":values,"node":declaration(true)}));
+            session.ok(json!({"op":"replace","id":loan,"node":{
+                "kind":"array_borrow","array":values,"view":shape
+            }}));
             session.ok(json!({"op":"commit"}));
         }
         let binary = temp.path().join(name);

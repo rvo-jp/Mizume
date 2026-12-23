@@ -2586,6 +2586,8 @@ pub(crate) enum Node {
     },
     ArrayBorrow {
         array: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        view: Option<Id>,
     },
     ByteAt {
         buffer: Id,
@@ -3965,8 +3967,11 @@ macro_rules! node_edges {
             Node::Read { binding } => {
                 $reference!(binding, Binding, read);
             }
-            Node::ArrayBorrow { array } => {
+            Node::ArrayBorrow { array, view } => {
                 $reference!(array, Binding, read);
+                if let Some(view) = view {
+                    $reference!(view, Type);
+                }
             }
             Node::ArrayLen { array } => {
                 $reference!(array, Binding);
