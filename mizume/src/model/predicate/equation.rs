@@ -1,4 +1,4 @@
-use super::{PredicateObservation, predicate_arguments};
+use super::{PredicateObservation, direct_result, predicate_arguments};
 use crate::model::{CallArguments, Graph, Id, Node, Operator};
 use std::collections::BTreeMap;
 
@@ -122,20 +122,20 @@ impl BoundEquation<'_> {
         })
     }
 
-    /// An exact scalar adapter needs no solver when its body is empty and
-    /// each formal receives the same pure projection as in the equation.
-    pub(crate) fn matches_scalar_body(&self, graph: &Graph, target: Id) -> bool {
-        if self.field.is_some() {
-            return false;
-        }
-        let Some(Node::Function { body, result, .. }) = graph.nodes.get(&target) else {
+    /// Check that the selected result has the same calculation and argument bindings.
+    pub(crate) fn matches_return(&self, graph: &Graph, target: Id) -> bool {
+        let Some(result) = direct_result(graph, target) else {
             return false;
         };
-        if !matches!(graph.nodes.get(body), Some(Node::Block { statements }) if statements.is_empty())
-        {
-            return false;
-        }
-        let Some(Node::Call { function, args }) = graph.nodes.get(result) else {
+        let call = match (result, self.field) {
+            (Node::RecordUpdate { fields, .. }, Some(field)) => fields
+                .iter()
+                .find(|value| value.field == field)
+                .and_then(|value| graph.nodes.get(&value.value)),
+            (_, None) => Some(result),
+            _ => None,
+        };
+        let Some(Node::Call { function, args }) = call else {
             return false;
         };
         if *function != self.calculation {

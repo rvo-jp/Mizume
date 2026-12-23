@@ -4,6 +4,16 @@ pub(crate) use equation::{BoundEquation, ResultEquation};
 use super::{Graph, Id, Node, Type, dependencies};
 use serde::{Deserialize, Serialize};
 
+pub(crate) fn direct_result(graph: &Graph, target: Id) -> Option<&Node> {
+    let Node::Function { body, result, .. } = graph.nodes.get(&target)? else {
+        return None;
+    };
+    if !matches!(graph.nodes.get(body), Some(Node::Block { statements }) if statements.is_empty()) {
+        return None;
+    }
+    graph.nodes.get(result)
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PredicatePin {

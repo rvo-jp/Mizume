@@ -12,8 +12,8 @@ use crate::{
     },
     model::{same_function_dependencies, same_function_slice},
     native::equivalence::{
-        DeterminationVerifier, Postcondition, proves_same_result, supports_scalar_comparison,
-        verify_pinned_postcondition, verify_record_frame,
+        DeterminationVerifier, Postcondition, matches_record_frame, proves_same_result,
+        supports_scalar_comparison, verify_pinned_postcondition, verify_record_frame,
     },
 };
 use composition::Composition;
@@ -480,7 +480,12 @@ pub(crate) fn check_postconditions(
     };
     let mut determinations = DeterminationVerifier::new(candidate);
     let mut equations = BTreeMap::new();
-    let mut total_equations = BTreeMap::new();
+    let mut total_functions = BTreeMap::new();
+    let mut total = |function| {
+        *total_functions
+            .entry(function)
+            .or_insert_with(|| supports_scalar_comparison(candidate, function))
+    };
     let mut evaluate = |context: &mut CheckContext<'_>, position: usize, in_order: bool| {
         let obligation = &applicable[position];
         let Obligation {
@@ -504,9 +509,10 @@ pub(crate) fn check_postconditions(
                     .or_insert_with(|| ResultEquation::read(candidate, *pinned_predicate))
                     .as_ref()
                     .and_then(|equation| equation.bind(candidate, function, observes))
-                    .is_some_and(|bound| bound.matches_scalar_body(candidate, function))
-                    && *total_equations.entry(*pinned_predicate).or_insert_with(|| {
-                        supports_scalar_comparison(candidate, *pinned_predicate)
+                    .is_some_and(|bound| {
+                        bound.matches_return(candidate, function)
+                            && total(*pinned_predicate)
+                            && (bound.field.is_none() || total(function))
                     });
                 let result = if exact_equation {
                     Postcondition::Satisfied
@@ -549,7 +555,13 @@ pub(crate) fn check_postconditions(
                     condition: condition.clone(),
                     reused: false,
                     composition: None,
-                    result: verify_record_frame(candidate, function, keeps_fields),
+                    result: if matches_record_frame(candidate, function, keeps_fields)
+                        && total(function)
+                    {
+                        Postcondition::Satisfied
+                    } else {
+                        verify_record_frame(candidate, function, keeps_fields)
+                    },
                 };
             }
         };

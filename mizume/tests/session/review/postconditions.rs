@@ -2628,9 +2628,6 @@ fn a_frame_can_construct_every_selected_field_from_approved_equations() {
 
 #[test]
 fn a_module_frame_constructs_and_checks_each_export_by_record_role() {
-    if !solver_available() {
-        return;
-    }
     let _native = native_process_guard();
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("project.spg.json");
@@ -2682,7 +2679,9 @@ fn a_module_frame_constructs_and_checks_each_export_by_record_role() {
         serde_json::to_vec(&definition).unwrap(),
     )
     .unwrap();
-    let mut mcp = Session::open_as("mcp", &path);
+    let mut process = Command::new(env!("CARGO_BIN_EXE_mizume"));
+    process.env("MIZUME_Z3", dir.path().join("without-solver"));
+    let mut mcp = Session::start(&mut process, &["mcp"], &path);
     initialize(&mut mcp, "2025-11-25");
     let (error, placement) = tool(
         &mut mcp,

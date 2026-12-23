@@ -10,8 +10,8 @@ use crate::{
     check::record_frame_input,
     kernel::{Outcome, failure},
     model::{
-        Graph, Id, Input, Literal, PredicateArgument, PredicateObservation, RecordFrame,
-        ReturnValue, Type, predicate_arguments,
+        Graph, Id, Input, Literal, Node, PredicateArgument, PredicateObservation, RecordFrame,
+        ReturnValue, Type, direct_result, predicate_arguments,
     },
 };
 pub(crate) use determination::DeterminationVerifier;
@@ -42,6 +42,25 @@ pub(crate) enum Postcondition {
 pub(crate) struct ComparedRun {
     inputs: Vec<Input>,
     result: ReturnValue,
+}
+
+pub(crate) fn matches_record_frame(graph: &Graph, function: Id, frame: &RecordFrame) -> bool {
+    let Some((from, _)) = record_frame_input(graph, function, frame) else {
+        return false;
+    };
+    let Some(Node::Function { params, .. }) = graph.nodes.get(&function) else {
+        return false;
+    };
+    match direct_result(graph, function) {
+        Some(Node::Read { binding }) => *binding == params[from],
+        Some(Node::RecordUpdate { base, fields, .. }) => {
+            matches!(graph.nodes.get(base), Some(Node::Read { binding }) if *binding == params[from])
+                && fields
+                    .iter()
+                    .all(|field| frame.except.binary_search(&field.field).is_ok())
+        }
+        _ => false,
+    }
 }
 
 pub(crate) fn verify_record_frame(
