@@ -744,6 +744,16 @@ fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
         "op",
         "update_native_archive",
     );
+    let completion = schema_variant(
+        &schema["properties"]["edits"]["items"],
+        "op",
+        "complete_pinned_result",
+    );
+    assert_eq!(completion["additionalProperties"], false);
+    assert_eq!(
+        completion["oneOf"],
+        json!([{"required":["requirement"]},{"required":["module"]}])
+    );
     let archive = schema_variant(nodes, "kind", "native_archive");
     assert_eq!(archive["properties"]["targets"]["type"], "object");
     assert_eq!(

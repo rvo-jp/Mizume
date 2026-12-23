@@ -1,7 +1,8 @@
 //! Construct a result whose unique value is given by a retained equation.
 use crate::{
     check::{can_call, record_frame_input, validate},
-    kernel::{Outcome, failure, insert_node},
+    diagnostic::Diagnostic,
+    kernel::{Failure, Outcome, failure, insert_node},
     model::{
         ApprovedPostcondition, BoundEquation, FieldValue, Graph, Id, Node, PredicateObservation,
         RecordFrame, RecordFrameSource, ResultEquation, Type,
@@ -128,34 +129,100 @@ fn complete_requirement(graph: &mut Graph, requirement: Id) -> Outcome<Completio
     })
 }
 
-fn complete_module(graph: &mut Graph, module: Id) -> Outcome<Completion> {
+pub(crate) struct ModulePlan<'graph> {
+    assignments: Vec<(Id, ResultRecipe<'graph>)>,
+    pub(crate) blockers: BTreeMap<Id, Failure>,
+}
+
+impl ModulePlan<'_> {
+    pub(crate) fn derivable(&self) -> usize {
+        self.assignments.len()
+    }
+}
+
+enum ResultRecipe<'graph> {
+    Call(BoundEquation<'graph>),
+    Record {
+        from: Id,
+        record: Id,
+        fields: Vec<(Id, BoundEquation<'graph>)>,
+    },
+}
+
+impl ResultRecipe<'_> {
+    fn build(self, trial: &mut Graph) -> Outcome<Node> {
+        match self {
+            Self::Call(equation) => build_call(trial, &equation),
+            Self::Record {
+                from,
+                record,
+                fields,
+            } => {
+                let base = Node::Read { binding: from };
+                if fields.is_empty() {
+                    return Ok(base);
+                }
+                let fields = fields
+                    .into_iter()
+                    .map(|(field, equation)| {
+                        let call = build_call(trial, &equation)?;
+                        let value = insert_node(trial, call)?;
+                        Ok(FieldValue { field, value })
+                    })
+                    .collect::<Outcome<_>>()?;
+                let base = insert_node(trial, base)?;
+                Ok(Node::RecordUpdate {
+                    record,
+                    base,
+                    fields,
+                })
+            }
+        }
+    }
+}
+
+pub(crate) fn plan_module(graph: &Graph, module: Id) -> ModulePlan<'_> {
     let Node::Module { exports, .. } = &graph.nodes[&module] else {
         unreachable!("the module selector resolved before construction");
     };
-    let mut trial = graph.clone();
-    let mut failures = Vec::new();
-    let mut completed_functions = 0;
+    let mut plan = ModulePlan {
+        assignments: Vec::new(),
+        blockers: BTreeMap::new(),
+    };
     let mut total = BTreeMap::new();
     for &function in exports {
         let Some((hole, returns)) = result_hole(graph, function) else {
             continue;
         };
-        let result = if matches!(returns, Type::Record(_)) {
+        let recipe = if matches!(returns, Type::Record(_)) {
             combined_frame(graph, module, function)
-                .and_then(|frame| install_record(graph, &mut trial, function, &frame, &mut total))
+                .and_then(|frame| record_recipe(graph, function, &frame, &mut total))
         } else {
-            complete_scalar(graph, &mut trial, function, hole, &mut total)
+            scalar_recipe(graph, function, &mut total)
         };
-        match result {
-            Ok(()) => completed_functions += 1,
-            Err(diagnostics) => failures.extend(diagnostics),
+        match recipe {
+            Ok(recipe) => plan.assignments.push((hole, recipe)),
+            Err(diagnostics) => {
+                plan.blockers.insert(function, diagnostics);
+            }
         }
     }
-    if !failures.is_empty() {
-        return Err(failures);
+    plan
+}
+
+fn complete_module(graph: &mut Graph, module: Id) -> Outcome<Completion> {
+    let plan = plan_module(graph, module);
+    if !plan.blockers.is_empty() {
+        return Err(plan.blockers.into_values().flatten().collect());
     }
+    let completed_functions = plan.derivable();
     if completed_functions == 0 {
         return Err(expected_hole(module));
+    }
+    let mut trial = graph.clone();
+    for (hole, recipe) in plan.assignments {
+        let result = recipe.build(&mut trial)?;
+        trial.nodes.insert(hole, result);
     }
     validate(&trial)?;
     *graph = trial;
@@ -181,22 +248,17 @@ fn result_hole(graph: &Graph, function: Id) -> Option<(Id, Type)> {
     matches!(graph.nodes.get(result), Some(Node::Hole { .. })).then_some((*result, *returns))
 }
 
-fn complete_scalar(
-    graph: &Graph,
-    trial: &mut Graph,
+fn scalar_recipe<'graph>(
+    graph: &'graph Graph,
     function: Id,
-    hole: Id,
     total: &mut BTreeMap<Id, bool>,
-) -> Outcome<()> {
-    let result = callable_equations(graph, function)
+) -> Outcome<ResultRecipe<'graph>> {
+    callable_equations(graph, function)
         .find(|(predicate, equation)| {
             equation.field.is_none() && is_total(graph, total, *predicate)
         })
-        .map(|(_, equation)| equation)
-        .ok_or_else(|| unsupported(function))?;
-    let expression = build_call(trial, &result)?;
-    trial.nodes.insert(hole, expression);
-    Ok(())
+        .map(|(_, equation)| ResultRecipe::Call(equation))
+        .ok_or_else(|| unsupported(function))
 }
 
 fn combined_frame(graph: &Graph, module: Id, function: Id) -> Outcome<RecordFrame> {
@@ -257,46 +319,47 @@ fn install_record(
     frame: &RecordFrame,
     total: &mut BTreeMap<Id, bool>,
 ) -> Outcome<()> {
-    let Node::Function {
-        ref params, result, ..
-    } = graph.nodes[&function]
-    else {
+    let (hole, _) = result_hole(graph, function).expect("the selected result is a Hole");
+    let node = record_recipe(graph, function, frame, total)?.build(trial)?;
+    trial.nodes.insert(hole, node);
+    Ok(())
+}
+
+fn record_recipe<'graph>(
+    graph: &'graph Graph,
+    function: Id,
+    frame: &RecordFrame,
+    total: &mut BTreeMap<Id, bool>,
+) -> Outcome<ResultRecipe<'graph>> {
+    let Node::Function { ref params, .. } = graph.nodes[&function] else {
         unreachable!("a checked frame selects a public function");
     };
     let (slot, record) =
         record_frame_input(graph, function, frame).expect("validated record frame");
-    let base = Node::Read {
-        binding: params[slot],
-    };
-    let updated = if frame.except.is_empty() {
-        base
+    let equations = if frame.except.is_empty() {
+        BTreeMap::new()
     } else {
-        let equations = field_equations(graph, function, &frame.except, total);
-        let fields = frame
+        field_equations(graph, function, &frame.except, total)
+    };
+    if equations.len() != frame.except.len() {
+        return Err(frame
             .except
             .iter()
+            .filter(|field| !equations.contains_key(field))
             .map(|&field| {
-                let equation = equations.get(&field).ok_or_else(|| {
-                failure(
+                Diagnostic::new(
                     "pinned_result_field_unresolved",
                     field,
                     "retain a pinned equation with a callable calculation for this result field",
                 )
-            })?;
-                let call = build_call(trial, equation)?;
-                let value = insert_node(trial, call)?;
-                Ok(FieldValue { field, value })
             })
-            .collect::<Outcome<Vec<_>>>()?;
-        let base = insert_node(trial, base)?;
-        Node::RecordUpdate {
-            record,
-            base,
-            fields,
-        }
-    };
-    trial.nodes.insert(result, updated);
-    Ok(())
+            .collect());
+    }
+    Ok(ResultRecipe::Record {
+        from: params[slot],
+        record,
+        fields: equations.into_iter().collect(),
+    })
 }
 
 fn field_equations<'a>(

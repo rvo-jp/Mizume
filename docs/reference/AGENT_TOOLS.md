@@ -87,6 +87,8 @@ C の利用側から調べる場合は `view:"public_c_api"` を使う。`names`
 
 `overview.names` はモジュールに所属する関数も返し、`module` と組み合わせるとそのモジュール内に限定する。所属関数の要約には `module` と `exported` が付く。本文を取得しない名前照会では、戻り値の型に加え、`parameters` に引数名と型を宣言順で返す。引数情報は 1 ページあたり合計 2 KiB 以内とし、収まらない関数では引数の件数を返す。詳細が必要なら、得られた関数 ID を使って `nodes` で対象を絞る。
 
+`overview` に `{"view":"result_completion","module":"ledger"}` を指定すると、保存した制約で公開関数の結果 Hole を補完できるか分かる。`candidate` はリビジョンとスナップショットを固定した `candidate_call` を返す。その引数を `apply` に渡すと、補完した版の保存条件を検証して確定する。`blocked` は不足や不一致のある関数を返し、`next_after` で続きが取得できる。`no_result_holes` は公開関数の戻り式に直接の Hole がない状態。照会はソルバーやプログラムを起動せず、確定版を書き換えない。 [結果の補完](EDITING.md#固定した等式から戻り式を作る)
+
 `apply` に `revision` と `edits` を送る。編集の形は JSON Lines のセッションと共通。[基本操作](SESSION.md#基本操作)のほか、[`extract_parameter`](EDITING.md#定数からの引数抽出)、[`introduce_variant`](EDITING.md#公開関数の互換性を保つ引数化)、[`repair_literal`](VERIFICATION.md#戻り値の失敗から整数定数の修正候補を求める)も指定できる。対象関数内で値が一意なら `literal:{"value":3}` のように指定できる。定数を引数化すると Kernel が型を決定し、対象の呼び出しを一括更新する。新しい引数と各呼び出しの従来値にも ID を割り当てる。通常の挿入ノードには、`overview` の `next_id` から順に ID が割り当てられる。同じ一括編集の中で、後から挿入するノードも参照できる。成功応答には新しいリビジョンと `inserted` の編集番号・割当 ID が返る。
 
 既存のモジュールに公開関数を加える場合は `export_function` にモジュールと関数の ID を指定する。新規関数の挿入と一緒に適用でき、公開一覧を取得して組み直す作業は Kernel が引き受ける。 [指定と確定時の検査](EDITING.md#モジュールへ公開関数を加える)

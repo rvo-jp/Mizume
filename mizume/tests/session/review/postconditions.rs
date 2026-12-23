@@ -2553,6 +2553,20 @@ fn a_frame_can_construct_every_selected_field_from_approved_equations() {
 
     let mut mcp = Session::open_as("mcp", &path);
     initialize(&mut mcp, "2025-11-25");
+    let (error, blocked) = tool(
+        &mut mcp,
+        "overview",
+        json!({"view":"result_completion","module":scope}),
+    );
+    assert!(!error, "{blocked}");
+    assert_eq!(blocked["blockers"][0]["function"], update);
+    let missing: Vec<_> = blocked["blockers"][0]["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| &item["node"])
+        .collect();
+    assert_eq!(missing, [&balance, &count]);
     let equation = |mcp: &mut Session, field: &Value, predicate: &Value, target: &Value| {
         let (error, approval) = tool(
             mcp,
@@ -2854,28 +2868,65 @@ fn a_module_completes_different_results_from_its_retained_contracts_in_one_edit(
     assert_eq!(report["diagnostics"][0]["node"], targets[1]);
     assert_eq!(std::fs::read(&path).unwrap(), before);
 
+    let (failed, retained) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":[conditions[0]]}),
+    );
+    assert!(!failed, "{retained}");
+    let (failed, blocked) = tool(
+        &mut session,
+        "overview",
+        json!({"view":"result_completion","module":"product"}),
+    );
+    assert!(!failed, "{blocked}");
+    assert_eq!(blocked["status"], "blocked");
+    assert_eq!(blocked["derivable"], 1);
+    assert_eq!(blocked["blocker_count"], 1);
+    assert_eq!(blocked["blockers"][0]["function"], targets[1]);
+    assert!(blocked.get("candidate_call").is_none());
+
     let example = |index: usize, expected| {
         super::super::insert(
             json!({"kind":"requirement","statement":"Verify the selected implementation",
         "targets":[targets[index]],"inputs":[7],"expected_result":expected,"retained":true}),
         )
     };
+    let (failed, retained) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":2,"edits":[conditions[1],example(0,14),example(1,21)]}),
+    );
+    assert!(!failed, "{retained}");
+    let frozen = std::fs::read(&path).unwrap();
+    let (failed, offered) = tool(
+        &mut session,
+        "overview",
+        json!({"view":"result_completion","module":module}),
+    );
+    assert!(!failed, "{offered}");
+    assert_eq!(offered["status"], "candidate");
+    assert_eq!(offered["derivable"], 2);
+    assert_eq!(offered["candidate_call"]["tool"], "apply");
+    let mut wrong_base = offered["candidate_call"]["arguments"].clone();
+    wrong_base["snapshot_sha256"] = json!("0".repeat(64));
+    let (failed, rejected) = tool(&mut session, "apply", wrong_base);
+    assert!(
+        failed && super::super::diagnostic(&rejected, "stale_snapshot"),
+        "{rejected}"
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), frozen);
     let (failed, report) = tool(
         &mut session,
         "apply",
-        json!({"revision":1,"edits":[
-            conditions[0],conditions[1],example(0,14),example(1,21),complete
-        ]}),
+        offered["candidate_call"]["arguments"].clone(),
     );
     assert!(!failed, "{report}");
     let change = &report["refactorings"][0]["completed_pinned_result"];
     assert_eq!(change["module"], module);
     assert_eq!(change["completed_functions"], 2);
-    assert_eq!(
-        report["verified_postconditions"].as_array().unwrap().len(),
-        2
-    );
-    assert_eq!(report["verified_requirements"].as_array().unwrap().len(), 2);
+    assert_eq!(report["verified_postconditions_count"], 2);
+    assert_eq!(report["verified_requirements_count"], 2);
     let snapshot: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     assert_eq!(
         snapshot["nodes"][other.as_u64().unwrap().to_string()]["result"],
@@ -2885,5 +2936,13 @@ fn a_module_completes_different_results_from_its_retained_contracts_in_one_edit(
         snapshot["nodes"][other_result.as_u64().unwrap().to_string()]["value"],
         17
     );
+    let (failed, done) = tool(
+        &mut session,
+        "overview",
+        json!({"view":"result_completion","module":module}),
+    );
+    assert!(!failed, "{done}");
+    assert_eq!(done["status"], "no_result_holes");
+    assert!(done.get("candidate_call").is_none());
     session.close();
 }

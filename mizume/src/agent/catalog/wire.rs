@@ -70,6 +70,7 @@ pub(super) fn edits() -> &'static Value {
         require_archive_pin(variant(&mut schema, "op", "update_native_archive"));
         require_path_source(variant(&mut schema["$defs"]["Node"], "kind", "policy_path"));
         require_path_source(variant(&mut schema, "op", "bind_file_paths"));
+        require_one_form(variant(&mut schema, "op", "complete_pinned_result"));
         variant(&mut schema["$defs"]["Node"], "kind", "policy_path_definition")
             ["properties"]["requirements"]["uniqueItems"] = json!(true);
         let file_input = variant(&mut schema["$defs"]["Node"], "kind", "with_file_input");
@@ -141,20 +142,25 @@ fn constrain_sha256(property: &mut Value) {
 }
 
 fn require_path_source(schema: &mut Value) {
+    require_one_form(schema);
+    schema["properties"]["requirements"]["uniqueItems"] = json!(true);
+}
+
+fn require_one_form(schema: &mut Value) {
     let forms = schema
         .as_object_mut()
-        .expect("path source schema")
+        .expect("tagged choice schema")
         .remove("anyOf")
-        .expect("path source forms");
-    let cases = forms.as_array().expect("path source alternatives");
+        .expect("choice forms");
+    let cases = forms.as_array().expect("choice alternatives");
     let properties = schema["properties"]
         .as_object_mut()
-        .expect("tagged path source fields");
+        .expect("discriminator fields");
     for form in cases {
         properties.extend(
             form["properties"]
                 .as_object()
-                .expect("path source fields")
+                .expect("alternative fields")
                 .clone(),
         );
     }
@@ -165,7 +171,6 @@ fn require_path_source(schema: &mut Value) {
             .collect(),
     );
     schema["additionalProperties"] = json!(false);
-    schema["properties"]["requirements"]["uniqueItems"] = json!(true);
 }
 
 fn require_archive_pin(archive: &mut Value) {

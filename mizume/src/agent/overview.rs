@@ -9,7 +9,7 @@ use crate::{
     effects::{EffectIndex, EffectScope},
     kernel::{Kernel, Outcome, failure},
     model::{BoundArgumentValue, DeclarationKind, FileEffect, Graph, Id, Node, PredicatePin},
-    refactor::{IdOrName, resolve_module},
+    refactor::{IdOrName, pinned_result, resolve_module},
 };
 use serde::{Deserialize, Serializer, ser::SerializeMap};
 use serde_json::{Map, Value, json};
@@ -25,6 +25,7 @@ enum OverviewView {
     PublicCApi,
     ModulePin,
     PredicatePin,
+    ResultCompletion,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -86,6 +87,44 @@ pub(super) fn run(
     })
 }
 
+fn result_completion(kernel: &Kernel, selector: &IdOrName, after: Option<Id>) -> Outcome<Value> {
+    let cursor = cursor(after)?;
+    let graph = kernel.committed();
+    let module = resolve_module(graph, selector)?;
+    let plan = pinned_result::plan_module(graph, module);
+    let mut response =
+        json!({"revision":graph.revision,"module":module,"derivable":plan.derivable()});
+    if !plan.blockers.is_empty() {
+        let mut blockers = plan
+            .blockers
+            .range((cursor, Bound::Unbounded))
+            .take(PAGE + 1)
+            .map(|(&function, diagnostics)| (function, diagnostics))
+            .collect::<Vec<_>>();
+        let next = page(&mut blockers);
+        response["status"] = json!("blocked");
+        response["blocker_count"] = json!(plan.blockers.len());
+        response["blockers"] = json!(
+            blockers
+                .into_iter()
+                .map(|(function, diagnostics)| {
+                    json!({"function":function,"diagnostics":diagnostics})
+                })
+                .collect::<Vec<_>>()
+        );
+        response["next_after"] = json!(next);
+    } else if plan.derivable() == 0 {
+        response["status"] = json!("no_result_holes");
+    } else {
+        response["status"] = json!("candidate");
+        response["candidate_call"] = json!({"tool":"apply","arguments":{
+            "revision":graph.revision,"snapshot_sha256":kernel.snapshot_sha256()?,
+            "receipt":"summary","edits":[{"op":"complete_pinned_result","module":module}]
+        }});
+    }
+    Ok(response)
+}
+
 fn project(args: Overview, kernel: &Kernel) -> Outcome<Value> {
     if args.option_value.is_some() && args.view != Some(OverviewView::EntryContract) {
         return Err(failure(
@@ -94,15 +133,35 @@ fn project(args: Overview, kernel: &Kernel) -> Outcome<Value> {
             "option_value applies to entry_contract",
         ));
     }
-    let has_filters = args.module.is_some()
-        || !args.names.is_empty()
-        || args.after.is_some()
+    let has_detail_filters = !args.names.is_empty()
         || args.case.is_some()
         || args.case_decision
         || args.for_call.is_some()
         || args.include_nodes
         || args.include_node_guide
         || args.file_effect.is_some();
+    if args.view == Some(OverviewView::ResultCompletion) {
+        if has_detail_filters
+            || args.function.is_some()
+            || args.include_file_effects
+            || args.include_file_paths
+        {
+            return Err(failure(
+                "invalid_arguments",
+                None,
+                "result_completion accepts a module and an optional blocker cursor",
+            ));
+        }
+        let selector = args.module.as_ref().ok_or_else(|| {
+            failure(
+                "invalid_arguments",
+                None,
+                "result_completion needs a module name or ID",
+            )
+        })?;
+        return result_completion(kernel, selector, args.after);
+    }
+    let has_filters = args.module.is_some() || args.after.is_some() || has_detail_filters;
     if args.view == Some(OverviewView::PredicatePin) {
         if has_filters || args.include_file_effects || args.include_file_paths {
             return Err(failure(
