@@ -15,13 +15,14 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     io::Write,
     path::{Component, Path, PathBuf},
     process::Stdio,
 };
 
 const PROBE_PREFIX: &str = "mizume_abi_probe_";
+const SCALAR_PROBE_PREFIX: &str = "mizume_abi_probe_scalar_";
 pub(crate) const MAX_SYMBOLS: usize = 32;
 
 #[derive(Serialize)]
@@ -57,26 +58,30 @@ struct CType {
     spelling: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     canonical: Option<String>,
+    #[serde(skip)]
+    scalar: Option<CAbiType>,
+    #[serde(skip)]
+    scalar_pointee: Option<CAbiType>,
 }
 
 impl CType {
-    fn from_ast(node: &Value) -> Option<Self> {
+    fn from_ast(node: &Value, scalars: &BTreeMap<String, CAbiType>) -> Option<Self> {
         let spelling = node["type"]["qualType"].as_str()?;
         let canonical = canonical_type(node);
+        let scalar = |name: &str| scalars.get(name).copied();
         Some(Self {
             spelling: (canonical.as_deref() != Some(spelling)).then(|| spelling.to_owned()),
+            scalar: canonical.as_deref().and_then(scalar),
+            scalar_pointee: canonical
+                .as_deref()
+                .and_then(|name| name.strip_suffix(" *"))
+                .and_then(scalar),
             canonical,
         })
     }
 
     fn scalar(&self) -> Option<CAbiType> {
-        Some(match self.canonical.as_deref()? {
-            "int" => CAbiType::I32,
-            "unsigned int" => CAbiType::U32,
-            "unsigned long" => CAbiType::Size,
-            "double" => CAbiType::F64,
-            _ => return None,
-        })
+        self.scalar
     }
 
     fn bytes(&self) -> Option<CAbiType> {
@@ -147,6 +152,26 @@ fn project_header(directory: &Path, header: &str) -> Outcome<PathBuf> {
     Ok(source)
 }
 
+fn write_scalar_probes(probe: &mut impl Write) -> Outcome<()> {
+    writeln!(
+        probe,
+        "#include <stddef.h>
+#include <stdint.h>"
+    )
+    .map_err(probe_io)?;
+    // Resolve standard typedefs with the same compiler and target that see
+    // the external prototype. Equal width alone does not make C types compatible.
+    for (index, kind) in CAbiType::SCALARS.into_iter().enumerate() {
+        writeln!(
+            probe,
+            "typedef {} {SCALAR_PROBE_PREFIX}{index};",
+            kind.c_spelling()
+        )
+        .map_err(probe_io)?;
+    }
+    Ok(())
+}
+
 fn inspect_prototypes(
     directory: &Path,
     source: &Path,
@@ -155,6 +180,7 @@ fn inspect_prototypes(
     // The declarations are short but may exceed a pipe buffer in a large
     // library. A temporary source keeps compiler input separate from its output.
     let mut probe = tempfile::NamedTempFile::new().map_err(probe_io)?;
+    write_scalar_probes(&mut probe)?;
     for (index, symbol) in symbols.iter().enumerate() {
         writeln!(probe,
             "#ifdef {symbol}\n#error \"Mizume C symbol {symbol} conflicts with a macro\"\n#endif\ntypedef __typeof__({symbol}) {PROBE_PREFIX}{index};"
@@ -192,16 +218,26 @@ fn inspect_prototypes(
 
 fn read_prototypes(output: &[u8], symbols: &[impl AsRef<str>]) -> Outcome<Vec<Prototype>> {
     let mut nodes = vec![Value::Null; symbols.len()];
+    let mut scalars = BTreeMap::new();
     for ast in serde_json::Deserializer::from_slice(output).into_iter::<Value>() {
         let ast =
             ast.map_err(|error| failure("invalid_c_header_probe", None, error.to_string()))?;
-        let index = ast["name"]
+        let Some(name) = ast["name"]
             .as_str()
-            .and_then(|name| name.strip_prefix(PROBE_PREFIX))
-            .and_then(|index| index.parse::<usize>().ok());
-        if let Some(slot) = index.and_then(|index| nodes.get_mut(index))
-            && ast["kind"] == "TypedefDecl"
+            .filter(|_| ast["kind"] == "TypedefDecl")
+        else {
+            continue;
+        };
+        if let Some(index) = probe_index(name, SCALAR_PROBE_PREFIX)
+            && let Some(&kind) = CAbiType::SCALARS.get(index)
+            && let Some(canonical) = ast["inner"]
+                .as_array()
+                .and_then(|types| types.first())
+                .and_then(canonical_type)
         {
+            scalars.insert(canonical, kind);
+        }
+        if let Some(slot) = probe_index(name, PROBE_PREFIX).and_then(|index| nodes.get_mut(index)) {
             if !slot.is_null() {
                 return Err(failure(
                     "invalid_c_header_probe",
@@ -212,11 +248,22 @@ fn read_prototypes(output: &[u8], symbols: &[impl AsRef<str>]) -> Outcome<Vec<Pr
             *slot = ast;
         }
     }
+    if scalars.len() != CAbiType::SCALARS.len() {
+        return Err(failure(
+            "invalid_c_header_probe",
+            None,
+            "the compiler did not resolve the native scalar types",
+        ));
+    }
     symbols
         .iter()
         .zip(&nodes)
-        .map(|(symbol, node)| prototype(symbol.as_ref(), node))
+        .map(|(symbol, node)| prototype(symbol.as_ref(), node, &scalars))
         .collect()
+}
+
+fn probe_index(name: &str, prefix: &str) -> Option<usize> {
+    name.strip_prefix(prefix)?.parse().ok()
 }
 
 pub(crate) fn confirm(
@@ -414,6 +461,7 @@ fn confirm_declarations(
     let source = project_header(directory, header)?;
     let mut generated = tempfile::NamedTempFile::new().map_err(probe_io)?;
     if !symbols.is_empty() {
+        write_scalar_probes(&mut generated)?;
         // Resolve each name in the supplied header before adding our declarations.
         // A compatible C type can still name a different object-file symbol.
         let prefix = Host::required()?.symbol_prefix();
@@ -477,7 +525,11 @@ fn probe_io(error: std::io::Error) -> Vec<crate::diagnostic::Diagnostic> {
     failure("c_header_probe_failed", None, error.to_string())
 }
 
-fn prototype(symbol: &str, node: &Value) -> Outcome<Prototype> {
+fn prototype(
+    symbol: &str,
+    node: &Value,
+    scalars: &BTreeMap<String, CAbiType>,
+) -> Outcome<Prototype> {
     let unsupported = || {
         failure(
             "unsupported_c_prototype",
@@ -503,7 +555,7 @@ fn prototype(symbol: &str, node: &Value) -> Outcome<Prototype> {
         .as_array()
         .ok_or_else(unsupported)?
         .iter()
-        .map(CType::from_ast);
+        .map(|node| CType::from_ast(node, scalars));
     let result = types.next().flatten().ok_or_else(unsupported)?;
     let parameters = types.collect::<Option<Vec<_>>>().ok_or_else(unsupported)?;
     Ok(Prototype {
@@ -681,15 +733,16 @@ pub(crate) fn bind(graph: &Graph, prototype: &Prototype, spec: ImportSpec) -> Ou
                     .as_ref()
                     .and_then(|result| result.length_field(logical))
                     .is_some();
-                let length_type = prototype
-                    .parameters
-                    .get(length)
-                    .and_then(|ty| ty.canonical.as_deref());
-                let encoding = match (length_type, captured) {
-                    (Some("unsigned long"), false) | (Some("unsigned long *"), true) => {
-                        CLengthEncoding::Size
+                let length_type = prototype.parameters.get(length).and_then(|ty| {
+                    if captured {
+                        ty.scalar_pointee
+                    } else {
+                        ty.scalar()
                     }
-                    (Some("int"), false) => CLengthEncoding::I32,
+                });
+                let encoding = match (length_type, captured) {
+                    (Some(CAbiType::Size), _) => CLengthEncoding::Size,
+                    (Some(CAbiType::I32), false) => CLengthEncoding::I32,
                     _ => {
                         return Err(invalid(
                             "the selected length must match its value or in/out contract",

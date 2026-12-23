@@ -379,6 +379,7 @@ impl Type {
 pub enum CAbiType {
     I32,
     U32,
+    I64,
     Size,
     F64,
     ConstBytes,
@@ -390,14 +391,17 @@ pub enum CAbiType {
 }
 
 impl CAbiType {
+    pub(crate) const SCALARS: [Self; 5] = [Self::I32, Self::U32, Self::I64, Self::Size, Self::F64];
+
     pub(crate) fn is_release_status(self) -> bool {
-        matches!(self, Self::I32 | Self::U32 | Self::Size)
+        matches!(self, Self::I32 | Self::U32 | Self::I64 | Self::Size)
     }
 
     pub(crate) fn c_spelling(self) -> &'static str {
         match self {
             Self::I32 => "int32_t",
             Self::U32 => "uint32_t",
+            Self::I64 => "int64_t",
             Self::Size => "size_t",
             Self::F64 => "double",
             Self::ConstBytes => "const void *",
@@ -417,6 +421,7 @@ impl CAbiType {
     pub fn graph_type(self) -> Type {
         match self {
             Self::I32 | Self::U32 => Type::I32,
+            Self::I64 => Type::I64,
             Self::Size => Type::Size,
             Self::F64 => Type::F64,
             Self::ConstBytes | Self::ConstU8Bytes | Self::ConstCharBytes => Type::ByteView,

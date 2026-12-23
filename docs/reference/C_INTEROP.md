@@ -9,6 +9,8 @@
 
 ヘッダーは確定版の宣言から生成する。実装の Hole を解決する前や、依存アーカイブを用意する前にも生成できる。生成時に C17 と C++17 の構文を Clang で照合し、予約語やマクロと衝突した宣言は `invalid_c_header` を返す。バイナリだけが入ったアーカイブの型や、外部関数の実行時の効果は、ヘッダーからは確認できない。 [C ABI のデータモデル](DESIGN.md#c-から呼べる動的ライブラリ)・[C と C++ の利用側の試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_byte_view.py)
 
+公開・取り込みの `i64` は C の `int64_t` に対応する。ヘッダーから型を取り込むときは、使用するターゲットの Clang で標準のスカラー別名を解決し、宣言の型と照合する。ビット幅が同じ異なる C 型を署名の照合で同一視しない。 [C の固定幅整数型](https://www.open-std.org/JTC1/sc22/wg14/www/docs/n2465.pdf#page=12)
+
 ### 外部 C が更新するバイト長
 
 バイト引数の長さを C 関数が更新する場合、`c_import.result` で `record`、C 戻り値の `returned` フィールド、`lengths` を指定する。`lengths` の各要素は引数位置 `parameter` と更新後の `size` フィールド `field` を指定する。少なくとも一つのバイト引数を指定し、同じ位置やフィールドを繰り返さない。対応するレコードや型が一致しない場合は `invalid_c_import_result` を返す。 [宣言形式](NODES.md)

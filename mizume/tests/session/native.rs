@@ -2970,3 +2970,108 @@ fn independently_accumulated_signed_totals_keep_exact_cancellation() {
     );
     session.close();
 }
+
+#[test]
+fn a_c_header_round_trips_signed_64_bit_values_on_the_native_target() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let header = "#include <stdint.h>\ntypedef int64_t amount_t;\n#ifdef __cplusplus\nextern \"C\" {\n#endif\namount_t read_amount(amount_t);\namount_t roundtrip_amount(amount_t);\n#ifdef __cplusplus\n}\n#endif\n";
+    fs::write(root.join("external.h"), header).unwrap();
+    fs::write(
+        root.join("external.c"),
+        "#include \"external.h\"\namount_t read_amount(amount_t value) { return value; }\n",
+    )
+    .unwrap();
+    let native = |tool: &str, args: &[&str]| {
+        let output = Command::new(tool)
+            .current_dir(root)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+    };
+    native("clang", &["-c", "-fPIC", "external.c", "-o", "external.o"]);
+    native("ar", &["rcs", "external.a", "external.o"]);
+    let digest = sha256(&fs::read(root.join("external.a")).unwrap());
+    fs::rename(root.join("external.a"), root.join(format!("{digest}.a"))).unwrap();
+    let target = match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("macos", "aarch64") => "aarch64-apple-darwin",
+        ("macos", "x86_64") => "x86_64-apple-darwin",
+        ("linux", "aarch64") => "aarch64-unknown-linux-gnu",
+        ("linux", "x86_64") => "x86_64-unknown-linux-gnu",
+        _ => unreachable!("test requires a native target"),
+    };
+    let mut compiler = Command::new(env!("CARGO_BIN_EXE_mizume"));
+    compiler.env("MIZUME_NATIVE_ARCHIVES", root.canonicalize().unwrap());
+    let mut session = Session::start(&mut compiler, &["mcp"], &root.join("graph.spg.json"));
+    initialize(&mut session, "2025-11-25");
+    let (failed, imported) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"edits":[
+            insert(json!({"kind":"module","name":"amounts","functions":[],"exports":[]})),
+            insert(json!({"kind":"native_archive","name":"adapter","targets":{(target):digest}})),
+            {"op":"import_c_header","header":"external.h","imports":[{
+                "symbol":"read_amount","arguments":[{"kind":"value","parameter":0}],
+                "archive":{"dependency":2},"wrapper":{"module":"amounts","name":"roundtrip","parameters":["value"]}
+            }]}
+        ]}),
+    );
+    assert!(!failed, "{imported}");
+    let wrapper = imported["refactorings"][0]["declared_imports"][0]["wrapper"]
+        .as_u64()
+        .unwrap();
+    let (filename, rpath) = if cfg!(target_os = "linux") {
+        ("libamounts.so", "-Wl,-rpath,$ORIGIN")
+    } else {
+        ("libamounts.dylib", "-Wl,-rpath,@loader_path")
+    };
+    let (failed, exported) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"export_c_header","header":"external.h","exports":[
+                {"symbol":"roundtrip_amount","function":wrapper}
+            ]}
+        ]}),
+    );
+    assert!(!failed, "{exported}");
+    let export = exported["refactorings"][0]["declared_exports"][0]["id"]
+        .as_u64()
+        .unwrap();
+    let (failed, published) = tool(
+        &mut session,
+        "deliver",
+        json!({"revision":2,"output":filename,"artifact":"dylib","edits":[
+            insert(json!({"kind":"requirement","statement":"Return a complete signed value across both boundaries",
+                "targets":[export],"retained":true,"inputs":[{"i64":i64::MIN.to_string()}],
+                "expected_result":{"i64":i64::MIN.to_string()}}))
+        ]}),
+    );
+    assert!(!failed, "{published}");
+    let (failed, generated) = tool(
+        &mut session,
+        "build",
+        json!({"artifact":"c_header","output":"generated.h"}),
+    );
+    assert!(!failed, "{generated}");
+    fs::write(root.join("client.c"),
+        "#include \"external.h\"\n#include \"generated.h\"\nint main(void) { return roundtrip_amount(INT64_MIN) != INT64_MIN || roundtrip_amount(INT64_MAX) != INT64_MAX || roundtrip_amount(INT64_C(9007199254740993)) != INT64_C(9007199254740993); }\n"
+    ).unwrap();
+    for language in ["c", "c++"] {
+        let standard = if language == "c" {
+            "-std=c17"
+        } else {
+            "-std=c++17"
+        };
+        native(
+            "clang",
+            &[
+                standard, "-x", language, "client.c", "-x", "none", filename, rpath, "-o", "client",
+            ],
+        );
+        native("./client", &[]);
+    }
+    session.close();
+}
