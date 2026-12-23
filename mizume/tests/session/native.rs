@@ -2883,16 +2883,17 @@ fn independently_accumulated_signed_totals_keep_exact_cancellation() {
         "107":{"kind":"return_variant","function":"finish","name":"out_of_range"},
         "108":{"kind":"return_variant","function":"finish","name":"too_many_inputs"}
     }}]});
+    // Each iteration replaces the count with twice its value plus one.
     let mut count_nodes = json!({
         "16":{"kind":"parameter","name":"doublings","ty":"size"},
         "17":{"kind":"call","function":100,"args":[]},
-        "18":{"kind":"i64","value":0},
-        "19":{"kind":"call","function":101,"args":[17,18]},
-        "20":{"kind":"let","name":"total","ty":{"record":104},"value":19},
+        "20":{"kind":"let","name":"total","ty":{"record":104},"value":17},
         "21":{"kind":"read","binding":20},
         "22":{"kind":"read","binding":20},
         "23":{"kind":"call","function":102,"args":[21,22]},
-        "24":{"kind":"set","binding":20,"value":23},
+        "18":{"kind":"i64","value":0},
+        "19":{"kind":"call","function":101,"args":[23,18]},
+        "24":{"kind":"set","binding":20,"value":19},
         "25":{"kind":"block","statements":[24]},
         "26":{"kind":"parameter","name":"step","ty":"size"},
         "27":{"kind":"size","value":0},
@@ -2937,10 +2938,10 @@ fn independently_accumulated_signed_totals_keep_exact_cancellation() {
         ),
         (
             33,
-            json!([{"size":63}]),
+            json!([{"size":64}]),
             json!({"sum":105,"variant":106,"payload":{"i64":0}}),
         ),
-        (33, json!([{"size":64}]), json!({"sum":105,"variant":108})),
+        (33, json!([{"size":65}]), json!({"sum":105,"variant":108})),
     ];
     for (offset, (target, inputs, expected_result)) in cases.iter().enumerate() {
         component["nodes"][(40 + offset).to_string()] = json!({
