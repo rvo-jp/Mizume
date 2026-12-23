@@ -129,8 +129,8 @@ fill_done_{id}:"#
     }
 
     fn reserve_array(&mut self, id: Id, layout: &Layout) {
-        // An array binding never escapes its block or exposes its address.
-        // Sibling blocks can keep their spare space in the same per-call slot.
+        // Checked scopes keep each address live through its last possible use.
+        // Sibling blocks can reuse the same per-call slot.
         let (slot, new_slot) = self.arrays.next_slot();
         if new_slot {
             writeln!(
@@ -151,7 +151,11 @@ fill_done_{id}:"#
         writeln!(
             self.body,
             r#"  %extent_{id} = getelementptr {ty}, ptr null, i32 {length}
-  %bytes_{id} = ptrtoint ptr %extent_{id} to i64
+  %layout_bytes_{id} = ptrtoint ptr %extent_{id} to i64
+  %needs_address_{id} = icmp ne i32 {length}, 0
+  %minimum_bytes_{id} = zext i1 %needs_address_{id} to i64
+  %zero_bytes_{id} = icmp eq i64 %layout_bytes_{id}, 0
+  %bytes_{id} = select i1 %zero_bytes_{id}, i64 %minimum_bytes_{id}, i64 %layout_bytes_{id}
   %capacity_{id} = load i64, ptr %array_capacity_{slot}
   %need_array_{id} = icmp ugt i64 %bytes_{id}, %capacity_{id}
   br i1 %need_array_{id}, label %allocate_{id}, label %initialize_{id}

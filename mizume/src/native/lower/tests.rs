@@ -122,7 +122,7 @@ int main(void) {
 fn owned_arrays_reuse_disjoint_scopes_and_keep_live_storage() {
     let graph: Graph = serde_json::from_str(
         r#"{
-          "format":1,"revision":1,"next_id":63,"entry":27,"nodes":{
+          "format":1,"revision":1,"next_id":73,"entry":27,"nodes":{
             "1":{"kind":"parameter","name":"repeats","ty":"i32"},
             "2":{"kind":"i32","value":0},
             "3":{"kind":"let","name":"i","ty":"i32","value":2},
@@ -147,7 +147,7 @@ fn owned_arrays_reuse_disjoint_scopes_and_keep_live_storage() {
             "22":{"kind":"set","binding":3,"value":21},
             "23":{"kind":"block","statements":[10,49,62,15,18,22]},
             "24":{"kind":"while","condition":8,"body":23},
-            "25":{"kind":"block","statements":[3,5,24]},
+            "25":{"kind":"block","statements":[3,5,72,24]},
             "26":{"kind":"read","binding":5},
             "27":{"kind":"function","name":"entry","params":[1],"body":25,"returns":"i32","result":26},
             "28":{"kind":"read","binding":3},
@@ -184,7 +184,18 @@ fn owned_arrays_reuse_disjoint_scopes_and_keep_live_storage() {
             "59":{"kind":"block","statements":[51,58]},
             "60":{"kind":"block","statements":[]},
             "61":{"kind":"bool","value":true},
-            "62":{"kind":"if","condition":61,"then_block":59,"else_block":60}
+            "62":{"kind":"if","condition":61,"then_block":59,"else_block":60},
+            "63":{"kind":"record_type","name":"empty","fields":[]},
+            "64":{"kind":"record_value","record":63,"fields":[]},
+            "65":{"kind":"read","binding":1},
+            "66":{"kind":"array","name":"zero_sized","ty":{"record":63},"elements":[64],
+                "repeat":{"length":65,"max":4}},
+            "67":{"kind":"i32","value":0},
+            "68":{"kind":"read","binding":1},
+            "69":{"kind":"binary","op":"less_than","left":67,"right":68},
+            "70":{"kind":"block","statements":[66]},
+            "71":{"kind":"block","statements":[]},
+            "72":{"kind":"if","condition":69,"then_block":70,"else_block":71}
           }
         }"#,
     )
@@ -212,9 +223,9 @@ static int allocated;
 static int released;
 
 void *mizume_test_malloc(size_t bytes) {
-    // Two slots at 8 bytes, then one grows to 16 after releasing its old allocation.
-    const size_t sizes[] = {8, 8, 16};
-    if (allocated >= 3 || bytes != sizes[allocated] || allocated - released >= 2) _Exit(68);
+    // A one-byte slot is reused at 8 bytes. The second slot later grows from 8 to 16.
+    const size_t sizes[] = {1, 8, 8, 16};
+    if (allocated >= 4 || bytes != sizes[allocated] || allocated - released >= 2) _Exit(68);
     const char *fail_at = getenv("MIZUME_TEST_OOM_AT");
     if (fail_at && allocated + 1 == atoi(fail_at)) return NULL;
     ++allocated;
@@ -247,7 +258,7 @@ __attribute__((destructor)) static void check_allocations(void) {
         String::from_utf8_lossy(&output.stderr)
     );
 
-    for (repeats, count, status) in [("0", "0", 0), ("3", "3", 36), ("3", "0", 67)] {
+    for (repeats, count, status) in [("0", "0", 0), ("3", "4", 36), ("3", "0", 67)] {
         assert_eq!(
             Command::new(&binary)
                 .arg(repeats)
@@ -259,7 +270,7 @@ __attribute__((destructor)) static void check_allocations(void) {
             Some(status)
         );
     }
-    for attempt in ["1", "3"] {
+    for attempt in ["1", "4"] {
         assert_eq!(
             Command::new(&binary)
                 .arg("3")
