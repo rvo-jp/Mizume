@@ -625,7 +625,7 @@ fn a_failed_artifact_build_is_a_recoverable_outcome() {
         "6":{"kind":"byte_view_literal","bytes":[112,255,0]},
         "7":{"kind":"append_artifact","artifact":9,"view":6},
         "8":{"kind":"block","statements":[7]},
-        "9":{"kind":"build_artifact","max_bytes":3,"build":8,"outcome":1},
+        "9":{"kind":"build_artifact","max_bytes":3,"build":8,"outcome":1,"finish_status":94},
         "10":{"kind":"byte_view_literal","bytes":[112,255,0]},
         "11":{"kind":"append_artifact","artifact":13,"view":10},
         "12":{"kind":"block","statements":[11,86]},
@@ -666,7 +666,7 @@ fn a_failed_artifact_build_is_a_recoverable_outcome() {
         "46":{"kind":"function","name":"show_result","params":[33],"body":47,"result":45,"returns":"i32"},
         "47":{"kind":"block","statements":[42,43,50,53,66,68,44]},
         "48":{"kind":"requirement","statement":"Observe the sealed payload","targets":[46],"retained":true,
-            "inputs":[true],"exit_code":0,"streams":{"stdout":"112|112","stderr":""}},
+            "inputs":[true],"exit_code":0,"streams":{"stdout":"112|112","stderr":"FF"}},
         "49":{"kind":"requirement","statement":"Continue after the stage exceeds its capacity","targets":[46],"retained":true,
             "inputs":[false],"exit_code":0,"streams":{"stdout":"65|65","stderr":""}},
         "50":{"kind":"let","name":"scoped_observation","ty":"i32","value":51},
@@ -705,7 +705,14 @@ fn a_failed_artifact_build_is_a_recoverable_outcome() {
         "84":{"kind":"block","statements":[82]},
         "85":{"kind":"i32","value":92},
         "86":{"kind":"let","name":"completion","ty":"i32","value":85},
-        "87":{"kind":"read","binding":86}
+        "87":{"kind":"read","binding":86},
+        "88":{"kind":"byte_buffer","name":"completion_trace"},
+        "89":{"kind":"append_text","buffer":88,"text":"F"},
+        "90":{"kind":"write_stream","buffer":88,"stream":"stderr"},
+        "91":{"kind":"block","statements":[88,89,90]},
+        "92":{"kind":"i32","value":0},
+        "93":{"kind":"function","name":"approve_completion","params":[],"body":91,"result":92,"returns":"i32"},
+        "94":{"kind":"call","function":93,"args":[]}
     }}"#).unwrap();
     fs::write(
         root.join("outcome.component.json"),
@@ -770,6 +777,14 @@ fn a_failed_artifact_build_is_a_recoverable_outcome() {
         .unwrap();
     assert!(refused.status.success(), "{refused:?}");
     assert_eq!(refused.stdout, b"92|92");
+    let unavailable = Command::new(root.join("original-result"))
+        .env("TMPDIR", root.join("missing"))
+        .arg("true")
+        .output()
+        .unwrap();
+    assert!(unavailable.status.success(), "{unavailable:?}");
+    assert_eq!(unavailable.stdout, b"74|74");
+    assert!(unavailable.stderr.is_empty(), "{unavailable:?}");
     let (failed, changed) = tool(
         &mut session,
         "apply",
@@ -788,5 +803,6 @@ fn a_failed_artifact_build_is_a_recoverable_outcome() {
         .unwrap();
     assert!(forwarded.status.success(), "{forwarded:?}");
     assert_eq!(forwarded.stdout, b"112|112");
+    assert_eq!(forwarded.stderr, [b'F'; 66]);
     session.close();
 }
