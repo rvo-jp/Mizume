@@ -1700,19 +1700,14 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             }
             Node::ParameterRole { key, name, ty } => {
                 seen.insert(id);
-                if key.trim().is_empty()
-                    || name.trim().is_empty()
-                    || !matches!(
-                        ty,
-                        Type::Bool
-                            | Type::I32
-                            | Type::I64
-                            | Type::F64
-                            | Type::Size
-                            | Type::Path
-                            | Type::Record(_)
-                    )
-                {
+                let allowed_type = match *ty {
+                    Type::Bool | Type::I32 | Type::I64 | Type::F64 | Type::Size | Type::Path => {
+                        true
+                    }
+                    Type::Record(record) => graph.record_value_type(record) == Some(*ty),
+                    _ => false,
+                };
+                if key.trim().is_empty() || name.trim().is_empty() || !allowed_type {
                     analysis.error(
                         "invalid_parameter_role",
                         id,

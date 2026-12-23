@@ -185,7 +185,7 @@ fn update_selected(
         }
     }
     let used: BTreeSet<_> = ids.values().copied().collect();
-    let removed: Vec<_> = current.iter()
+    let mut removed: BTreeSet<_> = current.iter()
         .filter_map(|(&source, &target)| {
             let retained = matches!(&draft.nodes[&target], Node::Requirement { retained: true, .. })
                 && matches!(to.graph.nodes.get(&source),
@@ -198,6 +198,33 @@ fn update_selected(
                 .then_some(target)
         })
         .collect();
+    for &role in current.values() {
+        let Node::ParameterRole {
+            ty: Type::Record(record),
+            ..
+        } = &draft.nodes[&role]
+        else {
+            continue;
+        };
+        if !removed.contains(record) {
+            continue;
+        }
+        let still_used = draft
+            .incoming()
+            .to(role)
+            .iter()
+            .any(|edge| !removed.contains(&edge.source) && !used.contains(&edge.source));
+        if used.contains(&role) || still_used {
+            return Err(failure(
+                "module_dependency_conflict",
+                role,
+                "an installed reference still needs the role of a record this update removes",
+            ));
+        }
+        // Retire this role with its type. Replaced declarations cannot refer
+        // to it unless the new module also installed it in `used`.
+        removed.insert(role);
+    }
     let updates = external_bindings(&public_slots, draft, &current, &ids, &used);
     for id in &removed {
         draft.nodes.remove(id);

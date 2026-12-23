@@ -1175,3 +1175,79 @@ fn independently_imported_record_roles_share_the_local_record_identity() {
     );
     consumer.close();
 }
+
+#[test]
+fn module_update_retires_an_unused_role_with_its_removed_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("source.spg.json");
+    let mut author = Session::open(&source);
+    author.ok(json!({"op":"begin","revision":0}));
+    let field = author.insert(json!({"kind":"record_field","name":"amount","ty":"i64"}));
+    let record = author.insert(json!({"kind":"record_type","name":"hidden","fields":[field]}));
+    let ty = json!({"record":record});
+    let role = author
+        .insert(json!({"kind":"parameter_role","name":"hidden","key":"service.hidden","ty":ty}));
+    let param = author.insert(json!({"kind":"parameter","name":"original","ty":ty,"role":role}));
+    let body = empty_block(&mut author);
+    let result = author.insert(json!({"kind":"read","binding":param}));
+    let helper = author.insert(json!({"kind":"function","name":"helper","params":[param],
+        "body":body,"result":result,"returns":ty}));
+    let public_body = empty_block(&mut author);
+    let zero = author.insert(json!({"kind":"i32","value":0}));
+    let public = author.insert(json!({"kind":"function","name":"entry","params":[],
+        "body":public_body,"result":zero,"returns":"i32"}));
+    let module = author.insert(json!({"kind":"module","name":"service",
+        "functions":[helper,public],"exports":[public],"opaque_records":[record]}));
+    author.ok(json!({"op":"commit"}));
+    let before = fs::read(&source).unwrap();
+    fs::write(dir.path().join("old.spg.json"), &before).unwrap();
+    author.ok(json!({"op":"begin","revision":1}));
+    for id in [helper, body, result, param, role, record, field] {
+        author.ok(json!({"op":"remove","id":id}));
+    }
+    author.ok(
+        json!({"op":"replace","id":module,"node":{"kind":"module","name":"service",
+        "functions":[public],"exports":[public]}}),
+    );
+    author.ok(json!({"op":"commit"}));
+    author.close();
+    let after = fs::read(&source).unwrap();
+
+    let local = dir.path().join("consumer.spg.json");
+    let mut consumer = Session::open_as("mcp", &local);
+    initialize(&mut consumer, "2025-11-25");
+    let (failed, imported) = tool(
+        &mut consumer,
+        "apply",
+        json!({"revision":0,"edits":[{
+            "op":"import_module","snapshot":"old.spg.json","module":"service","sha256":super::sha256(&before)
+        }]}),
+    );
+    assert!(!failed, "{imported}");
+    let (failed, updated) = tool(
+        &mut consumer,
+        "apply",
+        json!({"revision":1,"edits":[{
+            "op":"update_module","module":"service",
+            "from":{"snapshot":"old.spg.json","sha256":super::sha256(&before)},
+            "to":{"snapshot":"source.spg.json","sha256":super::sha256(&after)}
+        }]}),
+    );
+    assert!(!failed, "{updated}");
+    let confirmed = fs::read(&local).unwrap();
+    let snapshot: serde_json::Value = serde_json::from_slice(&confirmed).unwrap();
+    assert_eq!(snapshot["nodes"].as_object().unwrap().len(), 4);
+    let (failed, dangling) = tool(
+        &mut consumer,
+        "apply",
+        json!({"revision":2,"edits":[
+            insert(json!({"kind":"parameter_role","name":"missing","key":"service.missing","ty":{"record":9999}}))
+        ]}),
+    );
+    assert!(
+        failed && diagnostic(&dangling, "invalid_parameter_role"),
+        "{dangling}"
+    );
+    assert_eq!(fs::read(&local).unwrap(), confirmed);
+    consumer.close();
+}
