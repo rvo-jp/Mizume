@@ -13,7 +13,7 @@ use crate::{
 };
 use captures::Captures;
 pub(super) use lines::LineContext;
-pub(super) use pair::{PairContext, emit as emit_line_pair};
+pub(super) use pair::{emit as emit_line_pair, emit_value as emit_line_pair_value};
 use std::{collections::BTreeMap, fmt::Write};
 
 pub(super) fn emit_file_fold(

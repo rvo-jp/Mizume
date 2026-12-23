@@ -19,8 +19,8 @@ const STOP: i32 = 16;
 
 // Only the callback can access the borrowed fields. The C runner receives a
 // pointer to this storage and keeps any loaned row alive through that callback.
-pub(in crate::native::lower) struct PairContext<'a> {
-    pub(in crate::native::lower) storage: String,
+struct PairContext<'a> {
+    storage: String,
     captures: Captures,
     slots: Vec<ProjectionSlot<'a>>,
     order: Option<OrderContext<'a>>,
@@ -34,7 +34,7 @@ struct ProjectionSlot<'a> {
 }
 
 impl<'a> PairContext<'a> {
-    pub(in crate::native::lower) fn new(
+    fn new(
         graph: &Graph,
         state: &str,
         left: &'a PairedLineInput,
@@ -70,7 +70,7 @@ impl<'a> PairContext<'a> {
         }
     }
 
-    pub(in crate::native::lower) fn initialize(&self, code: &mut Function<'_>, fold: Id) {
+    fn initialize(&self, code: &mut Function<'_>, fold: Id) {
         let storage = &self.storage;
         self.captures.store(code, storage, fold);
         let view = llvm_type(Type::ByteView);
@@ -165,6 +165,83 @@ projected_{binding}:
             }
         }
     }
+}
+
+pub(in crate::native::lower) fn emit_value(code: &mut Function<'_>, id: Id, node: &Node) {
+    let Node::FoldLinePair {
+        left,
+        right,
+        order,
+        captures,
+        initial,
+        state,
+        max_buffer_bytes,
+        max_line_bytes,
+        status,
+        output,
+        ..
+    } = node
+    else {
+        unreachable!("only paired line folds have paired values");
+    };
+    let history = u8::from(left.previous.is_some()) | (u8::from(right.previous.is_some()) << 1);
+    let ensure_lf = u8::from(output.as_ref().is_some_and(|output| output.ensure_lf));
+    let left_path = code.expression(left.path);
+    let right_path = code.expression(right.path);
+    let initial = code.expression(*initial);
+    let state_type = llvm_type(fold_state_type(code.graph, *state));
+    let capacity = code
+        .file_fold
+        .buffer_cap
+        .map_or(*max_buffer_bytes, |host| host.min(*max_buffer_bytes));
+    let exits = u8::from(status.is_none());
+    let writing = u8::from(output.is_some());
+    let context = PairContext::new(
+        code.graph,
+        &state_type,
+        left,
+        right,
+        order.as_ref(),
+        captures,
+    );
+    writeln!(
+        code.allocas,
+        "  %fold_state_{id} = alloca {}",
+        context.storage
+    )
+    .unwrap();
+    let (left_source, left_budget) =
+        code.input_path(&format!("left_file_{id}"), &left_path, left.stdin_max_bytes);
+    let (right_source, right_budget) = code.input_path(
+        &format!("right_file_{id}"),
+        &right_path,
+        right.stdin_max_bytes,
+    );
+    let (destination, output_limit) = if let Some(output) = output {
+        (
+            code.output_path(id, output.path, output.stdout_on_dash),
+            output.max_bytes,
+        )
+    } else {
+        ("null".to_owned(), 0)
+    };
+    context.initialize(code, id);
+    writeln!(code.body,
+        "  store {state_type} {initial}, ptr %fold_state_{id}\n  %file_status_{id} = call i32 @mizume_file_line_pair(ptr {left_source}, ptr {left_budget}, ptr {right_source}, ptr {right_budget}, ptr %fold_state_{id}, ptr @mizume.line_pair.step.{id}, i32 {capacity}, i32 {max_line_bytes}, i32 {exits}, ptr {destination}, i64 {output_limit}, i32 {history}, i32 {ensure_lf}, i32 {writing})"
+    ).unwrap();
+    code.read_fold_result(
+        id,
+        &state_type,
+        &initial,
+        *status,
+        output.as_ref().and_then(|output| output.rejected_state),
+    );
+    code.save_published_output(
+        id,
+        *status,
+        output.as_ref().and_then(|output| output.stdout_used),
+        None,
+    );
 }
 
 pub(in crate::native::lower) fn emit(

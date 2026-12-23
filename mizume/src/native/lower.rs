@@ -2968,78 +2968,8 @@ index_status_{id}:
                     counts.map(|counts| (counts, counts_address.as_str())),
                 );
             }
-            Node::FoldLinePair {
-                left,
-                right,
-                order,
-                captures,
-                initial,
-                state,
-                max_buffer_bytes,
-                max_line_bytes,
-                status,
-                output,
-                ..
-            } => {
-                let history =
-                    u8::from(left.previous.is_some()) | (u8::from(right.previous.is_some()) << 1);
-                let ensure_lf = u8::from(output.as_ref().is_some_and(|output| output.ensure_lf));
-                let left_path = self.expression(left.path);
-                let right_path = self.expression(right.path);
-                let initial = self.expression(*initial);
-                let state_type = llvm_type(fold_state_type(self.graph, *state));
-                let capacity = self
-                    .file_fold
-                    .buffer_cap
-                    .map_or(*max_buffer_bytes, |host| host.min(*max_buffer_bytes));
-                let exits = u8::from(status.is_none());
-                let writing = u8::from(output.is_some());
-                let context = file_folds::PairContext::new(
-                    self.graph,
-                    &state_type,
-                    left,
-                    right,
-                    order.as_ref(),
-                    captures,
-                );
-                writeln!(
-                    self.allocas,
-                    "  %fold_state_{id} = alloca {}",
-                    context.storage
-                )
-                .unwrap();
-                let (left_source, left_budget) =
-                    self.input_path(&format!("left_file_{id}"), &left_path, left.stdin_max_bytes);
-                let (right_source, right_budget) = self.input_path(
-                    &format!("right_file_{id}"),
-                    &right_path,
-                    right.stdin_max_bytes,
-                );
-                let (destination, output_limit) = if let Some(output) = output {
-                    (
-                        self.output_path(id, output.path, output.stdout_on_dash),
-                        output.max_bytes,
-                    )
-                } else {
-                    ("null".to_owned(), 0)
-                };
-                context.initialize(self, id);
-                writeln!(self.body,
-                    "  store {state_type} {initial}, ptr %fold_state_{id}\n  %file_status_{id} = call i32 @mizume_file_line_pair(ptr {left_source}, ptr {left_budget}, ptr {right_source}, ptr {right_budget}, ptr %fold_state_{id}, ptr @mizume.line_pair.step.{id}, i32 {capacity}, i32 {max_line_bytes}, i32 {exits}, ptr {destination}, i64 {output_limit}, i32 {history}, i32 {ensure_lf}, i32 {writing})"
-                ).unwrap();
-                self.read_fold_result(
-                    id,
-                    &state_type,
-                    &initial,
-                    *status,
-                    output.as_ref().and_then(|output| output.rejected_state),
-                );
-                self.save_published_output(
-                    id,
-                    *status,
-                    output.as_ref().and_then(|output| output.stdout_used),
-                    None,
-                );
+            node @ Node::FoldLinePair { .. } => {
+                file_folds::emit_line_pair_value(self, id, node);
             }
             Node::IfValue {
                 condition,
