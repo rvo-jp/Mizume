@@ -620,7 +620,7 @@ pub(crate) fn llvm_type(ty: Type) -> Cow<'static, str> {
         Type::F64 => "double",
         Type::Path => "{ ptr, ptr }",
         Type::ByteView | Type::ByteOutput => "{ ptr, i64 }",
-        Type::OwnedBytes => "ptr",
+        Type::OwnedBytes | Type::ArtifactOutput => "ptr",
         Type::ArrayView(_) => arrays::VIEW_TYPE.into(),
         Type::ArtifactView => "{ i32, i64, ptr }",
         Type::LineIndexView(_) => "ptr",
@@ -2664,7 +2664,12 @@ load_done_{id}:
             }
             Node::ArrayLen { array } => return self.array_length(*array, id),
             Node::ArrayBorrow { array, .. } => self.array_borrow(id, *array),
-            Node::ArtifactBorrow { artifact } => self.artifact_borrow(id, *artifact),
+            Node::ArtifactBorrow { artifact, writable } => {
+                if *writable {
+                    return self.artifact_writer(*artifact);
+                }
+                self.artifact_borrow(id, *artifact);
+            }
             Node::ByteLen { buffer } => {
                 self.load_buffer(id, *buffer);
                 writeln!(

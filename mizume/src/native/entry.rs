@@ -147,6 +147,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
             | Type::ByteOutput
             | Type::OwnedBytes
             | Type::ArtifactView
+            | Type::ArtifactOutput
             | Type::ArrayView(_)
             | Type::LineIndexView(_)
             | Type::Record(_)

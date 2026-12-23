@@ -3,6 +3,17 @@ use crate::model::{Id, Node, Type};
 use std::fmt::Write;
 
 impl Function<'_> {
+    pub(super) fn artifact_writer(&self, artifact: Id) -> String {
+        match self.graph.nodes[&artifact] {
+            Node::Parameter {
+                ty: Type::ArtifactOutput,
+                ..
+            } => format!("%param_{artifact}"),
+            Node::WithArtifact { .. } => format!("%artifact_{artifact}"),
+            _ => unreachable!("checked artifact writer"),
+        }
+    }
+
     fn unpack_artifact_view(
         &mut self,
         id: Id,
@@ -86,10 +97,11 @@ artifact_failure_{id}:
     }
 
     pub(super) fn append_artifact(&mut self, id: Id, artifact: Id, view: Id) {
+        let artifact = self.artifact_writer(artifact);
         let source = self.expression(view);
         writeln!(self.body, r#"  %artifact_data_{id} = extractvalue {{ ptr, i64 }} {source}, 0
   %artifact_length_{id} = extractvalue {{ ptr, i64 }} {source}, 1
-  call void @mizume_artifact_append(ptr %artifact_{artifact}, ptr %artifact_data_{id}, i64 %artifact_length_{id})"#).unwrap();
+  call void @mizume_artifact_append(ptr {artifact}, ptr %artifact_data_{id}, i64 %artifact_length_{id})"#).unwrap();
     }
 
     pub(super) fn append_artifact_range(
@@ -100,11 +112,12 @@ artifact_failure_{id}:
         offset: Id,
         length: Id,
     ) {
+        let artifact = self.artifact_writer(artifact);
         let source = self.expression(source);
         let offset = self.expression(offset);
         let length = self.expression(length);
         self.unpack_artifact_view(id, &source, "copy", format_args!("copy_extent_{id}"));
         writeln!(self.body,
-            "  call void @mizume_artifact_append_range(ptr %artifact_{artifact}, i32 %copy_fd_{id}, ptr %copy_budget_{id}, i64 %copy_extent_{id}, i64 {offset}, i64 {length})").unwrap();
+            "  call void @mizume_artifact_append_range(ptr {artifact}, i32 %copy_fd_{id}, ptr %copy_budget_{id}, i64 %copy_extent_{id}, i64 {offset}, i64 {length})").unwrap();
     }
 }

@@ -336,6 +336,7 @@ pub enum Type {
     ByteOutput,
     OwnedBytes,
     ArtifactView,
+    ArtifactOutput,
     ArrayView(Id),
     LineIndexView(LineIndexKind),
     Record(Id),
@@ -2730,6 +2731,8 @@ pub(crate) enum Node {
     },
     ArtifactBorrow {
         artifact: Id,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        writable: bool,
     },
     ByteAt {
         buffer: Id,
@@ -4259,8 +4262,12 @@ macro_rules! node_edges {
                     $reference!(view, Type);
                 }
             }
-            Node::ArtifactBorrow { artifact } => {
-                $reference!(artifact, Binding, read);
+            Node::ArtifactBorrow { artifact, writable } => {
+                if *writable {
+                    $reference!(artifact, Binding);
+                } else {
+                    $reference!(artifact, Binding, read);
+                }
             }
             Node::ArrayLen { array } => {
                 $reference!(array, Binding);

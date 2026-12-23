@@ -36,6 +36,7 @@ enum Signal {
     OutputWrite,
     CandidateWrite,
     CandidateRead,
+    ArtifactWrite,
     StreamRead,
     StreamWrite,
     StandardOutputWrite,
@@ -76,6 +77,8 @@ pub(crate) struct FunctionEffects {
     pub candidate_write: Option<EffectWitness>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub candidate_read: Option<EffectWitness>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub artifact_write: Option<EffectWitness>,
 }
 
 #[derive(Debug)]
@@ -323,6 +326,7 @@ impl EffectIndex {
                 .witnesses
                 .get(&(function, Signal::CandidateRead))
                 .copied(),
+            artifact_write: self.artifact_write(function),
             stream_read: self.witnesses.get(&(function, Signal::StreamRead)).copied(),
             stream_write: self
                 .witnesses
@@ -363,6 +367,12 @@ impl EffectIndex {
             .copied()
     }
 
+    pub(crate) fn artifact_write(&self, function: Id) -> Option<EffectWitness> {
+        self.witnesses
+            .get(&(function, Signal::ArtifactWrite))
+            .copied()
+    }
+
     pub(crate) fn is_pure(&self, function: Id) -> bool {
         let report = self.report(function);
         report.read.is_none()
@@ -374,6 +384,7 @@ impl EffectIndex {
             && report.stream_write.is_none()
             && report.candidate_write.is_none()
             && report.candidate_read.is_none()
+            && report.artifact_write.is_none()
             && !self.writes_output(function)
     }
 }
@@ -819,6 +830,15 @@ fn classify(graph: &Graph, node: &Node) -> impl Iterator<Item = (Signal, Option<
         )
         .chain(regular_destination.map(|path| (Signal::Effect(FileEffect::Read), Some(path))))
         .chain(candidate.then_some((Signal::CandidateWrite, None)))
+        .chain(
+            matches!(
+                node,
+                Node::WithArtifact { .. }
+                    | Node::AppendArtifact { .. }
+                    | Node::AppendArtifactRange { .. }
+            )
+            .then_some((Signal::ArtifactWrite, None)),
+        )
         .chain(checked.then_some((Signal::CheckedSave, None)))
         .chain((checked || checked_contents).then_some((Signal::StreamWrite, None)))
 }

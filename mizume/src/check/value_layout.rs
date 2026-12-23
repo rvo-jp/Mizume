@@ -30,6 +30,7 @@ impl OwnedLayouts {
             | Type::OwnedBytes
             | Type::ArrayView(_)
             | Type::ArtifactView
+            | Type::ArtifactOutput
             | Type::BorrowedRecord(_)
             | Type::LineIndexView(_) => None,
         }

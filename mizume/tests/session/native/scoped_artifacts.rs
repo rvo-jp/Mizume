@@ -206,21 +206,34 @@ fn scoped_artifacts_stage_large_content_and_deny_reads_after_a_failed_build() {
     );
     let inspect = session.insert(json!({"kind":"artifact_borrow","artifact":placeholder}));
     let inspected = session.insert(json!({"kind":"call","function":verify,"args":[inspect]}));
-    let source = session.insert(json!({"kind":"artifact_borrow","artifact":placeholder}));
     let replacement = session.insert(json!({"kind":"discard","value":fill}));
+    let writer = session.insert(json!({"kind":"parameter","name":"output","ty":"artifact_output"}));
+    let reader = session.insert(json!({"kind":"parameter","name":"input","ty":"artifact_view"}));
     let prefix = session.insert(json!({"kind":"byte_view_literal","bytes":[114]}));
-    let prefix =
-        session.insert(json!({"kind":"append_artifact","artifact":replacement,"view":prefix}));
+    let prefix = session.insert(json!({"kind":"append_artifact","artifact":writer,"view":prefix}));
     let suffix = session.insert(json!({"kind":"byte_view_literal","bytes":[33]}));
-    let suffix =
-        session.insert(json!({"kind":"append_artifact","artifact":replacement,"view":suffix}));
+    let suffix = session.insert(json!({"kind":"append_artifact","artifact":writer,"view":suffix}));
     let copy_offset = session.insert(json!({"kind":"size","value":1}));
     let copy_length = session.insert(json!({"kind":"size","value":length-2}));
-    let copy = session.insert(
-        json!({"kind":"append_artifact_range","artifact":replacement,
-        "source":source,"offset":copy_offset,"length":copy_length}),
+    let read_source = session.insert(json!({"kind":"read","binding":reader}));
+    let copy = session.insert(json!({"kind":"append_artifact_range","artifact":writer,
+        "source":read_source,"offset":copy_offset,"length":copy_length}));
+    let append = session.insert(json!({"kind":"block","statements":[prefix,copy,suffix]}));
+    let appended = session.insert(json!({"kind":"i32","value":0}));
+    let function = |params| {
+        json!({"kind":"function","name":"decorate","params":params,
+        "body":append,"result":appended,"returns":"i32"})
+    };
+    let formatter = session.insert(function(vec![writer.clone(), reader.clone()]));
+    session.insert(
+        json!({"kind":"module","name":"formatting","functions":[formatter],"exports":[formatter]}),
     );
-    let assemble = session.insert(json!({"kind":"block","statements":[prefix,copy,suffix]}));
+    let source = session.insert(json!({"kind":"artifact_borrow","artifact":placeholder}));
+    let sink =
+        session.insert(json!({"kind":"artifact_borrow","artifact":replacement,"writable":true}));
+    let call = session.insert(json!({"kind":"call","function":formatter,"args":[sink,source]}));
+    let format = session.insert(json!({"kind":"discard","value":call}));
+    let assemble = session.insert(json!({"kind":"block","statements":[format]}));
     let written = session.insert(json!({"kind":"parameter","name":"written","ty":"size"}));
     let publish = session.insert(json!({"kind":"submit_artifact","artifact":replacement}));
     let publish = session.insert(json!({"kind":"block","statements":[publish]}));
@@ -253,6 +266,22 @@ fn scoped_artifacts_stage_large_content_and_deny_reads_after_a_failed_build() {
     expected[0] = b'r';
     expected[length - 1] = b'!';
     assert_eq!(std::fs::read(&saved).unwrap(), expected);
+
+    session.ok(json!({"op":"begin","revision":4}));
+    let other = session.insert(json!({"kind":"parameter","name":"other","ty":"artifact_output"}));
+    let alias =
+        session.insert(json!({"kind":"artifact_borrow","artifact":replacement,"writable":true}));
+    session.ok(json!({"op":"replace","id":formatter,"node":function(vec![writer,reader,other])}));
+    session.ok(
+        json!({"op":"replace","id":call,"node":{"kind":"call","function":formatter,
+        "args":[sink,source,alias]}}),
+    );
+    let rejected = session.ask(json!({"op":"commit"}));
+    assert!(
+        diagnostic(&rejected, "aliased_artifact_outputs"),
+        "{rejected}"
+    );
+    session.ok(json!({"op":"rollback"}));
 
     session.ok(json!({"op":"begin","revision":4}));
     session.ok(json!({"op":"replace","id":source,"node":{"kind":"artifact_borrow","artifact":replacement}}));

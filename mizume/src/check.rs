@@ -1123,9 +1123,7 @@ impl<'a> Buildable<'a> {
             || effects.checked_save(self.entry).is_some();
         let report_file_limit = fold_stdout
             || effects.effect(self.entry, FileEffect::Write).is_some()
-            || self
-                .nodes()
-                .any(|(_, node)| matches!(node, Node::WithArtifact { .. }))
+            || effects.artifact_write(self.entry).is_some()
             || self
                 .transactional_output
                 .as_ref()
@@ -1316,6 +1314,15 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     "use a read-only array view as a function parameter",
                 );
             }
+        }
+        if node.declared_type() == Some(Type::ArtifactOutput)
+            && !matches!(node, Node::Parameter { .. })
+        {
+            analysis.error(
+                "escaping_artifact_output",
+                id,
+                "lend an artifact writer through a function parameter",
+            );
         }
         if let Some(Type::Sum(sum)) = node.declared_type() {
             if graph.sum_variants(sum).is_none() {
@@ -2292,7 +2299,17 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             {
                 analysis.error("escaping_array_view", child, "borrow a local array directly as a call argument");
             }
-            Some(Node::ArtifactBorrow { .. }) if role == Role::Expression && !(
+            Some(Node::Parameter { ty: Type::ArtifactOutput, .. })
+                if role == Role::Parameter && !matches!(parent, Node::Function { .. }) =>
+            {
+                analysis.error("escaping_artifact_output", child, "use an artifact output only as a function parameter");
+            }
+            Some(Node::ArtifactBorrow { writable: true, .. })
+                if role == Role::Expression && !matches!(parent, Node::Call { .. }) =>
+            {
+                analysis.error("escaping_artifact_output", child, "lend an artifact writer directly to a call");
+            }
+            Some(Node::ArtifactBorrow { writable: false, .. }) if role == Role::Expression && !(
                 matches!(parent, Node::Call { .. })
                 || matches!(parent, Node::WithFileInput { artifact: Some(source), .. }
                     | Node::AppendArtifactRange { source, .. } if *source == child)
@@ -2496,6 +2513,7 @@ impl Checker<'_> {
                     }
                     let binding = match *ty {
                         Type::LineIndexView(kind) => Binding::LineIndex(kind),
+                        Type::ArtifactOutput => Binding::ArtifactWriter,
                         _ => Binding::Scalar {
                             ty: *ty,
                             mutable: false,
@@ -3432,14 +3450,16 @@ impl Checker<'_> {
         }
     }
 
-    fn expect_artifact_writer(&mut self, at: Id, artifact: Id, scope: &Scope) {
-        if !matches!(scope.bindings.get(&artifact), Some(Binding::ArtifactWriter)) {
-            self.analysis.error(
-                "invalid_artifact_writer",
-                at,
-                "append to a private artifact within its build block",
-            );
+    fn expect_artifact_writer(&mut self, at: Id, artifact: Id, scope: &Scope) -> bool {
+        if matches!(scope.bindings.get(&artifact), Some(Binding::ArtifactWriter)) {
+            return true;
         }
+        self.analysis.error(
+            "invalid_artifact_writer",
+            at,
+            "use an artifact in its build block or a borrowed artifact output",
+        );
+        false
     }
 
     fn expect_mutable_buffer(&mut self, at: Id, buffer: Id, scope: &Scope) -> Option<Type> {
@@ -4701,7 +4721,12 @@ impl Checker<'_> {
                 );
                 None
             }
-            Node::ArtifactBorrow { artifact } => {
+            Node::ArtifactBorrow { artifact, writable } => {
+                if *writable {
+                    return self
+                        .expect_artifact_writer(id, *artifact, scope)
+                        .then_some(Type::ArtifactOutput);
+                }
                 if matches!(scope.bindings.get(artifact), Some(Binding::ArtifactReader)) {
                     Some(Type::ArtifactView)
                 } else {
@@ -5669,11 +5694,25 @@ impl Checker<'_> {
                 format!("expected {} arguments, got {}", params.len(), args.len()),
             );
         }
+        let mut artifact_outputs = BTreeSet::new();
         for (index, &arg) in args.iter().enumerate() {
             if let Some(param) = params.get(index) {
                 let Node::Parameter { ty, .. } = self.graph.nodes[param] else {
                     unreachable!("containment was validated")
                 };
+                if ty == Type::ArtifactOutput
+                    && let Node::ArtifactBorrow {
+                        artifact,
+                        writable: true,
+                    } = self.graph.nodes[&arg]
+                    && !artifact_outputs.insert(artifact)
+                {
+                    self.analysis.error(
+                        "aliased_artifact_outputs",
+                        arg,
+                        "lend a writer to at most one output parameter of the same call",
+                    );
+                }
                 self.expect(arg, ty, scope);
             } else {
                 self.expression(arg, scope);
