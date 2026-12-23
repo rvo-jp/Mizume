@@ -1,0 +1,11 @@
+[workspace]
+
+[package]
+name = "report-rule-compatibility"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dev-dependencies]
+regex = "=1.13.2"
+regex-automata = { version = "=0.4.19", features = ["dfa-build"] }
