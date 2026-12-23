@@ -2550,7 +2550,6 @@ typedef int32_t (*line_pair_step)(void *, const unsigned char *, size_t, int32_t
                                  int32_t, int32_t, struct output_window *, int32_t *);
 
 enum { line_pair_stop = 16 };
-enum line_pair_sink { pair_no_output, pair_output_path, pair_output_candidate };
 
 struct line_pair_options {
     uint32_t history;
@@ -2633,7 +2632,7 @@ int32_t mizume_file_line_pair(const char *left, struct read_budget *left_budget,
                              void *state, line_pair_step step, uint32_t capacity,
                              uint32_t maximum, int32_t exit_on_failure,
                              const char *destination, uint64_t output_limit, uint32_t history,
-                             int32_t ensure_lf, int32_t sink) {
+                             int32_t ensure_lf, int32_t write_result, int32_t candidate) {
     struct line_cursor cursors[2] = {{.fd = -1}, {.fd = -1}};
     int status = left == NULL && right == NULL
         ? io_error
@@ -2644,8 +2643,8 @@ int32_t mizume_file_line_pair(const char *left, struct read_budget *left_budget,
     struct output_window window;
     struct output_transaction output;
     int writing = 0;
-    if (status == 0 && sink != pair_no_output) {
-        status = prepare_output(&output, destination, sink == pair_output_candidate);
+    if (status == 0 && write_result != 0) {
+        status = prepare_output(&output, destination, candidate);
         if (status == 0) {
             window.fd = output.fd;
             window.remaining = output_limit;
@@ -2661,7 +2660,7 @@ int32_t mizume_file_line_pair(const char *left, struct read_budget *left_budget,
     const char *paths[2] = {left, right};
     for (unsigned index = 0; index < 2; ++index) {
         const struct input_scan input = finish_line_cursor(&cursors[index], status);
-        protect_candidate_input(sink == pair_output_candidate, paths[index], input);
+        protect_candidate_input(candidate, paths[index], input);
         status = input.status;
     }
     if (writing) {

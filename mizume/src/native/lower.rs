@@ -448,7 +448,7 @@ pub(crate) fn functions<'a>(
     }
     if pairs_lines {
         module.push_str(
-            "declare i32 @mizume_file_line_pair(ptr, ptr, ptr, ptr, ptr, ptr, i32, i32, i32, ptr, i64, i32, i32, i32)\n",
+            "declare i32 @mizume_file_line_pair(ptr, ptr, ptr, ptr, ptr, ptr, i32, i32, i32, ptr, i64, i32, i32, i32, i32)\n",
         );
     }
     if selects_lines {
