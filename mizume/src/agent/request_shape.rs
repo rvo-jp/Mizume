@@ -328,7 +328,7 @@ fn is_ordinary_edit(edit: &Request) -> bool {
                 | Request::EnforceParameterFlow { .. }
                 | Request::EnforceParameterFlows {}
                 | Request::ImplementDelegation { .. }
-                | Request::CompletePinnedResult { .. }
+                | Request::CompletePinnedResult(_)
                 | Request::ImplementByteFold { .. }
                 | Request::ImplementFileFold(_)
                 | Request::ImplementFileReductions(_)

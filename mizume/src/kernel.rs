@@ -800,10 +800,10 @@ impl Kernel {
 
     pub(crate) fn complete_pinned_result(
         &mut self,
-        requirement: Id,
+        selection: crate::refactor::pinned_result::Selection,
     ) -> Outcome<crate::refactor::pinned_result::Completion> {
         let draft = self.draft.as_mut().ok_or_else(no_transaction)?;
-        let completion = crate::refactor::pinned_result::complete(&mut draft.graph, requirement)?;
+        let completion = crate::refactor::pinned_result::complete(&mut draft.graph, selection)?;
         draft.verify_on_commit = true;
         Ok(completion)
     }

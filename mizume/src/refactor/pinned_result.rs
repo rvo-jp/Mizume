@@ -4,16 +4,27 @@ use crate::{
     kernel::{Outcome, failure, insert_node},
     model::{
         ApprovedPostcondition, BoundEquation, FieldValue, Graph, Id, Node, PredicateObservation,
-        RecordFrame, ResultEquation,
+        RecordFrame, RecordFrameSource, ResultEquation, Type,
     },
     native::equivalence::supports_scalar_comparison,
+    refactor::{IdOrName, resolve_module},
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(untagged, deny_unknown_fields)]
+pub(crate) enum Selection {
+    /// Construct the missing results governed by one retained condition.
+    Requirement { requirement: Id },
+    /// Construct every public result Hole from the module and function conditions.
+    Module { module: IdOrName },
+}
 
 #[derive(Serialize)]
 pub(crate) struct Completion {
-    requirement: Id,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    requirement: Option<Id>,
     #[serde(skip_serializing_if = "Option::is_none")]
     calculation: Option<Id>,
     #[serde(flatten)]
@@ -36,8 +47,15 @@ enum CompletedScope {
     },
 }
 
-pub(crate) fn complete(graph: &mut Graph, requirement: Id) -> Outcome<Completion> {
+pub(crate) fn complete(graph: &mut Graph, selection: Selection) -> Outcome<Completion> {
     validate(graph)?;
+    match selection {
+        Selection::Requirement { requirement } => complete_requirement(graph, requirement),
+        Selection::Module { module } => complete_module(graph, resolve_module(graph, &module)?),
+    }
+}
+
+fn complete_requirement(graph: &mut Graph, requirement: Id) -> Outcome<Completion> {
     let approval = graph
         .nodes
         .get(&requirement)
@@ -59,10 +77,7 @@ pub(crate) fn complete(graph: &mut Graph, requirement: Id) -> Outcome<Completion
         .expect("requirement node")
         .iter()
         .copied()
-        .filter(|function| {
-            matches!(&graph.nodes[function], Node::Function { result, .. }
-                if matches!(&graph.nodes[result], Node::Hole { .. }))
-        })
+        .filter(|&function| result_hole(graph, function).is_some())
         .collect();
     let Some(&first) = unfinished.first() else {
         return Err(expected_hole(scope));
@@ -105,11 +120,118 @@ pub(crate) fn complete(graph: &mut Graph, requirement: Id) -> Outcome<Completion
     validate(&trial)?;
     *graph = trial;
     Ok(Completion {
-        requirement,
+        requirement: Some(requirement),
         calculation,
         scope,
         field,
         completed_fields,
+    })
+}
+
+fn complete_module(graph: &mut Graph, module: Id) -> Outcome<Completion> {
+    let Node::Module { exports, .. } = &graph.nodes[&module] else {
+        unreachable!("the module selector resolved before construction");
+    };
+    let mut trial = graph.clone();
+    let mut failures = Vec::new();
+    let mut completed_functions = 0;
+    let mut total = BTreeMap::new();
+    for &function in exports {
+        let Some((hole, returns)) = result_hole(graph, function) else {
+            continue;
+        };
+        let result = if matches!(returns, Type::Record(_)) {
+            combined_frame(graph, module, function)
+                .and_then(|frame| install_record(graph, &mut trial, function, &frame, &mut total))
+        } else {
+            complete_scalar(graph, &mut trial, function, hole, &mut total)
+        };
+        match result {
+            Ok(()) => completed_functions += 1,
+            Err(diagnostics) => failures.extend(diagnostics),
+        }
+    }
+    if !failures.is_empty() {
+        return Err(failures);
+    }
+    if completed_functions == 0 {
+        return Err(expected_hole(module));
+    }
+    validate(&trial)?;
+    *graph = trial;
+    Ok(Completion {
+        requirement: None,
+        calculation: None,
+        scope: CompletedScope::Module {
+            module,
+            completed_functions,
+        },
+        field: None,
+        completed_fields: None,
+    })
+}
+
+fn result_hole(graph: &Graph, function: Id) -> Option<(Id, Type)> {
+    let Node::Function {
+        result, returns, ..
+    } = graph.nodes.get(&function)?
+    else {
+        return None;
+    };
+    matches!(graph.nodes.get(result), Some(Node::Hole { .. })).then_some((*result, *returns))
+}
+
+fn complete_scalar(
+    graph: &Graph,
+    trial: &mut Graph,
+    function: Id,
+    hole: Id,
+    total: &mut BTreeMap<Id, bool>,
+) -> Outcome<()> {
+    let result = callable_equations(graph, function)
+        .find(|(predicate, equation)| {
+            equation.field.is_none() && is_total(graph, total, *predicate)
+        })
+        .map(|(_, equation)| equation)
+        .ok_or_else(|| unsupported(function))?;
+    let expression = build_call(trial, &result)?;
+    trial.nodes.insert(hole, expression);
+    Ok(())
+}
+
+fn combined_frame(graph: &Graph, module: Id, function: Id) -> Outcome<RecordFrame> {
+    let Node::Function { params, .. } = &graph.nodes[&function] else {
+        unreachable!("the target has a result Hole");
+    };
+    let mut frames = scoped_conditions(graph, function, Some(module)).filter_map(|condition| {
+        let ApprovedPostcondition::KeepsFields { keeps_fields } = condition else {
+            return None;
+        };
+        let (slot, _) = record_frame_input(graph, function, keeps_fields)?;
+        Some((params[slot], &keeps_fields.except))
+    });
+    let Some((base, fields)) = frames.next() else {
+        return Err(failure(
+            "pinned_result_frame_needed",
+            function,
+            "retain an input record as the source of the unchanged result fields",
+        ));
+    };
+    let mut except = fields.clone();
+    for (other_base, fields) in frames {
+        if base != other_base {
+            return Err(failure(
+                "pinned_result_frame_needed",
+                function,
+                "the retained record frames select different input records",
+            ));
+        }
+        // A result may change a field only if every applicable frame allows it.
+        except.retain(|field| fields.binary_search(field).is_ok());
+    }
+    Ok(RecordFrame {
+        from: RecordFrameSource::Parameter(base),
+        except,
     })
 }
 
@@ -183,25 +305,12 @@ fn field_equations<'a>(
     fields: &[Id],
     total: &mut BTreeMap<Id, bool>,
 ) -> BTreeMap<Id, BoundEquation<'a>> {
-    let memberships = graph.function_memberships();
-    let owner = memberships.get(&function).map(|owner| owner.module);
     let mut equations = BTreeMap::new();
-    for condition in scoped_conditions(graph, function, owner) {
-        let Some((predicate, equation, observes)) = approved_equation(graph, condition) else {
-            continue;
-        };
-        if !can_call(&memberships, owner, equation.calculation) {
-            continue;
-        }
-        let Some(bound) = equation.bind(graph, function, observes) else {
-            continue;
-        };
+    for (predicate, bound) in callable_equations(graph, function) {
         if let Some(field) = bound.field
             && fields.binary_search(&field).is_ok()
             && let std::collections::btree_map::Entry::Vacant(slot) = equations.entry(field)
-            && *total
-                .entry(predicate)
-                .or_insert_with(|| supports_scalar_comparison(graph, predicate))
+            && is_total(graph, total, predicate)
         {
             // Iteration gives function conditions priority over module conditions.
             // Commit checks the full scope, including any other equations.
@@ -212,6 +321,27 @@ fn field_equations<'a>(
         }
     }
     equations
+}
+
+fn callable_equations(
+    graph: &Graph,
+    function: Id,
+) -> impl Iterator<Item = (Id, BoundEquation<'_>)> {
+    let memberships = graph.function_memberships();
+    let owner = memberships.get(&function).map(|owner| owner.module);
+    scoped_conditions(graph, function, owner).filter_map(move |condition| {
+        let (predicate, equation, observes) = approved_equation(graph, condition)?;
+        if !can_call(&memberships, owner, equation.calculation) {
+            return None;
+        }
+        Some((predicate, equation.bind(graph, function, observes)?))
+    })
+}
+
+fn is_total(graph: &Graph, cache: &mut BTreeMap<Id, bool>, predicate: Id) -> bool {
+    *cache
+        .entry(predicate)
+        .or_insert_with(|| supports_scalar_comparison(graph, predicate))
 }
 
 fn scoped_conditions(

@@ -2687,7 +2687,7 @@ fn a_module_frame_constructs_and_checks_each_export_by_record_role() {
         &mut mcp,
         "apply",
         json!({"revision":0,"edits":[
-            {"op":"assemble_component","component":"amounts.component.json","symbols":[1,2,4,7,10,20,30,50]}
+            {"op":"assemble_component","component":"amounts.component.json","symbols":[1,2,3,4,7,10,20,30,50]}
         ]}),
     );
     assert!(!error, "{placement}");
@@ -2711,10 +2711,13 @@ fn a_module_frame_constructs_and_checks_each_export_by_record_role() {
                     "from":{"role":symbols["4"]},"except":[symbols["2"]]}}})),
             super::super::insert(json!({"kind":"requirement","targets":[symbols["30"]],"retained":true,
                 "statement":"Advance each total","postcondition":predicate})),
+            super::super::insert(json!({"kind":"requirement","targets":[symbols["20"]],"retained":true,
+                "statement":"Also preserve the second export's record outside its declared columns",
+                "postcondition":{"keeps_fields":{"from":symbols["7"],"except":[symbols["2"],symbols["3"]]}}})),
             {"op":"replace","id":symbols["30"],"node":{"kind":"module","name":"amounts",
             "functions":[symbols["10"],symbols["20"]],"exports":[symbols["10"],symbols["20"]],
             "records":[symbols["1"]],"contracts":[frame,frame.as_u64().unwrap()+1]}},
-        {"op":"complete_pinned_result","requirement":frame}
+            {"op":"complete_pinned_result","module":symbols["30"]}
         ]}),
     );
     assert!(!error, "{complete}");
@@ -2726,7 +2729,7 @@ fn a_module_frame_constructs_and_checks_each_export_by_record_role() {
             .as_array()
             .unwrap()
             .len(),
-        2
+        3
     );
     assert_eq!(
         complete["verified_requirements"].as_array().unwrap().len(),
@@ -2764,4 +2767,123 @@ fn a_module_frame_constructs_and_checks_each_export_by_record_role() {
     );
     assert_eq!(std::fs::read(&path).unwrap(), saved);
     mcp.close();
+}
+
+#[test]
+fn a_module_completes_different_results_from_its_retained_contracts_in_one_edit() {
+    let _native = native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("project.spg.json");
+    let mut author = Session::open(&path);
+    author.ok(json!({"op":"begin","revision":0}));
+
+    let mut targets = Vec::new();
+    let mut rules = Vec::new();
+    let mut calculations = Vec::new();
+    for (name, factor) in [("twice", 2), ("thrice", 3)] {
+        let input = parameter(&mut author, "input");
+        let hole = author.insert(json!({"kind":"hole","ty":"i32"}));
+        let target = function(&mut author, name, &[input], &hole, "i32");
+        targets.push(target);
+
+        let value = parameter(&mut author, "value");
+        let source = read(&mut author, &value);
+        let factor = integer(&mut author, factor);
+        let result =
+            author.insert(json!({"kind":"binary","op":"multiply","left":source,"right":factor}));
+        let calculation = function(
+            &mut author,
+            &format!("calculate_{name}"),
+            &[value],
+            &result,
+            "i32",
+        );
+        let original = parameter(&mut author, "original");
+        let actual = parameter(&mut author, "actual");
+        let source = read(&mut author, &original);
+        let expected = call(&mut author, &calculation, source);
+        let seen = read(&mut author, &actual);
+        let equal =
+            author.insert(json!({"kind":"binary","op":"equal","left":seen,"right":expected}));
+        rules.push(function(
+            &mut author,
+            &format!("verify_{name}"),
+            &[original, actual],
+            &equal,
+            "bool",
+        ));
+        calculations.push(calculation);
+    }
+    let other_result = integer(&mut author, 17);
+    let other = function(&mut author, "already_built", &[], &other_result, "i32");
+    let module = author.insert(json!({"kind":"module","name":"product",
+        "functions":[targets[0],targets[1],other],"exports":[targets[0],targets[1],other]}));
+    author.insert(json!({"kind":"module","name":"rules","functions":[rules[0],rules[1],calculations[0],calculations[1]],
+        "exports":[rules[0],rules[1],calculations[0],calculations[1]]}));
+    author.ok(json!({"op":"commit"}));
+    author.close();
+
+    let mut process = Command::new(env!("CARGO_BIN_EXE_mizume"));
+    process.env("MIZUME_Z3", dir.path().join("without-solver"));
+    let mut session = Session::start(&mut process, &["mcp"], &path);
+    initialize(&mut session, "2025-11-25");
+    let mut conditions = Vec::new();
+    for (target, rule) in targets.iter().zip(&rules) {
+        let (failed, pin) = tool(
+            &mut session,
+            "overview",
+            json!({"view":"predicate_pin","function":rule}),
+        );
+        assert!(!failed, "{pin}");
+        conditions.push(super::super::insert(
+            json!({"kind":"requirement","statement":"The result follows the fixed calculation",
+            "targets":[target],"retained":true,"postcondition":pin["postcondition"]}),
+        ));
+    }
+    let complete = json!({"op":"complete_pinned_result","module":"product"});
+    let before = std::fs::read(&path).unwrap();
+    let (failed, report) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":[conditions[0],complete]}),
+    );
+    assert!(
+        failed && super::super::diagnostic(&report, "pinned_result_not_determined"),
+        "{report}"
+    );
+    assert_eq!(report["diagnostics"][0]["node"], targets[1]);
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+
+    let example = |index: usize, expected| {
+        super::super::insert(
+            json!({"kind":"requirement","statement":"Verify the selected implementation",
+        "targets":[targets[index]],"inputs":[7],"expected_result":expected,"retained":true}),
+        )
+    };
+    let (failed, report) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":[
+            conditions[0],conditions[1],example(0,14),example(1,21),complete
+        ]}),
+    );
+    assert!(!failed, "{report}");
+    let change = &report["refactorings"][0]["completed_pinned_result"];
+    assert_eq!(change["module"], module);
+    assert_eq!(change["completed_functions"], 2);
+    assert_eq!(
+        report["verified_postconditions"].as_array().unwrap().len(),
+        2
+    );
+    assert_eq!(report["verified_requirements"].as_array().unwrap().len(), 2);
+    let snapshot: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(
+        snapshot["nodes"][other.as_u64().unwrap().to_string()]["result"],
+        other_result
+    );
+    assert_eq!(
+        snapshot["nodes"][other_result.as_u64().unwrap().to_string()]["value"],
+        17
+    );
+    session.close();
 }
