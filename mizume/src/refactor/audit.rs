@@ -99,6 +99,7 @@ fn exported_variant(
         records,
         opaque_records,
         contracts,
+        formats,
     } = &base.nodes[&owner]
     else {
         unreachable!()
@@ -110,6 +111,7 @@ fn exported_variant(
         records: public_records,
         opaque_records: private_records,
         contracts: preserved_contracts,
+        formats: public_formats,
     }) = final_graph.nodes.get(&owner)
     else {
         return Err(mismatch(owner, "module missing"));
@@ -129,6 +131,7 @@ fn exported_variant(
         || records != public_records
         || opaque_records != private_records
         || contracts != preserved_contracts
+        || formats != public_formats
         || base.entry != final_graph.entry
     {
         return Err(mismatch(

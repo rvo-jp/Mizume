@@ -708,6 +708,7 @@ impl Kernel {
                 records: Vec::new(),
                 opaque_records: Vec::new(),
                 contracts: Vec::new(),
+                formats: Vec::new(),
             },
         )?;
         validate(&trial)?;
@@ -2253,6 +2254,7 @@ mod tests {
                 records: Vec::new(),
                 opaque_records: Vec::new(),
                 contracts: Vec::new(),
+                formats: Vec::new(),
             })
             .unwrap();
 

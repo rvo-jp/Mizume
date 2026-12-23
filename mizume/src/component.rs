@@ -56,6 +56,9 @@ enum Binding {
     Record {
         name: String,
     },
+    BinaryFormat {
+        name: String,
+    },
     RecordField {
         record: String,
         name: String,
@@ -103,6 +106,7 @@ impl Binding {
         let function = match self {
             Self::Function { name } => return module.export(name),
             Self::Record { name } => return module.record(name),
+            Self::BinaryFormat { name } => return module.format(name),
             Self::RecordField { record, name } => {
                 return record_field(graph, module.record(record)?, name);
             }
@@ -165,6 +169,7 @@ impl Binding {
             }
             Self::Function { .. }
             | Self::Record { .. }
+            | Self::BinaryFormat { .. }
             | Self::RecordField { .. }
             | Self::RecordFieldType { .. }
             | Self::RecordFieldVariant { .. } => {

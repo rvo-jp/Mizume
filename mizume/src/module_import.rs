@@ -4,8 +4,8 @@ use crate::{
     digest::{Sha256Io, encode_sha256},
     kernel::{Outcome, failure},
     model::{
-        ApprovedPostcondition, CallArguments, DeclarationKind, EdgeKind, FileEffectPolicy,
-        FilePermission, Graph, Id, Node, Type,
+        ApprovedPostcondition, BinaryLayouts, CallArguments, DeclarationKind, EdgeKind,
+        FileEffectPolicy, FilePermission, Graph, Id, Node, Type,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -48,6 +48,8 @@ pub(crate) struct ImportedModule {
     exports: BTreeMap<String, Id>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     records: BTreeMap<String, Id>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    formats: BTreeMap<String, Id>,
     nodes: usize,
 }
 
@@ -58,6 +60,10 @@ impl ImportedModule {
 
     pub(crate) fn record(&self, name: &str) -> Option<Id> {
         self.records.get(name).copied()
+    }
+
+    pub(crate) fn format(&self, name: &str) -> Option<Id> {
+        self.formats.get(name).copied()
     }
 }
 
@@ -376,6 +382,9 @@ fn dependencies(graph: &Graph, id: Id, node: &Node, mut visit: impl FnMut(Id)) {
             .get(&id)
             .map(|owner| owner.module),
         Node::RecordType { .. } => graph.record_owner(id),
+        Node::BinaryRecordLayout { .. } | Node::BinaryLayoutFamily { .. } => {
+            graph.nodes.format_owner(id)
+        }
         _ => None,
     };
     if let Some(owner) = owner {
@@ -473,6 +482,7 @@ struct Module<'a> {
     exports: &'a [Id],
     records: &'a [Id],
     contracts: &'a [Id],
+    formats: &'a [Id],
     nodes: BTreeSet<Id>,
     requirements: BTreeMap<Id, Node>,
 }
@@ -488,6 +498,7 @@ impl<'a> Module<'a> {
             exports,
             records,
             contracts,
+            formats,
             ..
         } = &graph.nodes[&id]
         else {
@@ -547,6 +558,7 @@ impl<'a> Module<'a> {
             exports,
             records,
             contracts,
+            formats,
             nodes,
             requirements,
         })
@@ -599,7 +611,8 @@ impl<'a> Module<'a> {
             self.records
                 .iter()
                 .chain(opaque_records)
-                .chain(self.contracts),
+                .chain(self.contracts)
+                .chain(self.formats),
         );
         let mut nodes = BTreeSet::new();
         while let Some(id) = pending.pop() {
@@ -800,10 +813,20 @@ impl<'a> Module<'a> {
                 (name.clone(), ids[original])
             })
             .collect();
+        let formats = self
+            .formats
+            .iter()
+            .map(|original| {
+                let name = BinaryLayouts::name(&self.graph.nodes[original])
+                    .expect("validated published binary format");
+                (name.to_owned(), ids[original])
+            })
+            .collect();
         ImportedModule {
             module: ids[&self.id],
             exports,
             records,
+            formats,
             nodes: ids.len(),
         }
     }
@@ -880,6 +903,17 @@ impl<'a> Module<'a> {
         for &record in self.records {
             if !to.records.contains(&record) || !self.preserves_layout(to, record, Layout::Public) {
                 return Err(incompatible(record));
+            }
+        }
+        for &format in self.formats {
+            if !to.formats.contains(&format)
+                || !BinaryLayouts::preserves(format, self.graph, to.graph)
+            {
+                return Err(failure(
+                    "module_format_changed",
+                    local[&format],
+                    "preserve each published binary layout, its existing stamps and their write permissions",
+                ));
             }
         }
         for &id in self.contracts {

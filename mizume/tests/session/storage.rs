@@ -190,6 +190,138 @@ fn module_update_keeps_and_reuses_a_retained_policy_unlinked_from_its_definition
 }
 
 #[test]
+fn a_module_update_preserves_wire_contracts_for_every_published_stamp() {
+    let temp = tempfile::tempdir().unwrap();
+    let initial = json!({"format":1,"revision":1,"next_id":11,"entry":null,"nodes":{
+        "1":{"kind":"module","name":"reader","functions":[],"exports":[],"records":[4],"formats":[10]},
+        "2":{"kind":"record_field","name":"start","ty":"i32"},
+        "3":{"kind":"record_field","name":"end","ty":"i32"},
+        "4":{"kind":"record_type","name":"interval","fields":[2,3]},
+        "5":{"kind":"record_field","name":"origin","ty":"i64"},
+        "6":{"kind":"record_field","name":"length","ty":"i64"},
+        "7":{"kind":"record_type","name":"measures","fields":[5,6]},
+        "8":{"kind":"record_projection","name":"extent","source":4,"view":7,"axes":[2,3],
+            "rows":[{"field":5,"factors":[1,0],"offset":0},{"field":6,"factors":[-1,1],"offset":0}]},
+        "9":{"kind":"binary_record_layout","name":"version_one","record":4,"width":24,
+            "stamp":[77,90,76,1],"fields":[{"field":2,"offset":4,"endian":"big"},
+            {"field":3,"offset":8,"endian":"little"}],
+            "observations":[{"projection":8,"field":6,"offset":16,"endian":"little","nonnegative":true}]},
+        "10":{"kind":"binary_layout_family","name":"interval_on_disk","members":[{"layout":9}]}
+    }});
+    let snapshot = |name: &str, graph: &serde_json::Value| {
+        let bytes = serde_json::to_vec(graph).unwrap();
+        fs::write(temp.path().join(name), &bytes).unwrap();
+        json!({"snapshot":name,"sha256":super::sha256(&bytes)})
+    };
+    let old = snapshot("initial.spg.json", &initial);
+    let mut revised = initial.clone();
+    revised["revision"] = json!(2);
+    revised["next_id"] = json!(13);
+    let mut next_layout = revised["nodes"]["9"].clone();
+    next_layout["name"] = json!("version_two");
+    next_layout["stamp"][3] = json!(2);
+    next_layout["fields"][0]["endian"] = json!("little");
+    revised["nodes"]["11"] = next_layout;
+    revised["nodes"]["9"]["fields"]
+        .as_array_mut()
+        .unwrap()
+        .reverse();
+    revised["nodes"]["8"]["axes"] = json!([3, 2]);
+    revised["nodes"]["8"]["rows"] = json!([
+        {"field":6,"factors":[1,-1],"offset":0},{"field":5,"factors":[0,1],"offset":0}]);
+    revised["nodes"]["4"]["fields"] = json!([2, 3, 12]);
+    revised["nodes"]["12"] = json!({"kind":"record_field","name":"edition","ty":"i32","default":1});
+    revised["nodes"]["10"]["members"] = json!([{"layout":11,"writable":true},{"layout":9}]);
+    let newer = snapshot("revised.spg.json", &revised);
+
+    let path = temp.path().join("consumer.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let component = |format| {
+        json!({"format":1,"entry":null,"dependencies":[{
+            "module":"reader","source":old,"bindings":{
+                "20":{"kind":"binary_format","name":format},
+                "21":{"kind":"record","name":"interval"}
+            }
+        }],"nodes":{
+            "1":{"kind":"parameter","name":"bytes","ty":"byte_view"},
+            "2":{"kind":"block","statements":[]},
+            "3":{"kind":"read","binding":1},
+            "4":{"kind":"size","value":0},
+            "5":{"kind":"read_binary_record","layout":20,"source":3,"offset":4,
+                "outcome":{"sum":6,"decoded":7,"invalid":8}},
+            "6":{"kind":"sum_type","name":"outcome","variants":[7,8]},
+            "7":{"kind":"sum_variant","name":"decoded","payload":{"record":21}},
+            "8":{"kind":"sum_variant","name":"invalid"},
+            "9":{"kind":"function","name":"decode_interval","params":[1],"body":2,"result":5,"returns":{"sum":6}}
+        }})
+    };
+    let component_path = temp.path().join("client.component.json");
+    let assemble = json!({"op":"assemble_component","component":"client.component.json"});
+    fs::write(&component_path, component("version_one").to_string()).unwrap();
+    let (failed, rejected) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"edits":[assemble]}),
+    );
+    assert!(
+        failed && diagnostic(&rejected, "unresolved_component_binding"),
+        "{rejected}"
+    );
+    assert!(!path.exists());
+    fs::write(&component_path, component("interval_on_disk").to_string()).unwrap();
+    let (failed, imported) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"edits":[
+        {"op":"import_module","module":"reader","snapshot":old["snapshot"],"sha256":old["sha256"]},
+        assemble]}),
+    );
+    assert!(!failed, "{imported}");
+    let format = &imported["refactorings"][0]["imported_module"]["formats"]["interval_on_disk"];
+    assert!(format.is_u64(), "{imported}");
+    let update = |revision, from: &serde_json::Value, to: &serde_json::Value| json!({"revision":revision,"edits":[{"op":"update_module","module":"reader","from":from,"to":to}]});
+    let saved = fs::read(&path).unwrap();
+    for (index, (field, changed)) in [
+        ("/nodes/9/fields/0/offset", json!(12)),
+        ("/nodes/9/fields/0/endian", json!("little")),
+        ("/nodes/8/rows/1/offset", json!(1)),
+        ("/nodes/9/observations/0/nonnegative", json!(false)),
+        ("/nodes/10/members/0", json!({"layout":9,"writable":true})),
+        ("/nodes/1/formats", json!([])),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut incompatible = initial.clone();
+        *incompatible.pointer_mut(field).unwrap() = changed;
+        let after = snapshot(&format!("changed-{index}.spg.json"), &incompatible);
+        let (failed, rejected) = tool(&mut session, "apply", update(1, &old, &after));
+        assert!(
+            failed && diagnostic(&rejected, "module_format_changed"),
+            "{field}: {rejected}"
+        );
+        assert_eq!(fs::read(&path).unwrap(), saved);
+    }
+    let (failed, updated) = tool(&mut session, "apply", update(1, &old, &newer));
+    assert!(!failed, "{updated}");
+    assert_eq!(
+        &updated["refactorings"][0]["updated_module"]["formats"]["interval_on_disk"],
+        format
+    );
+    let saved = fs::read(&path).unwrap();
+    revised["nodes"]["10"]["members"] = json!([{"layout":9}]);
+    let lost_stamp = snapshot("lost-stamp.spg.json", &revised);
+    let (failed, rejected) = tool(&mut session, "apply", update(2, &newer, &lost_stamp));
+    assert!(
+        failed && diagnostic(&rejected, "module_format_changed"),
+        "{rejected}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), saved);
+    session.close();
+}
+
+#[test]
 fn a_module_update_preserves_the_element_type_of_a_public_array_view() {
     let temp = tempfile::tempdir().unwrap();
     let initial = json!({"format":1,"revision":1,"next_id":9,"entry":null,"nodes":{

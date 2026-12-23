@@ -1,6 +1,6 @@
 use super::{AffineForm, Graph, Id, Literal, Node, RecordProjection, Type};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -44,7 +44,7 @@ pub struct BinaryReadOutcome {
     pub invalid: Id,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Eq, PartialEq)]
 pub(crate) struct BinaryPlacement {
     pub(crate) offset: u32,
     pub(crate) endian: ByteOrder,
@@ -80,6 +80,15 @@ pub(crate) struct BinaryLayouts {
 }
 
 impl BinaryLayouts {
+    pub(crate) fn name(node: &Node) -> Option<&str> {
+        match node {
+            Node::BinaryRecordLayout { name, .. } | Node::BinaryLayoutFamily { name, .. } => {
+                Some(name)
+            }
+            _ => None,
+        }
+    }
+
     pub(crate) fn resolve(graph: &Graph, id: Id) -> Result<Self, String> {
         let Some(Node::BinaryLayoutFamily { members, .. }) = graph.nodes.get(&id) else {
             let layout = BinaryLayout::resolve(graph, id)?;
@@ -117,9 +126,79 @@ impl BinaryLayouts {
             .iter()
             .filter_map(move |(layout, writable)| (!write || *writable).then_some(layout))
     }
+
+    /// Compare the existing wire promise using IDs in the producer's graph.
+    pub(crate) fn preserves(id: Id, before: &Graph, after: &Graph) -> bool {
+        let old = &before.nodes[&id];
+        let Some(new) = after.nodes.get(&id) else {
+            return false;
+        };
+        if old.role() != new.role() || Self::name(old) != Self::name(new) {
+            return false;
+        }
+        let old = Self::resolve(before, id).expect("validated published binary format");
+        let new = Self::resolve(after, id).expect("validated published binary format");
+        if old.record != new.record {
+            return false;
+        }
+        let record = before
+            .record_fields(old.record)
+            .expect("validated source record");
+        let next_record = after
+            .record_fields(new.record)
+            .expect("validated source record");
+        let by_stamp: BTreeMap<_, _> = new
+            .members
+            .iter()
+            .map(|member| (member.0.stamp, member))
+            .collect();
+        old.members.iter().all(|(layout, writable)| {
+            by_stamp
+                .get(&layout.stamp)
+                .is_some_and(|(next, next_writable)| {
+                    writable == next_writable && layout.preserves(next, record, next_record)
+                })
+        })
+    }
 }
 
 impl BinaryLayout {
+    fn preserves(&self, next: &Self, record: &[Id], next_record: &[Id]) -> bool {
+        self.width == next.width
+            && BTreeMap::from_iter(self.fields.iter().copied())
+                == BTreeMap::from_iter(next.fields.iter().copied())
+            && {
+                let defaults = BTreeMap::from_iter(next.defaults.iter().copied());
+                self.defaults
+                    .iter()
+                    .all(|(field, value)| defaults.get(field) == Some(value))
+            }
+            && self.observation_signatures(record) == next.observation_signatures(next_record)
+    }
+
+    fn observation_signatures(&self, fields: &[Id]) -> BTreeMap<u32, ObservationSignature> {
+        self.observations
+            .iter()
+            .map(|slot| {
+                let coefficients = slot
+                    .axes
+                    .into_iter()
+                    .zip(slot.form.factors)
+                    .filter_map(|(axis, factor)| (factor != 0).then_some((fields[axis], factor)))
+                    .collect();
+                (
+                    slot.placement.offset,
+                    ObservationSignature {
+                        endian: slot.placement.endian,
+                        nonnegative: slot.nonnegative,
+                        constant: slot.form.offset,
+                        coefficients,
+                    },
+                )
+            })
+            .collect()
+    }
+
     pub(crate) fn resolve(graph: &Graph, id: Id) -> Result<Self, &'static str> {
         let Some(Node::BinaryRecordLayout {
             record,
@@ -208,4 +287,12 @@ impl BinaryLayout {
             observations: derived,
         })
     }
+}
+
+#[derive(Eq, PartialEq)]
+struct ObservationSignature {
+    endian: ByteOrder,
+    nonnegative: bool,
+    constant: i32,
+    coefficients: BTreeMap<Id, i64>,
 }

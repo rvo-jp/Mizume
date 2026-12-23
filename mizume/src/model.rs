@@ -2218,6 +2218,9 @@ pub(crate) enum Node {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         #[schemars(extend("uniqueItems" = true))]
         contracts: Vec<Id>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[schemars(extend("uniqueItems" = true))]
+        formats: Vec<Id>,
     },
     ChoiceType {
         name: String,
@@ -3066,6 +3069,7 @@ macro_rules! node_edges {
                 records,
                 opaque_records,
                 contracts,
+                formats,
                 ..
             } => {
                 for function in functions {
@@ -3079,6 +3083,9 @@ macro_rules! node_edges {
                 }
                 for contract in contracts {
                     $reference!(contract, ModuleContract, read);
+                }
+                for format in formats {
+                    $reference!(format);
                 }
             }
             Node::ArrayViewType { element, .. } => {

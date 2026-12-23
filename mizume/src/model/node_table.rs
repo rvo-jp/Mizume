@@ -41,6 +41,7 @@ struct Storage {
 struct Memberships {
     functions: Arc<BTreeMap<Id, Membership>>,
     records: BTreeMap<Id, Membership>,
+    formats: BTreeMap<Id, Id>,
 }
 
 #[derive(Clone, Copy)]
@@ -124,12 +125,14 @@ impl NodeTable {
         self.0.memberships.get_or_init(|| {
             let mut function_memberships = BTreeMap::new();
             let mut record_owners = BTreeMap::new();
+            let mut format_owners = BTreeMap::new();
             for (&module, node) in self {
                 if let Node::Module {
                     functions,
                     exports,
                     records,
                     opaque_records,
+                    formats,
                     ..
                 } = node
                 {
@@ -150,11 +153,13 @@ impl NodeTable {
                                 .map(|&record| (record, Membership { module, exported })),
                         );
                     }
+                    format_owners.extend(formats.iter().map(|&format| (format, module)));
                 }
             }
             Memberships {
                 functions: Arc::new(function_memberships),
                 records: record_owners,
+                formats: format_owners,
             }
         })
     }
@@ -176,6 +181,10 @@ impl NodeTable {
 
     pub(crate) fn function_memberships(&self) -> Arc<BTreeMap<Id, Membership>> {
         Arc::clone(&self.memberships().functions)
+    }
+
+    pub(crate) fn format_owner(&self, format: Id) -> Option<Id> {
+        self.memberships().formats.get(&format).copied()
     }
 
     pub(crate) fn effect_index(
@@ -485,6 +494,7 @@ mod tests {
                 records: Vec::new(),
                 opaque_records: Vec::new(),
                 contracts: Vec::new(),
+                formats: Vec::new(),
             },
         );
         assert_eq!(nodes.opaque_record_owner(record), None);

@@ -1271,6 +1271,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
 
     let mut symbols = BTreeSet::<&str>::new();
     let mut record_owners = BTreeSet::new();
+    let mut format_owners = BTreeSet::new();
     let mut predicate_pins = BTreeMap::new();
     let mut pending = Vec::new();
     let mut seen = BTreeSet::new();
@@ -1691,9 +1692,24 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 records,
                 opaque_records,
                 contracts,
+                formats,
             } => {
                 pending.push((id, 1));
                 module_exports(id, name, functions, exports, analysis);
+                let mut format_names = BTreeSet::new();
+                for &format in formats {
+                    if !graph
+                        .nodes
+                        .get(&format)
+                        .and_then(BinaryLayouts::name)
+                        .is_some_and(|name| {
+                            format_names.insert(name) && format_owners.insert(format)
+                        })
+                    {
+                        analysis.error("invalid_module_format", id,
+                            format!("select a binary layout or family with a distinct name and a single module for {format}"));
+                    }
+                }
                 let mut declared = BTreeSet::new();
                 for &contract in contracts {
                     let valid = matches!(graph.nodes.get(&contract), Some(Node::Requirement {
