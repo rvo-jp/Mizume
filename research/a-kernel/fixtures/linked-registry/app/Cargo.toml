@@ -1,0 +1,11 @@
+[package]
+name = "app"
+version = "0.0.0"
+edition = "2024"
+[dependencies]
+registry = { path = "../registry" }
+compiler = { path = "../compiler" }
+validator = { path = "../validator" }
+
+[features]
+attach-validator = []
