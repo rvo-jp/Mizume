@@ -142,9 +142,7 @@ impl BinaryLayouts {
         changed: impl IntoIterator<Item = Id>,
         relocate: impl Fn(Id) -> Option<Id>,
     ) -> Option<Id> {
-        if before.nodes.published_formats().next().is_none() {
-            return None;
-        }
+        before.nodes.published_formats().next()?;
         let incoming = before.incoming();
         let mut pending: Vec<_> = changed.into_iter().collect();
         let mut visited = BTreeSet::new();
