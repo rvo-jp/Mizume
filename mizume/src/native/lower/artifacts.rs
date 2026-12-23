@@ -3,6 +3,29 @@ use crate::model::{Id, Node, Type};
 use std::fmt::Write;
 
 impl Function<'_> {
+    fn unpack_artifact_view(
+        &mut self,
+        id: Id,
+        source: &str,
+        prefix: &str,
+        extent: std::fmt::Arguments<'_>,
+    ) {
+        let ty = llvm_type(Type::ArtifactView);
+        writeln!(
+            self.body,
+            r#"  %{prefix}_fd_{id} = extractvalue {ty} {source}, 0
+  %{extent} = extractvalue {ty} {source}, 1
+  %{prefix}_budget_{id} = extractvalue {ty} {source}, 2"#
+        )
+        .unwrap();
+    }
+
+    pub(super) fn with_artifact_input(&mut self, id: Id, source: Id, extent: Id, body: Id) {
+        let source = self.expression(source);
+        self.unpack_artifact_view(id, &source, "range", format_args!("param_{extent}"));
+        self.block(body);
+    }
+
     pub(super) fn artifact_borrow(&mut self, id: Id, artifact: Id) {
         let Node::WithArtifact { extent, .. } = self.graph.nodes[&artifact] else {
             unreachable!("checked artifact reader");
@@ -80,10 +103,8 @@ artifact_failure_{id}:
         let source = self.expression(source);
         let offset = self.expression(offset);
         let length = self.expression(length);
-        let ty = llvm_type(Type::ArtifactView);
-        writeln!(self.body, r#"  %copy_fd_{id} = extractvalue {ty} {source}, 0
-  %copy_extent_{id} = extractvalue {ty} {source}, 1
-  %copy_budget_{id} = extractvalue {ty} {source}, 2
-  call void @mizume_artifact_append_range(ptr %artifact_{artifact}, i32 %copy_fd_{id}, ptr %copy_budget_{id}, i64 %copy_extent_{id}, i64 {offset}, i64 {length})"#).unwrap();
+        self.unpack_artifact_view(id, &source, "copy", format_args!("copy_extent_{id}"));
+        writeln!(self.body,
+            "  call void @mizume_artifact_append_range(ptr %artifact_{artifact}, i32 %copy_fd_{id}, ptr %copy_budget_{id}, i64 %copy_extent_{id}, i64 {offset}, i64 {length})").unwrap();
     }
 }

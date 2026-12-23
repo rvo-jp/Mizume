@@ -112,7 +112,7 @@ pub(super) fn assess(
             return assess_file_policy(index, target, allowed);
         }
         let node = &graph.nodes[&step.node];
-        for (signal, path) in classify(node) {
+        for (signal, path) in classify(graph, node) {
             match signal {
                 Signal::Effect(effect) => {
                     let witness = step.witness();

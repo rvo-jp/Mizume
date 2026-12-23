@@ -165,7 +165,7 @@ impl EffectIndex {
                             },
                             _ => &[],
                         };
-                        let signals = classify(node).chain(
+                        let signals = classify(graph, node).chain(
                             invalidates
                                 .iter()
                                 .map(|&id| (Signal::ResourceInvalidation(id), None)),
@@ -690,7 +690,7 @@ pub(crate) fn check_requirement(
     unresolved
 }
 
-fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
+fn classify(graph: &Graph, node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
     let (protected, regular_destination) = match node {
         Node::SaveBytes {
             path,
@@ -755,9 +755,14 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
                     Some((Signal::Effect(FileEffect::Read), Some(*path)))
                 }
                 Node::WithFileInput {
-                    artifact: Some(_), ..
+                    artifact: Some(source),
+                    ..
                 }
-                | Node::AppendArtifactRange { .. } => Some((Signal::CandidateRead, None)),
+                | Node::AppendArtifactRange { source, .. }
+                    if !matches!(graph.nodes.get(source), Some(Node::ArtifactBorrow { .. })) =>
+                {
+                    Some((Signal::CandidateRead, None))
+                }
                 Node::WithDirectoryInput { path, .. } => {
                     Some((Signal::Effect(FileEffect::ReadRelative), Some(*path)))
                 }

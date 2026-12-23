@@ -4260,7 +4260,7 @@ macro_rules! node_edges {
                 }
             }
             Node::ArtifactBorrow { artifact } => {
-                $reference!(artifact, Binding);
+                $reference!(artifact, Binding, read);
             }
             Node::ArrayLen { array } => {
                 $reference!(array, Binding);

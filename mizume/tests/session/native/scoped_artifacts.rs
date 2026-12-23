@@ -151,7 +151,28 @@ fn scoped_artifacts_stage_large_content_and_deny_reads_after_a_failed_build() {
     let initial = session.insert(json!({"kind":"bool","value":false}));
     let valid = session.insert(json!({"kind":"let","name":"valid","ty":"bool","value":initial}));
     let decide = session.insert(json!({"kind":"set","binding":valid,"value":matches}));
-    let open_body = session.insert(json!({"kind":"block","statements":[decide]}));
+    let probe = session.insert(json!({"kind":"discard","value":fill}));
+    let mut copied = Vec::new();
+    for offset in [0, 2] {
+        let start = session.insert(json!({"kind":"size","value":offset}));
+        let width = session.insert(json!({"kind":"size","value":2}));
+        let source = session.insert(json!({"kind":"read","binding":candidate}));
+        copied.push(
+            session.insert(json!({"kind":"append_artifact_range","artifact":probe,
+            "source":source,"offset":start,"length":width})),
+        );
+    }
+    let build_probe = session.insert(json!({"kind":"block","statements":copied}));
+    let probe_size = session.insert(json!({"kind":"parameter","name":"size","ty":"size"}));
+    let probe_status = session.insert(json!({"kind":"parameter","name":"status","ty":"i32"}));
+    let probe_ready = session.insert(json!({"kind":"block","statements":[decide]}));
+    let probe_failed = session.insert(json!({"kind":"block","statements":[]}));
+    session.ok(
+        json!({"op":"replace","id":probe,"node":{"kind":"with_artifact","max_bytes":4,
+        "build":build_probe,"extent":probe_size,"body":probe_ready,
+        "status":probe_status,"on_failure":probe_failed}}),
+    );
+    let open_body = session.insert(json!({"kind":"block","statements":[probe]}));
     let opened = session
         .insert(json!({"kind":"with_file_input","artifact":view,"extent":actual,"body":open_body}));
     let verify_body = session.insert(json!({"kind":"block","statements":[valid,opened]}));
@@ -242,13 +263,48 @@ fn scoped_artifacts_stage_large_content_and_deny_reads_after_a_failed_build() {
     );
     session.ok(json!({"op":"rollback"}));
 
+    let check = |session: &mut Session, name, code| {
+        let program = temp.path().join(name);
+        session.ok(json!({"op":"compile","output":program}));
+        let outcome = Command::new(program).arg(&saved).output().unwrap();
+        assert_eq!(outcome.status.code(), Some(code), "{outcome:?}");
+        assert_eq!(std::fs::read(&saved).unwrap(), expected);
+    };
     session.ok(json!({"op":"begin","revision":4}));
-    session.ok(json!({"op":"replace","id":copy_length,"node":{"kind":"size","value":length}}));
+    session.ok(json!({"op":"replace","id":copy_offset,"node":{"kind":"size","value":3}}));
     session.ok(json!({"op":"commit"}));
-    let invalid_program = temp.path().join("invalid_range");
-    session.ok(json!({"op":"compile","output":invalid_program}));
-    let outcome = Command::new(&invalid_program).arg(&saved).output().unwrap();
-    assert_eq!(outcome.status.code(), Some(65), "{outcome:?}");
-    assert_eq!(std::fs::read(&saved).unwrap(), expected);
+    check(&mut session, "outside_source", 65);
+
+    session.ok(json!({"op":"begin","revision":5}));
+    session.ok(json!({"op":"replace","id":copy_offset,"node":{"kind":"size","value":1}}));
+    let replacement_with_capacity = |capacity| {
+        json!({"kind":"with_artifact",
+        "max_bytes":capacity,"build":assemble,"extent":written,"body":publish,
+        "status":copy_status,"on_failure":refuse})
+    };
+    session.ok(json!({"op":"replace","id":replacement,"node":replacement_with_capacity(length-1)}));
+    session.ok(json!({"op":"commit"}));
+    check(&mut session, "outside_destination", 65);
+
+    session.ok(json!({"op":"begin","revision":6}));
+    session.ok(json!({"op":"replace","id":replacement,"node":replacement_with_capacity(length)}));
+    let budget = |per_read, total| {
+        json!({"kind":"requirement","retained":true,"targets":[entry],
+        "statement":"Limit how much the publication verifier may read", "file_read_limits":[
+            {"max_bytes":per_read},{"max_bytes":total,"scope":"per_invocation"}]})
+    };
+    let limits = session.insert(budget(2, 4));
+    session.ok(json!({"op":"commit"}));
+    check(&mut session, "exact_read_budgets", 0);
+
+    for (revision, per_read, total, name) in
+        [(7, 1, 4, "per_read_limit"), (8, 2, 3, "total_read_limit")]
+    {
+        session.ok(json!({"op":"begin","revision":revision}));
+        session.ok(json!({"op":"set_requirement_retained","id":limits,"retained":false}));
+        session.ok(json!({"op":"replace","id":limits,"node":budget(per_read, total)}));
+        session.ok(json!({"op":"commit"}));
+        check(&mut session, name, 65);
+    }
     session.close();
 }

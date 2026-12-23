@@ -1176,13 +1176,7 @@ range_body_{id}:"#
                     extent,
                     body,
                     ..
-                } => {
-                    let candidate = self.expression(reference);
-                    let ty = llvm_type(Type::ArtifactView);
-                    writeln!(self.body,
-                        "  %range_fd_{id} = extractvalue {ty} {candidate}, 0\n  %param_{extent} = extractvalue {ty} {candidate}, 1\n  %range_budget_{id} = extractvalue {ty} {candidate}, 2").unwrap();
-                    self.block(body);
-                }
+                } => self.with_artifact_input(id, reference, extent, body),
                 Node::WithFileInput {
                     relative: Some(ref relative),
                     extent,
