@@ -1838,7 +1838,7 @@ int32_t mizume_line_append_bytes(struct output_window *output, const unsigned ch
     return status == 0 ? append_output_window(output, data, count) : status;
 }
 
-enum { max_size_digits = 20 };
+enum { max_decimal_bytes = 20 };
 
 static unsigned char *format_size(unsigned char *end, uint64_t value) {
     do {
@@ -1859,14 +1859,14 @@ static unsigned char *format_i64(unsigned char *end, int64_t value) {
 }
 
 int32_t mizume_line_append_size(struct output_window *output, uint64_t value) {
-    unsigned char digits[max_size_digits];
+    unsigned char digits[max_decimal_bytes];
     unsigned char *end = digits + sizeof digits;
     const unsigned char *data = format_size(end, value);
     return mizume_line_append_bytes(output, data, (size_t)(end - data));
 }
 
 int32_t mizume_line_append_i64(struct output_window *output, int64_t value) {
-    unsigned char digits[max_size_digits];
+    unsigned char digits[max_decimal_bytes];
     unsigned char *end = digits + sizeof digits;
     const unsigned char *data = format_i64(end, value);
     return mizume_line_append_bytes(output, data, (size_t)(end - data));
@@ -1881,7 +1881,7 @@ struct line_selection {
     void *state;
     const struct line_selection_plan *plan;
     int writes_output;
-    unsigned char digits[max_size_digits];
+    unsigned char digits[max_decimal_bytes];
     size_t digit_length;
     struct output_window output;
 };
@@ -1969,12 +1969,12 @@ static int32_t select_ordinal_line(void *context, const unsigned char *data, siz
     (void)observation;
     struct line_selection *selection = context;
     unsigned char *digits = selection->digits;
-    size_t at = max_size_digits - 1;
+    size_t at = max_decimal_bytes - 1;
     if (selection->digit_length == 0) {
         selection->digit_length = 1;
         digits[at] = '0';
     }
-    const size_t start = max_size_digits - selection->digit_length;
+    const size_t start = max_decimal_bytes - selection->digit_length;
     while (digits[at] == '9') {
         digits[at] = '0';
         if (at == start) {
@@ -1995,7 +1995,7 @@ static int32_t select_ordinal_line(void *context, const unsigned char *data, siz
     const size_t digit_length = selection->digit_length;
     const struct line_fragment fragments[] = {
         literals[0],
-        {digits + max_size_digits - digit_length, digit_length},
+        {digits + max_decimal_bytes - digit_length, digit_length},
         literals[1],
         {data, length},
         literals[2],
@@ -2847,7 +2847,7 @@ void mizume_bytes_append_view(struct bytes *buffer, const unsigned char *data, s
 }
 
 void mizume_bytes_append_i64(struct bytes *buffer, int64_t value) {
-    unsigned char digits[max_size_digits];
+    unsigned char digits[max_decimal_bytes];
     unsigned char *end = digits + sizeof digits;
     const unsigned char *data = format_i64(end, value);
     mizume_bytes_append_text(buffer, (const char *)data, (size_t)(end - data));
@@ -2858,7 +2858,7 @@ void mizume_bytes_append_i32(struct bytes *buffer, int32_t value) {
 }
 
 void mizume_bytes_append_size(struct bytes *buffer, uint64_t value) {
-    unsigned char digits[max_size_digits];
+    unsigned char digits[max_decimal_bytes];
     unsigned char *end = digits + sizeof digits;
     const unsigned char *data = format_size(end, value);
     mizume_bytes_append_text(buffer, (const char *)data, (size_t)(end - data));
