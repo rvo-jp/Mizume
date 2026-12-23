@@ -21,11 +21,11 @@ use crate::effects::{
 use crate::model::{
     ApprovedPostcondition, ArchivePin, ArrayRepeat, BYTE_LIMIT, BinaryLayouts, BlockInput,
     BlockShape, CAbiType, CArgument, CBufferResult, CLengthEncoding, CResourceBorrow, CSignature,
-    CSignatureRef, Delegation, FORMAT, FileEffect, FileEffectPolicy, FilePermission, FileReadLimit,
-    Graph, Id, Input, LineIndexKind, Literal, MAX_PROTECTED_INPUTS, Membership, Node,
-    PairedLineOrder, PairedLineOutcome, PredicatePin, PublicationSource, RecordFrame,
-    RecordFrameSource, RecordProjection, ReturnValue, Role, Type, USAGE_EXIT, predicate_arguments,
-    valid_fixture_argument,
+    CSignatureRef, Delegation, FORMAT, FileEffect, FileEffectPolicy, FileInputRange,
+    FilePermission, FileReadLimit, Graph, Id, Input, LineIndexKind, Literal, MAX_PROTECTED_INPUTS,
+    Membership, Node, PairedLineOrder, PairedLineOutcome, PredicatePin, PublicationSource,
+    RecordFrame, RecordFrameSource, RecordProjection, ReturnValue, Role, Type, USAGE_EXIT,
+    predicate_arguments, valid_fixture_argument,
 };
 use publication::CheckedPublication;
 use serde::Serialize;
@@ -2892,14 +2892,7 @@ impl Checker<'_> {
                         self.expect(*expected, Type::ByteView, scope);
                     }
                     if let Some(range) = range {
-                        if !matches!(
-                            scope.bindings.get(&range.input),
-                            Some(Binding::FileInput | Binding::ArtifactReader)
-                        ) {
-                            self.out_of_scope(statement, range.input);
-                        }
-                        self.expect(range.offset, Type::Size, scope);
-                        self.expect(range.length, Type::Size, scope);
+                        self.check_file_range(statement, range, scope);
                     }
                     if let Some(relative) = relative {
                         self.check_relative_source(statement, relative, scope);
@@ -3460,6 +3453,17 @@ impl Checker<'_> {
             "use an artifact in its build block or a borrowed artifact output",
         );
         false
+    }
+
+    fn check_file_range(&mut self, at: Id, range: &FileInputRange, scope: &Scope) {
+        if !matches!(
+            scope.bindings.get(&range.input),
+            Some(Binding::FileInput | Binding::ArtifactReader)
+        ) {
+            self.out_of_scope(at, range.input);
+        }
+        self.expect(range.offset, Type::Size, scope);
+        self.expect(range.length, Type::Size, scope);
     }
 
     fn expect_mutable_buffer(&mut self, at: Id, buffer: Id, scope: &Scope) -> Option<Type> {
@@ -4774,6 +4778,8 @@ impl Checker<'_> {
             }
             Node::FoldFile {
                 path,
+                range,
+                stdin_max_bytes,
                 initial,
                 state,
                 byte,
@@ -4786,7 +4792,19 @@ impl Checker<'_> {
                 output,
                 ..
             } => {
-                self.expect(*path, Type::Path, scope);
+                match (path, range) {
+                    (Some(path), None) => self.expect(*path, Type::Path, scope),
+                    (None, Some(range)) if stdin_max_bytes.is_none() => {
+                        self.check_file_range(id, range, scope)
+                    }
+                    _ => {
+                        self.analysis.error(
+                            "invalid_fold_source", id,
+                            "choose a path or a range of an open input; only a path can route to standard input",
+                        );
+                        return None;
+                    }
+                }
                 let (input, input_ty) = match (byte, line, block) {
                     (Some(byte), None, None) => (*byte, Type::I32),
                     (None, Some(line), None) => {

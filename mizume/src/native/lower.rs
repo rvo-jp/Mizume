@@ -427,17 +427,19 @@ pub(crate) fn functions<'a>(
         emit_choice_writer(graph, choice, module);
     }
     if uses_folds {
-        module.push_str("declare void @mizume_file_fold(ptr, ptr, ptr, ptr, i32, ptr)\ndeclare i32 @mizume_file_fold_status(ptr, ptr, ptr, ptr, i32, ptr)\n");
+        module.push_str("declare void @mizume_file_fold(ptr, ptr, ptr, ptr, ptr, i32, ptr)\ndeclare i32 @mizume_file_fold_status(ptr, ptr, ptr, ptr, ptr, i32, ptr)\n");
     }
     if uses_transform {
-        module.push_str("declare i32 @mizume_file_transform(ptr, ptr, ptr, i32, ptr, ptr, i32)\n");
+        module.push_str(
+            "declare i32 @mizume_file_transform(ptr, ptr, ptr, ptr, i32, ptr, ptr, i32)\n",
+        );
     }
     if uses_dash_paths {
         module.push_str("declare i32 @mizume_path_is_dash(ptr)\n");
     }
     if uses_lines {
         module.push_str(
-            "declare i32 @mizume_file_lines(ptr, ptr, ptr, ptr, i32, i32, ptr, i32, i32)\n",
+            "declare i32 @mizume_file_lines(ptr, ptr, ptr, ptr, ptr, i32, i32, ptr, i32, i32)\n",
         );
     }
     if uses_line_index {
@@ -453,7 +455,7 @@ pub(crate) fn functions<'a>(
     }
     if uses_blocks {
         module.push_str(
-            "declare i32 @mizume_file_blocks(ptr, ptr, ptr, ptr, i32, i32, i32, i32, ptr, ptr, ptr, ptr, ptr, ptr)\n",
+            "declare i32 @mizume_file_blocks(ptr, ptr, ptr, ptr, ptr, i32, i32, i32, i32, ptr, ptr, ptr, ptr, ptr, ptr)\n",
         );
     }
     if pairs_lines {
@@ -463,8 +465,8 @@ pub(crate) fn functions<'a>(
     }
     if selects_lines {
         module.push_str(concat!(
-            "declare i32 @mizume_file_select_lines(ptr, ptr, ptr, i32, i32, ptr, ptr, ptr, ptr, i32, i32, i32)\n",
-            "declare i32 @mizume_file_count_line_keys(ptr, ptr, ptr, i32, i32, ptr, ptr, ptr, ptr, i32, i32, i32, i32)\n",
+            "declare i32 @mizume_file_select_lines(ptr, ptr, ptr, ptr, i32, i32, ptr, ptr, ptr, ptr, i32, i32, i32)\n",
+            "declare i32 @mizume_file_count_line_keys(ptr, ptr, ptr, ptr, i32, i32, ptr, ptr, ptr, ptr, i32, i32, i32, i32)\n",
             "declare i32 @mizume_line_fallback(ptr, i32)\n",
         ));
     }
@@ -1492,11 +1494,7 @@ relative_file_done_{id}:"#
         {
             let offset = self.expression(*offset);
             let length = self.expression(*length);
-            let (extent, budget) = match self.graph.nodes[input] {
-                Node::WithFileInput { extent, .. } => (extent, format!("%range_budget_{input}")),
-                Node::WithArtifact { extent, .. } => (extent, "null".to_owned()),
-                _ => unreachable!("the opened input has been checked"),
-            };
+            let (extent, budget) = self.file_range_binding(*input);
             self.load_buffer(id, id);
             writeln!(
                 self.body,
@@ -2231,6 +2229,33 @@ c_done_{id}:
         (format!("%{label}_source"), format!("%{label}_limit"))
     }
 
+    fn file_range_binding(&self, input: Id) -> (Id, String) {
+        match self.graph.nodes[&input] {
+            Node::WithFileInput { extent, .. } => (extent, format!("%range_budget_{input}")),
+            Node::WithArtifact { extent, .. } => (extent, "null".to_owned()),
+            _ => unreachable!("the opened input has been checked"),
+        }
+    }
+
+    fn fold_input_range(&mut self, id: Id, range: &FileInputRange) -> String {
+        let input = range.input;
+        let offset = self.expression(range.offset);
+        let length = self.expression(range.length);
+        let (extent, budget) = self.file_range_binding(input);
+        let ty = "{ i32, i64, i64, i64 }";
+        writeln!(self.allocas, "  %fold_input_range_{id} = alloca {ty}").unwrap();
+        writeln!(
+            self.body,
+            r#"  %fold_range_file_{id} = insertvalue {ty} poison, i32 %range_fd_{input}, 0
+  %fold_range_extent_{id} = insertvalue {ty} %fold_range_file_{id}, i64 %param_{extent}, 1
+  %fold_range_offset_{id} = insertvalue {ty} %fold_range_extent_{id}, i64 {offset}, 2
+  %fold_range_length_{id} = insertvalue {ty} %fold_range_offset_{id}, i64 {length}, 3
+  store {ty} %fold_range_length_{id}, ptr %fold_input_range_{id}"#
+        )
+        .unwrap();
+        format!("ptr null, ptr {budget}, ptr %fold_input_range_{id}")
+    }
+
     fn output_path(&mut self, id: Id, path: Id, stdout_on_dash: bool) -> String {
         let path_ty = llvm_type(Type::Path);
         let destination = self.expression(path);
@@ -2722,6 +2747,7 @@ load_done_{id}:
             }
             Node::FoldFile {
                 path,
+                range,
                 stdin_max_bytes,
                 initial,
                 state,
@@ -2732,7 +2758,8 @@ load_done_{id}:
                 block,
                 ..
             } => {
-                let path = self.expression(*path);
+                let path = path.map(|path| self.expression(path));
+                let reader = range.as_ref().map(|range| self.fold_input_range(id, range));
                 let initial = self.expression(*initial);
                 let max_buffer_bytes = self
                     .file_fold
@@ -2767,8 +2794,12 @@ load_done_{id}:
                     "  store {state_ty} {initial}, ptr %fold_state_{id}"
                 )
                 .unwrap();
-                let (source, budget) =
-                    self.input_path(&format!("file_{id}"), &path, *stdin_max_bytes);
+                let reader = reader.unwrap_or_else(|| {
+                    let path = path.expect("checked fold source");
+                    let (source, budget) =
+                        self.input_path(&format!("file_{id}"), &path, *stdin_max_bytes);
+                    format!("ptr {source}, ptr {budget}, ptr null")
+                });
                 if let Some(context) = &context {
                     context.store(self, id);
                 }
@@ -2778,7 +2809,7 @@ load_done_{id}:
                     "null".to_owned()
                 };
                 let args = format!(
-                    "ptr {source}, ptr {budget}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, ptr {schedule}"
+                    "{reader}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, ptr {schedule}"
                 );
                 let counts = output
                     .as_ref()
@@ -2831,7 +2862,7 @@ load_done_{id}:
                             }
                         };
                     let args = format!(
-                        "ptr {source}, ptr {budget}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, i32 {width}, i32 {prefix}, i32 {}, ptr {sink}, ptr {plan}, ptr {request}, ptr {frame}, ptr {before}, ptr {after}",
+                        "{reader}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, i32 {width}, i32 {prefix}, i32 {}, ptr {sink}, ptr {plan}, ptr {request}, ptr {frame}, ptr {before}, ptr {after}",
                         u8::from(status.is_none()),
                     );
                     ("mizume_file_blocks", args)
@@ -2843,7 +2874,7 @@ load_done_{id}:
                     let exit_on_failure = u8::from(status.is_none());
                     if let Some(line) = line {
                         let reader = format!(
-                            "ptr {source}, ptr {budget}, ptr %fold_state_{id}, i32 {max_buffer_bytes}, i32 {}, ptr {sink}, ptr @mizume.select.plan.{id}",
+                            "{reader}, ptr %fold_state_{id}, i32 {max_buffer_bytes}, i32 {}, ptr {sink}, ptr @mizume.select.plan.{id}",
                             line.max_bytes,
                         );
                         let history = u8::from(line.previous.is_some());
@@ -2877,7 +2908,7 @@ load_done_{id}:
                             format!("@mizume.transform.plan.{id}")
                         };
                         let arguments = format!(
-                            "ptr {source}, ptr {budget}, ptr %fold_state_{id}, i32 {max_buffer_bytes}, ptr {sink}, ptr {plan}, i32 {exit_on_failure}",
+                            "{reader}, ptr %fold_state_{id}, i32 {max_buffer_bytes}, ptr {sink}, ptr {plan}, i32 {exit_on_failure}",
                         );
                         ("mizume_file_transform", arguments)
                     }
@@ -2885,7 +2916,7 @@ load_done_{id}:
                     (
                         "mizume_file_lines",
                         format!(
-                            "ptr {source}, ptr {budget}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, i32 {}, ptr {boundary}, i32 {}, i32 {}",
+                            "{reader}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, i32 {}, ptr {boundary}, i32 {}, i32 {}",
                             line.max_bytes,
                             u8::from(status.is_none()),
                             u8::from(line.previous.is_some()),

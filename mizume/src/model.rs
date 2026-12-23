@@ -2749,7 +2749,10 @@ pub(crate) enum Node {
         update: Id,
     },
     FoldFile {
-        path: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        path: Option<Id>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        range: Option<FileInputRange>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         stdin_max_bytes: Option<u32>,
         initial: Id,
@@ -3570,6 +3573,7 @@ macro_rules! node_edges {
             }
             Node::FoldFile {
                 path,
+                range,
                 initial,
                 state,
                 byte,
@@ -3584,7 +3588,19 @@ macro_rules! node_edges {
                 if let Some(status) = status {
                     $reference!(status, Binding);
                 }
-                $child!(path, Expression);
+                if let Some(path) = path {
+                    $child!(path, Expression);
+                }
+                if let Some(FileInputRange {
+                    input,
+                    offset,
+                    length,
+                }) = range
+                {
+                    $reference!(input, Binding, read);
+                    $child!(offset, Expression);
+                    $child!(length, Expression);
+                }
                 $child!(initial, Expression);
                 $child!(state, Parameter);
                 if let Some(byte) = byte {

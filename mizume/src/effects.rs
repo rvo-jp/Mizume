@@ -747,7 +747,7 @@ fn classify(graph: &Graph, node: &Node) -> impl Iterator<Item = (Signal, Option<
             output,
             ..
         } => fold_signals(
-            left.path,
+            Some(left.path),
             Some(right.path),
             left.stdin_max_bytes.is_some() || right.stdin_max_bytes.is_some(),
             output
@@ -844,14 +844,14 @@ fn classify(graph: &Graph, node: &Node) -> impl Iterator<Item = (Signal, Option<
 }
 
 fn fold_signals(
-    source: Id,
+    source: Option<Id>,
     second_source: Option<Id>,
     stdin: bool,
     output: Option<(Option<Id>, bool)>,
 ) -> [Option<(Signal, Option<Id>)>; 6] {
     let stdout = output.is_some_and(|(_, stream)| stream);
     [
-        Some((Signal::Effect(FileEffect::Read), Some(source))),
+        source.map(|id| (Signal::Effect(FileEffect::Read), Some(id))),
         second_source.map(|path| (Signal::Effect(FileEffect::Read), Some(path))),
         output
             .and_then(|(path, _)| path.map(|path| (Signal::Effect(FileEffect::Write), Some(path)))),

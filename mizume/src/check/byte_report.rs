@@ -276,7 +276,8 @@ impl Report {
             _ => return None,
         };
         let Some(Node::FoldFile {
-            path,
+            path: Some(path),
+            range: None,
             stdin_max_bytes: None,
             state,
             byte: Some(byte),

@@ -403,7 +403,7 @@ int main(int argc, char **argv) {
         struct transform_plan plan = {
             .transform = copy_and_count, .max_output = 8, .bytes_per_step = 1,
         };
-        assert(mizume_file_transform("input", NULL, &count, 4, "output", &plan, 0) == 0);
+        assert(mizume_file_transform("input", NULL, NULL, &count, 4, "output", &plan, 0) == 0);
         assert(count == 8 && descriptors == 0 && read_calls == 3);
         return 0;
     }

@@ -267,5 +267,63 @@ fn file_folds_find_mixed_frame_boundaries_and_discard_invalid_output() {
     assert_eq!(run.status.code(), Some(65), "{run:?}");
     assert_eq!(run.stdout, b"0");
     assert_eq!(fs::read(&output).unwrap(), b"approved");
+
+    session.ok(json!({"op":"begin","revision":5}));
+    let extent = session.insert(json!({"kind":"parameter","name":"extent","ty":"size"}));
+    let scan_body = session.insert(json!({"kind":"block","statements":[report,append,show]}));
+    let opened = session.insert(json!({"kind":"with_file_input","path":input_path,
+        "extent":extent,"body":scan_body}));
+    let prefix = b"package prefix\n";
+    let offset = session.insert(json!({"kind":"size","value":prefix.len()}));
+    let length = session.insert(json!({"kind":"size","value":mixed.len()}));
+    typed.as_object_mut().unwrap().remove("path");
+    typed.as_object_mut().unwrap().remove("stdin_max_bytes");
+    typed["range"] = json!({"input":opened,"offset":offset,"length":length});
+    session.ok(json!({"op":"replace","id":fold,"node":typed}));
+    session
+        .ok(json!({"op":"replace","id":body,"node":{"kind":"block","statements":[status,opened]}}));
+    session.ok(json!({"op":"commit"}));
+    let packed = temp.path().join("convert_inside_package");
+    session.ok(json!({"op":"compile","output":packed}));
+    for contents in [
+        mixed.as_slice(),
+        corrupt.as_slice(),
+        &mixed[..mixed.len() - 5],
+    ] {
+        let valid = contents == mixed;
+        let suffix = if contents.len() == mixed.len() {
+            b"trailer".as_slice()
+        } else {
+            &[]
+        };
+        fs::write(&input, [prefix.as_slice(), contents, suffix].concat()).unwrap();
+        fs::write(&output, b"approved").unwrap();
+        let run = Command::new(&packed)
+            .arg(&input)
+            .arg(&output)
+            .output()
+            .unwrap();
+        assert_eq!(
+            run.status.code(),
+            Some(if valid { 0 } else { 65 }),
+            "{run:?}"
+        );
+        assert_eq!(
+            run.stdout,
+            if valid {
+                b"23".as_slice()
+            } else {
+                b"0".as_slice()
+            }
+        );
+        assert_eq!(
+            fs::read(&output).unwrap(),
+            if valid {
+                expected.as_slice()
+            } else {
+                b"approved"
+            }
+        );
+    }
     session.close();
 }
