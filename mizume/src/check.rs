@@ -1123,6 +1123,9 @@ impl<'a> Buildable<'a> {
         let report_file_limit = fold_stdout
             || effects.effect(self.entry, FileEffect::Write).is_some()
             || self
+                .nodes()
+                .any(|(_, node)| matches!(node, Node::AppendArtifact { .. }))
+            || self
                 .transactional_output
                 .as_ref()
                 .is_some_and(|output| !matches!(output.source, PublicationSource::Path));

@@ -25,8 +25,14 @@ fn scoped_artifacts_stage_large_content_and_deny_reads_after_a_failed_build() {
     let tail = session.insert(json!({"kind":"byte_view_literal","bytes":[120,121,122]}));
     let write_tail =
         session.insert(json!({"kind":"append_artifact","artifact":placeholder,"view":tail}));
-    let build =
-        session.insert(json!({"kind":"block","statements":[bytes,write_fill,repeat,write_tail]}));
+    let empty = session.insert(json!({"kind":"byte_view_literal","bytes":[]}));
+    let last_append =
+        session.insert(json!({"kind":"append_artifact","artifact":placeholder,"view":empty}));
+    let trace = session.insert(json!({"kind":"byte_buffer","name":"trace"}));
+    let built = session.insert(json!({"kind":"append_text","buffer":trace,"text":"built"}));
+    let last_step = session.insert(json!({"kind":"write_stream","buffer":trace,"stream":"stderr"}));
+    let build = session.insert(json!({"kind":"block",
+        "statements":[bytes,write_fill,repeat,write_tail,last_append,trace,built,last_step]}));
 
     let extent = session.insert(json!({"kind":"parameter","name":"length","ty":"size"}));
     let end = session.insert(json!({"kind":"read","binding":extent}));
@@ -67,14 +73,24 @@ fn scoped_artifacts_stage_large_content_and_deny_reads_after_a_failed_build() {
     let run = |session: &mut Session, name, status, stdout: &str| {
         let binary = temp.path().join(name);
         session.ok(json!({"op":"compile","output":binary}));
-        let result = Command::new(binary).output().unwrap();
+        let result = Command::new(&binary).output().unwrap();
         assert_eq!(result.status.code(), Some(status), "{result:?}");
         assert_eq!(result.stdout, stdout.as_bytes());
+        assert_eq!(result.stderr, b"built");
+        binary
     };
-    run(&mut session, "success", 0, "qxyz");
+    let success = run(&mut session, "success", 0, "qxyz");
+    let limited = Command::new("sh")
+        .args(["-c", "ulimit -f 0 && exec \"$@\"", "mizume-test"])
+        .arg(success)
+        .output()
+        .unwrap();
+    assert_eq!(limited.status.code(), Some(74), "{limited:?}");
+    assert_eq!(limited.stderr, b"built");
+    assert!(limited.stdout.is_empty());
 
     session.ok(json!({"op":"begin","revision":1}));
-    session.ok(json!({"op":"replace","id":placeholder,"node":artifact(length - 1)}));
+    session.ok(json!({"op":"replace","id":placeholder,"node":artifact(0)}));
     session.ok(json!({"op":"commit"}));
     run(&mut session, "incomplete", 65, "");
 
@@ -89,6 +105,17 @@ fn scoped_artifacts_stage_large_content_and_deny_reads_after_a_failed_build() {
         diagnostic(&rejected, "invalid_artifact_writer"),
         "{rejected}"
     );
+    session.ok(json!({"op":"rollback"}));
+
+    session.ok(json!({"op":"begin","revision":2}));
+    let offset = session.insert(json!({"kind":"size","value":0}));
+    let length = session.insert(json!({"kind":"size","value":0}));
+    let premature = session.insert(json!({"kind":"byte_buffer","name":"premature","range":{
+        "input":placeholder,"offset":offset,"length":length}}));
+    session.ok(json!({"op":"replace","id":build,"node":{"kind":"block",
+        "statements":[premature,bytes,write_fill,repeat,write_tail,last_append,trace,built,last_step]}}));
+    let rejected = session.ask(json!({"op":"commit"}));
+    assert!(diagnostic(&rejected, "binding_out_of_scope"), "{rejected}");
     session.ok(json!({"op":"rollback"}));
     session.close();
 }
