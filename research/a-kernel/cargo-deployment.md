@@ -98,6 +98,22 @@ Rust/Cargo 1.96.1 と 1.98.1 のローカル対照で、別の改訂を先に取
 
 保証を述べる最小の条件は、同じ記録と前提に合う状態をどれに替えても、その主張が成立することである。計画が同じと主張するなら、同じ規則を使い、決定に影響する読取りをすべて記録に含める。候補が条件を満たすと主張するなら、その候補と実際の検証条件を結び付けるか、違いがその条件に影響しない根拠を示す。今この候補を確定できると主張するなら、現行の対象と承認が確定する時点でその候補に適用できることを確かめる。同じ記録から両方の結論があり得る箇所では、その記録だけで先へ進めない。Rust の計画器に問合せ用の trait を渡しても、実装は `std::fs` や `std::env` を直接呼べる。記録が完全である根拠は、規則の表現が許す操作、実装の検証、実行時に扱える入力の制限などから得る。保証できる操作を、記録できる問合せ、版が固定された候補、確定時に照合できる条件に絞れば、関係する部分だけを再実行する仮説は残る。
 
+### 検査済みの実行物を次の工程に渡す
+
+帳票 CLI は、作業ディレクトリに `layout.txt` があればそれを使い、なければ依存クレートのテンプレートを使う。依存の `embedded` feature が有効なら `complete`、無効なら `fallback` を返す。対照では通常依存から `embedded` を外し、同じクレートへの開発依存でだけ有効にした。Cargo の統合試験は `CARGO_BIN_EXE_report-cli` が指す実行物を実際に起動する。Rust/Cargo 1.96.1 と 1.98.1 で、同じ `Cargo.lock` から次の結果を得た。 [Cargo の feature の統合](https://doc.rust-lang.org/cargo/reference/resolver.html#feature-resolver-version-2)・[cargo test の対象](https://doc.rust-lang.org/cargo/commands/cargo-test.html#target-selection)
+
+| 工程 | 実行物の確認結果 |
+| --- | --- |
+| `cargo test --release --test cli` | 起動した `target/release/report-cli` は `complete` を返し、試験に合格した。依存の `compiler-artifact` は `embedded` を示した。 |
+| `cargo build --release --bin report-cli` | 同じ `target/release/report-cli` が出力先になった。前の実行物のコピーとバイト列が異なり、`embedded` のない依存を使って `fallback` を返した。 |
+| CLI の `embedded-template` feature を指定して配布用にビルド | `embedded-template` から依存の `embedded` を有効にした。出力を別の工程用のディレクトリへコピーし、直接起動して `complete` を確認した。同じコピーでも、その作業ディレクトリに `layout.txt` を置くと、そちらの内容を返した。 |
+
+Cargo の `compiler-artifact` を使うと、ビルド直後に対象のファイルを機械で特定できる。出力パスは後から別のビルドで再利用されるので、配布用のビルドで得たファイルを工程の成果物に取り込み、検査にはそのファイルを渡す。昇格時に同じファイルを渡す構成なら、その実行物について依存のソースを取り直して再ビルドする必要がなくなる。実行条件のうち要求に影響する部分は一緒に固定する。今回 `complete` を要求する場合は `layout.txt` が存在しない状態か、`complete` を返す内容を確かめる。OS や動的ライブラリなどが実際に出力を左右する製品では、その条件も検査の範囲に含める。 [Cargo の成果物メッセージ](https://doc.rust-lang.org/cargo/reference/external-tools.html#artifact-messages)・[GitHub Actions の成果物](https://docs.github.com/en/actions/concepts/workflows-and-actions/workflow-artifacts)
+
+コンパイルの再開には、nextest のアーカイブで試験バイナリ、統合試験が使う非試験バイナリ、関連ファイルを次のジョブへ渡せる。必要なソースや fixture、実行場所の対応も維持する。試験の再開には、記録から以前の失敗、未実行、新規のテストを選び直す機能がある。コードやビルドの変更によって以前の合格が有効かどうかは、この選択機能の対象外である。nextest については公式ガイドを確認し、実行対照には Cargo と実行物の直接起動を使った。 [nextest のビルドアーカイブ](https://nexte.st/docs/ci-features/archiving/)・[nextest の失敗試験の再実行](https://nexte.st/docs/features/record-replay-rerun/rerun/)
+
+同じ配布物と同じ検査条件を参照する `N` 件の配布では、検査が証明する範囲が同じなら、一件の観測を各配布に対応付けられる。検査ごとの結果を合成して再開する場合も、同じ候補と条件に結び付いた独立の検査が全件揃ったかを確認する。配布先ごとに異なる入力が結果を変え得て、その関係を示す根拠がない場合は、配布先ごとの検査が残る。配布用の実行物を一度作り、必要な実行条件で検査し、その実行物を昇格する操作は通常の Rust/Cargo/CI で構成できる。今回のように引き渡し経路を一つの CI が所有する場合、Kernel 固有の再開機構を追加する根拠は得られなかった。比較の余地は、独立した複数の配布工程が既存の成果物と検査を共有するとき、成果物と検査範囲を配布先ごとに調べる仕事を省ける構成に限られる。
+
 ## 再現
 
 リポジトリのルートで実行する。Rust と Cargo 1.96.1、および `nightly-2026-08-21` の Cargo 単位グラフで確認した。手元の別の nightly を使う場合はツールチェーン名を末尾に渡す。fixture は一時ディレクトリにコピーされ、生成物は処理後に削除される。
