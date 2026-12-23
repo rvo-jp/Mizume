@@ -4837,6 +4837,7 @@ impl Checker<'_> {
                 left,
                 right,
                 order,
+                captures,
                 initial,
                 state,
                 update,
@@ -4896,6 +4897,14 @@ impl Checker<'_> {
                     }
                     self.check_paired_order(id, order, &mut row);
                 }
+                let mut captured_scope = Scope::new(scope.module);
+                self.check_line_captures(captures, scope, &mut captured_scope);
+                row.bindings.extend(
+                    captured_scope
+                        .bindings
+                        .iter()
+                        .map(|(&id, &binding)| (id, binding)),
+                );
                 self.check_fold_update(id, *update, state_ty, &row);
                 for choice in [left.advance, right.advance].into_iter().flatten() {
                     self.check_output_value(choice, Type::Bool, &row);
@@ -4943,8 +4952,8 @@ impl Checker<'_> {
                             "a streaming replacement reads through the end of both inputs",
                         );
                     }
-                    row.bindings.retain(|binding, _| binding == state);
-                    self.check_fold_stop(id, *until, &row);
+                    captured_scope.bindings.insert(*state, row.bindings[state]);
+                    self.check_fold_stop(id, *until, &captured_scope);
                 }
                 Some(state_ty)
             }

@@ -1,4 +1,4 @@
-use super::fold_state_type;
+use super::{Captures, fold_state_type};
 use crate::{
     model::{
         FileTransform, Graph, Id, LineBoundary, LineFallback, LineIndexCollection, LineIndexProbe,
@@ -10,7 +10,7 @@ use std::{borrow::Cow, collections::BTreeMap, fmt::Write};
 
 pub(in crate::native::lower) struct LineContext {
     pub(in crate::native::lower) storage: String,
-    captures: Vec<(Id, Id, Cow<'static, str>)>,
+    captures: Captures,
     boundary: Option<(Id, Cow<'static, str>)>,
     index_capture: Option<(Id, Id)>,
     collection: bool,
@@ -18,16 +18,7 @@ pub(in crate::native::lower) struct LineContext {
 
 impl LineContext {
     pub(in crate::native::lower) fn new(graph: &Graph, state: &str, line: &LineInput) -> Self {
-        let captures: Vec<_> = line
-            .captures
-            .iter()
-            .map(|capture| {
-                let Node::Parameter { ty, .. } = graph.nodes[&capture.binding] else {
-                    unreachable!("line captures were checked");
-                };
-                (capture.binding, capture.from, llvm_type(ty))
-            })
-            .collect();
+        let captures = Captures::new(graph, &line.captures);
         let boundary = line.boundary.as_ref().map(|boundary| {
             (
                 boundary.initial,
@@ -40,8 +31,7 @@ impl LineContext {
             .map(|capture| (capture.binding, capture.from));
         let collection = line.collect_index.is_some();
         let fields = captures
-            .iter()
-            .map(|(_, _, ty)| ty.as_ref())
+            .types()
             .chain(boundary.iter().map(|(_, ty)| ty.as_ref()))
             .chain(index_capture.is_some().then_some("ptr"))
             .chain(collection.then_some("ptr"))
@@ -61,14 +51,7 @@ impl LineContext {
     }
 
     pub(in crate::native::lower) fn store(&self, code: &mut Function<'_>, fold: Id) {
-        for (index, &(binding, source, ref ty)) in self.captures.iter().enumerate() {
-            let value = code.bound_value(source, format_args!("captured_{binding}"));
-            let field = index + 1;
-            writeln!(code.body,
-                "  %capture_address_{binding} = getelementptr inbounds {}, ptr %fold_state_{fold}, i32 0, i32 {field}\n  store {ty} {value}, ptr %capture_address_{binding}",
-                self.storage
-            ).unwrap();
-        }
+        self.captures.store(code, &self.storage, fold);
         if let Some((initial, ty)) = &self.boundary {
             let field = self.captures.len() + 1;
             let initial = code.expression(*initial);
@@ -103,13 +86,8 @@ impl LineContext {
 
     fn load(&self) -> String {
         let mut code = String::new();
-        for (index, &(binding, _, ref ty)) in self.captures.iter().enumerate() {
-            let field = index + 1;
-            writeln!(code,
-                "  %capture_address_{binding} = getelementptr inbounds {}, ptr %state_address, i32 0, i32 {field}\n  %param_{binding} = load {ty}, ptr %capture_address_{binding}",
-                self.storage
-            ).unwrap();
-        }
+        self.captures
+            .load(&self.storage, "%state_address", &mut code);
         let index = self.captures.len() + usize::from(self.boundary.is_some()) + 1;
         if let Some((binding, _)) = self.index_capture {
             writeln!(

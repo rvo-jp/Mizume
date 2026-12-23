@@ -1,4 +1,5 @@
 //! Lower file-fold callbacks and the summaries used for ordered joining.
+mod captures;
 mod copy;
 mod lines;
 mod pair;
@@ -10,6 +11,7 @@ use crate::{
         fold_lookup, fold_parallel,
     },
 };
+use captures::Captures;
 pub(super) use lines::LineContext;
 pub(super) use pair::{PairContext, emit as emit_line_pair};
 use std::{collections::BTreeMap, fmt::Write};

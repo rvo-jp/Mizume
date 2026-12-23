@@ -2547,6 +2547,8 @@ pub(crate) enum Node {
         right: PairedLineInput,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         order: Option<PairedLineOrder>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        captures: Vec<LineCapture>,
         initial: Id,
         state: Id,
         update: Id,
@@ -3501,6 +3503,7 @@ macro_rules! node_edges {
                 left,
                 right,
                 order,
+                captures,
                 initial,
                 state,
                 update,
@@ -3566,6 +3569,10 @@ macro_rules! node_edges {
                     $reference!(success);
                     $child!(left_selected, Parameter);
                     $child!(right_selected, Parameter);
+                }
+                for LineCapture { binding, from } in captures {
+                    $child!(binding, Parameter);
+                    $reference!(from, Binding, read);
                 }
                 $child!(initial, Expression);
                 $child!(state, Parameter);

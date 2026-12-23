@@ -2971,6 +2971,7 @@ index_status_{id}:
                 left,
                 right,
                 order,
+                captures,
                 initial,
                 state,
                 max_buffer_bytes,
@@ -2998,6 +2999,7 @@ index_status_{id}:
                     left,
                     right,
                     order.as_ref(),
+                    captures,
                 );
                 writeln!(
                     self.allocas,

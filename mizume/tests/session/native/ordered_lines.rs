@@ -146,7 +146,9 @@ fn paired_output_can_render_one_record_from_two_borrowed_rows() {
     for id in ["101", "102"] {
         component["dependencies"][0]["bindings"][id]["function"] = json!("parse_unsigned_checked");
     }
-    component["nodes"]["31"]["output"] = json!({"path":6,"max_bytes":56,"ensure_lf":true,
+    component["nodes"]["31"]["captures"] = json!([{"from":63,"binding":64}]);
+    component["nodes"]["40"]["params"] = json!([1, 2, 3, 63]);
+    component["nodes"]["31"]["output"] = json!({"path":6,"max_bytes":56,"ensure_lf":true,"stdout_on_dash":true,
         "render":{"when":25,"parts":[
             {"kind":"view","value":28},
             {"kind":"literal","bytes":[9]},
@@ -154,7 +156,13 @@ fn paired_output_can_render_one_record_from_two_borrowed_rows() {
         ]}
     });
     let nodes = json!({
-        "25":{"kind":"binary","op":"and","left":26,"right":27},
+        "25":{"kind":"binary","op":"and","left":65,"right":66},
+        "65":{"kind":"binary","op":"and","left":26,"right":27},
+        "66":{"kind":"read","binding":64},
+        "63":{"kind":"parameter","name":"render_report","ty":"bool"},
+        "64":{"kind":"parameter","name":"report","ty":"bool"},
+        "67":{"kind":"command_line","entry":40,"choice":{"parameter":63,"option":"--emit",
+            "when_false":"none","when_true":"report","default":true},"help":"Usage: join LEFT RIGHT OUTPUT"},
         "26":{"kind":"read","binding":11},
         "27":{"kind":"read","binding":12},
         "28":{"kind":"read","binding":7},
@@ -189,6 +197,16 @@ fn paired_output_can_render_one_record_from_two_borrowed_rows() {
             "files":{"setup":{"left":left,"right":right,"joined":"prior\n"},"expect":{"joined":output}},
             "streams":{"stdout":stdout,"stderr":""}});
     }
+    component["nodes"]["57"] = json!({"kind":"requirement",
+        "statement":"A frozen outer option controls rendering without changing the matched count",
+        "targets":[40],"retained":true,"argv":["--emit","none","left","right","joined"],"exit_code":0,
+        "files":{"setup":{"left":"001\n","right":"1\n","joined":"prior\n"},"expect":{"joined":""}},
+        "streams":{"stdout":"1","stderr":""}});
+    component["nodes"]["58"] = json!({"kind":"requirement",
+        "statement":"The same paired renderer can stage its results for stdout",
+        "targets":[40],"retained":true,"argv":["left","right","-"],"exit_code":0,
+        "files":{"setup":{"left":"001\n","right":"1\n"}},
+        "streams":{"stdout":"001\t1\n1","stderr":""}});
     fs::write(
         root.join("join.component.json"),
         serde_json::to_vec(&component).unwrap(),
@@ -205,7 +223,7 @@ fn paired_output_can_render_one_record_from_two_borrowed_rows() {
     assert!(!failed, "{result}");
     assert_eq!(
         result["verified_requirements"].as_array().unwrap().len(),
-        cases.len()
+        cases.len() + 2
     );
     session.close();
 }

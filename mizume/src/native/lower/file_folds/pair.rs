@@ -1,10 +1,11 @@
 //! Borrow one line from each bounded input and run the pure step on that pair.
 mod order;
 
-use super::fold_state_type;
+use super::{Captures, fold_state_type};
 use crate::{
     model::{
-        Graph, Id, LinePart, Node, PairedLineInput, PairedLineOrder, PairedLineProjection, Type,
+        Graph, Id, LineCapture, LinePart, Node, PairedLineInput, PairedLineOrder,
+        PairedLineProjection, Type,
     },
     native::lower::{
         FieldLayout, FileFoldCode, Function, LINE_DATA_ERROR, LINE_REJECTED, llvm_type,
@@ -20,6 +21,7 @@ const STOP: i32 = 16;
 // pointer to this storage and keeps any loaned row alive through that callback.
 pub(in crate::native::lower) struct PairContext<'a> {
     pub(in crate::native::lower) storage: String,
+    captures: Captures,
     slots: Vec<ProjectionSlot<'a>>,
     order: Option<OrderContext<'a>>,
 }
@@ -38,23 +40,28 @@ impl<'a> PairContext<'a> {
         left: &'a PairedLineInput,
         right: &'a PairedLineInput,
         order: Option<&'a PairedLineOrder>,
+        captures: &[LineCapture],
     ) -> Self {
+        let captures = Captures::new(graph, captures);
         let slots: Vec<_> = [left, right]
             .into_iter()
             .filter_map(|input| Some((input, input.projection.as_ref()?)))
             .enumerate()
             .map(|(offset, (input, projection))| ProjectionSlot {
-                index: offset + 1,
+                index: captures.len() + offset + 1,
                 ty: llvm_type(fold_state_type(graph, projection.binding)),
                 input,
                 projection,
             })
             .collect();
-        let order = order.map(|order| OrderContext::new(graph, order, slots.len() + 1));
-        let mut fields: Vec<_> = slots
-            .iter()
-            .map(|slot| format!("{{ i1, {}, {} }}", slot.ty, slot.ty))
-            .collect();
+        let order =
+            order.map(|order| OrderContext::new(graph, order, captures.len() + slots.len() + 1));
+        let mut fields: Vec<_> = captures.types().map(str::to_owned).collect();
+        fields.extend(
+            slots
+                .iter()
+                .map(|slot| format!("{{ i1, {}, {} }}", slot.ty, slot.ty)),
+        );
         fields.extend(order.iter().map(OrderContext::layout));
         let storage = if fields.is_empty() {
             state.to_owned()
@@ -63,6 +70,7 @@ impl<'a> PairContext<'a> {
         };
         Self {
             storage,
+            captures,
             slots,
             order,
         }
@@ -70,6 +78,7 @@ impl<'a> PairContext<'a> {
 
     pub(in crate::native::lower) fn initialize(&self, code: &mut Function<'_>, fold: Id) {
         let storage = &self.storage;
+        self.captures.store(code, storage, fold);
         let view = llvm_type(Type::ByteView);
         for slot in &self.slots {
             let binding = slot.projection.binding;
@@ -177,6 +186,7 @@ pub(in crate::native::lower) fn emit(
         left,
         right,
         order,
+        captures,
         output,
         until,
         ..
@@ -226,7 +236,7 @@ pub(in crate::native::lower) fn emit(
         }
     }
 
-    let context = PairContext::new(graph, &state_type, left, right, order.as_ref());
+    let context = PairContext::new(graph, &state_type, left, right, order.as_ref(), captures);
     context.bind(
         graph,
         fields,
@@ -238,6 +248,12 @@ pub(in crate::native::lower) fn emit(
         (&mut signature, &mut arguments),
     );
 
+    context
+        .captures
+        .load(&context.storage, "%state", &mut bind_rows);
+    let captured_parameters = context.captures.parameters();
+    arguments.push_str(&captured_parameters);
+    signature.push_str(&captured_parameters);
     if let Some(order) = &context.order {
         order.emit_key_reader(graph, fields, id, module);
         order.bind_selection(&context.storage, id, [left, right], &mut bind_rows);
@@ -272,7 +288,7 @@ pub(in crate::native::lower) fn emit(
     if let Some(until) = until {
         let stop = advancing.expression(*until);
         writeln!(advancing.body,
-            "  br i1 {stop}, label %stopped, label %advance_inputs\nstopped:\n  store i32 {STOP}, ptr %next_inputs\n  ret i32 0\nadvance_inputs:").unwrap();
+            "  br i1 {stop}, label %stopped, label %advance_inputs\nstopped:\n  store i32 {STOP}, ptr %decision_address\n  ret i32 0\nadvance_inputs:").unwrap();
     }
     if let Some(output) = output
         && let Some(render) = &output.render
@@ -339,7 +355,7 @@ pub(in crate::native::lower) fn emit(
     let [keep_left, keep_right] = keep;
     writeln!(module,
         r#"
-define internal i32 @mizume.line_pair.step.{id}(ptr %state, ptr %left, i64 %left_length, i32 %left_flags, ptr %right, i64 %right_length, i32 %right_flags, ptr %history, i32 %left_advanced, i32 %right_advanced, ptr %output, ptr %next_inputs) {{
+define internal i32 @mizume.line_pair.step.{id}(ptr %state, ptr %left, i64 %left_length, i32 %left_flags, ptr %right, i64 %right_length, i32 %right_flags, ptr %history, i32 %left_advanced, i32 %right_advanced, ptr %output, ptr %decision_address) {{
 entry:
   %previous = load {state_type}, ptr %state
 {bind_rows}  %param_{state} = call {state_type} @mizume.line_pair.update.{id}({state_type} %previous{arguments})
@@ -351,7 +367,7 @@ entry:
   %keep_right = select i1 {keep_right}, i32 8, i32 0
   %keep = or i32 %keep_left, %keep_right
   %decision = or i32 %advance, %keep
-  store i32 %decision, ptr %next_inputs
+  store i32 %decision, ptr %decision_address
   ret i32 0
 }}"#,
         advancing.body,
