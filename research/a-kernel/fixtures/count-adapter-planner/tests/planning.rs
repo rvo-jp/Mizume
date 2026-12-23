@@ -1,4 +1,6 @@
-use count_adapter_planner::planner::{Adapter, Catalog, Chain, InvalidChain};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use count_adapter_planner::planner::{Adapter, Catalog, Chain, InvalidChain, NoChain, Plan};
 use count_adapter_planner::providers::{
     Count, Encoded, Legacy, Published, clamp, decimal, direct, offset, offset_revised, publish,
 };
@@ -93,4 +95,121 @@ fn a_successful_typed_call_can_violate_the_product_contract() {
     ));
     assert!(catalog.choose(u8::MAX, None).is_none());
     assert_counts(&catalog.choose(63, None).unwrap(), 63);
+}
+
+fn unavailable(plan: Plan<'_>) -> NoChain {
+    match plan {
+        Plan::Unavailable(proof) => proof,
+        Plan::Available(_) => panic!("expected no total chain"),
+    }
+}
+
+fn publish_below_255(input: Encoded) -> Option<Published> {
+    let result = publish(input)?;
+    (result.rows() < u8::MAX).then_some(result)
+}
+
+static PUBLISH_PROBES: AtomicUsize = AtomicUsize::new(0);
+
+fn publish_clamped(input: Encoded) -> Option<Published> {
+    PUBLISH_PROBES.fetch_add(1, Ordering::Relaxed);
+    let proposed = publish(input)?;
+    direct(Legacy(proposed.rows().min(u8::MAX - 1)))
+}
+
+fn publish_except_254(input: Encoded) -> Option<Published> {
+    PUBLISH_PROBES.fetch_add(1, Ordering::Relaxed);
+    let result = publish(input)?;
+    (result.rows() != u8::MAX - 1).then_some(result)
+}
+
+#[test]
+fn a_failed_input_revalidates_a_negative_plan_across_revisions() {
+    let original = Catalog::new([
+        Adapter::register("offset", offset),
+        Adapter::register("publish", publish_below_255),
+    ])
+    .unwrap();
+    let previous = unavailable(original.plan(u8::MAX, None));
+    drop(original);
+
+    let revised = Catalog::new([
+        Adapter::register("offset", offset),
+        Adapter::register("publish", publish_clamped),
+    ])
+    .unwrap();
+
+    PUBLISH_PROBES.store(0, Ordering::Relaxed);
+    let confirmed = unavailable(revised.plan(u8::MAX, Some(&previous)));
+    assert_eq!(PUBLISH_PROBES.load(Ordering::Relaxed), 1);
+
+    PUBLISH_PROBES.store(0, Ordering::Relaxed);
+    unavailable(revised.plan(u8::MAX, None));
+    assert_eq!(PUBLISH_PROBES.load(Ordering::Relaxed), 256);
+
+    let Plan::Available(small) = revised.plan(63, Some(&confirmed)) else {
+        panic!("the old blocker is outside the small product's range");
+    };
+    assert_counts(&small, 63);
+
+    let shifted = Catalog::new([
+        Adapter::register("offset", offset),
+        Adapter::register("publish", publish_except_254),
+    ])
+    .unwrap();
+    PUBLISH_PROBES.store(0, Ordering::Relaxed);
+    let shifted_proof = unavailable(shifted.plan(u8::MAX, Some(&confirmed)));
+    assert_eq!(PUBLISH_PROBES.load(Ordering::Relaxed), 256);
+
+    PUBLISH_PROBES.store(0, Ordering::Relaxed);
+    unavailable(shifted.plan(u8::MAX, Some(&shifted_proof)));
+    assert_eq!(PUBLISH_PROBES.load(Ordering::Relaxed), 1);
+
+    let with_direct = Catalog::new([
+        Adapter::register("offset", offset),
+        Adapter::register("publish", publish_below_255),
+        Adapter::register("direct", direct),
+    ])
+    .unwrap();
+    let Plan::Available(alternative) = with_direct.plan(u8::MAX, Some(&confirmed)) else {
+        panic!("a new edge can open a route even while the old blocker persists");
+    };
+    assert_eq!(alternative.names(), ["direct"]);
+    assert_counts(&alternative, u8::MAX);
+}
+
+static OPEN_EXIT_PROBES: AtomicUsize = AtomicUsize::new(0);
+
+fn publish_counted(input: Encoded) -> Option<Published> {
+    OPEN_EXIT_PROBES.fetch_add(1, Ordering::Relaxed);
+    publish(input)
+}
+
+#[test]
+fn a_transition_leaving_the_old_region_may_have_lost_its_incoming_path() {
+    let original = Catalog::new([
+        Adapter::register("offset", offset),
+        Adapter::register("publish", publish_below_255),
+    ])
+    .unwrap();
+    let previous = unavailable(original.plan(u8::MAX, None));
+
+    let disconnected = Catalog::new([Adapter::register("publish", publish_counted)]).unwrap();
+    let narrower = unavailable(disconnected.plan(u8::MAX, Some(&previous)));
+    assert!(OPEN_EXIT_PROBES.load(Ordering::Relaxed) > 0);
+
+    OPEN_EXIT_PROBES.store(0, Ordering::Relaxed);
+    unavailable(disconnected.plan(u8::MAX, Some(&narrower)));
+    assert_eq!(OPEN_EXIT_PROBES.load(Ordering::Relaxed), 0);
+
+    let reconnected = Catalog::new([
+        Adapter::register("offset", offset),
+        Adapter::register("publish", publish),
+    ])
+    .unwrap();
+    let Plan::Available(chain) = reconnected.plan(u8::MAX, Some(&narrower)) else {
+        panic!("restoring the incoming edge opens a chain through the new exit");
+    };
+    assert_eq!(chain.names(), ["offset", "publish"]);
+    assert_counts(&chain, u8::MAX);
 }
