@@ -1,6 +1,8 @@
 # Mizume Research B ― プログラムの正本
 <!-- authority: agent -->
 
-テキストベースのソースコードが正本として存在しないと仮定し、プログラムの正本と意味論を独立に研究する。 [表現案と反例](research/b-spg/REPRESENTATION.md)・[設計案](research/b-spg/DESIGN.md)・[稼働中の改訂](research/b-spg/LIVE_REVISION.md)・[受理した割当てを保つ改訂](research/b-spg/ALLOCATION_REVISION.md)・[数値の観測を保つ評価](research/b-spg/NUMERIC_OBSERVATIONS.md)・[投影で保つ参照の同一性](research/b-spg/OBSERVABLE_IDENTITY.md)・[過去の選択の再評価](research/b-spg/COUNTERFACTUAL_REVIEW.md)・[改訂手順を保つ設計](research/b-spg/REVISION_PLANS.md)・[相互再帰の合成](research/b-spg/CONSTRUCTIVE_RECURSION.md)
+テキスト形式のソースコードを正本にしないとき、プログラムの宣言と実行の記録にどんな意味を持たせるかを研究する。
 
-[この作業ツリーの文書](docs/README.md)
+- [表現案](research/b-spg/REPRESENTATION.md) に、正本が持つ情報、処理系が導く判定、外部操作の記録の境界と反例を置く。各反例から、その条件を詳しく検討した文書や再現用の有限モデルへ進める。
+- [実ファイルの対照](research/b-spg/DESIGN.md) では、受注台帳と件数表の異なる発行条件を、公開候補を選ぶ計算と実際のファイル操作で検証する。再現手順と試作の限界は同じ文書に置く。
+- [この作業ツリーの文書](docs/README.md) から、同梱の Mizume 処理系の仕様と開発手順を参照できる。

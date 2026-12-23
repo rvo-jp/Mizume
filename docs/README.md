@@ -1,7 +1,7 @@
 # Mizume の文書
 <!-- authority: agent -->
 
-[Research B の記録](../research/b-spg/REPRESENTATION.md)・[設計案](../research/b-spg/DESIGN.md)
+[Research B の入口](../README.md)
 
 ## 同梱の Mizume 処理系
 
