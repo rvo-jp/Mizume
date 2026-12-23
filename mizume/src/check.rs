@@ -3790,37 +3790,15 @@ impl Checker<'_> {
         scope: &Scope,
     ) -> Scope {
         let mut update_scope = Scope::new(scope.module);
-        for (binding, valid, description) in [
-            (
+        if !state_ty.is_native_scalar() && !matches!(state_ty, Type::Record(_)) {
+            self.analysis.error(
+                "invalid_fold_binding",
                 state,
-                state_ty.is_native_scalar() || matches!(state_ty, Type::Record(_)),
                 "the state of a fold is a scalar or a record",
-            ),
-            (
-                input,
-                matches!(
-                    self.graph.nodes[&input],
-                    Node::Parameter { ty, .. } if ty == input_ty
-                ),
-                "a fold binds a byte as i32 or a record as a read-only byte view",
-            ),
-        ] {
-            let Node::Parameter { name, ty, .. } = &self.graph.nodes[&binding] else {
-                unreachable!("fold bindings have a validated containment role");
-            };
-            self.name(binding, name);
-            if !valid {
-                self.analysis
-                    .error("invalid_fold_binding", binding, description);
-            }
-            update_scope.bindings.insert(
-                binding,
-                Binding::Scalar {
-                    ty: *ty,
-                    mutable: false,
-                },
             );
         }
+        self.check_read_parameter(state, state_ty, "invalid_fold_binding", &mut update_scope);
+        self.check_read_parameter(input, input_ty, "invalid_fold_binding", &mut update_scope);
         update_scope
     }
 
@@ -5017,10 +4995,12 @@ impl Checker<'_> {
                             "publish one bounded response per LF-delimited input line to stdout without an EOF acceptance condition",
                         );
                     }
-                    if output.copy_input != block.is_some()
-                        || (!output.copy_input
+                    let block_output = output.copy_input || output.encode_layout.is_some();
+                    if (output.copy_input && output.encode_layout.is_some())
+                        || block_output != block.is_some()
+                        || (!block_output
                             && (output.copy_prefix.is_some() || output.copy_suffix.is_some()))
-                        || (output.copy_input
+                        || (block_output
                             && (output.stdout
                                 || output.stdout_on_dash
                                 || !output.on_byte.is_empty()
@@ -5029,25 +5009,44 @@ impl Checker<'_> {
                         self.analysis.error(
                             "invalid_block_copy",
                             id,
-                            "for block output, copy blocks unchanged to a file or a candidate",
+                            "choose one block output mode to a file or a candidate",
                         );
                     }
+                    if let Some(layout) = output.encode_layout
+                        && let Some(width) = self.binary_frame_width(id, layout)
+                    {
+                        if width as usize > BYTE_LIMIT {
+                            self.analysis.error(
+                                "invalid_block_width",
+                                id,
+                                format!(
+                                    "give the encoded frame a width of at most {BYTE_LIMIT} bytes"
+                                ),
+                            );
+                        }
+                        if let Some(layouts) = self.binary_layout(id, layout, scope, true)
+                            && input_ty != Type::Record(layouts.record)
+                        {
+                            self.analysis.error("invalid_block_encoding", id,
+                                "encode blocks from a decoded input of the output layout's nominal record type");
+                        }
+                    }
                     if !output.prefix_patch.is_empty()
-                        && (!output.copy_input || output.copy_prefix.is_none())
+                        && (!block_output || output.copy_prefix.is_none())
                     {
                         self.analysis.error(
                             "invalid_block_prefix_patch",
                             id,
-                            "patch a reserved prefix of a block copy",
+                            "patch a reserved prefix of staged block output",
                         );
                     }
                     if !output.suffix_patch.is_empty()
-                        && (!output.copy_input || output.copy_suffix.is_none())
+                        && (!block_output || output.copy_suffix.is_none())
                     {
                         self.analysis.error(
                             "invalid_block_suffix_patch",
                             id,
-                            "patch a reserved suffix of a block copy",
+                            "patch a reserved suffix of staged block output",
                         );
                     }
                     for buffer in [output.copy_prefix, output.copy_suffix]

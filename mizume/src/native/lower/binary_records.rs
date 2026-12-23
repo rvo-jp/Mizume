@@ -153,14 +153,25 @@ impl Function<'_> {
         let output = self.expression(output);
         let offset = self.expression(offset);
         let value = self.expression(value);
+        self.encode_binary_value(&format!("binary_{id}"), layout, &output, &offset, &value)
+    }
+
+    pub(super) fn encode_binary_value(
+        &mut self,
+        name: &str,
+        layout: Id,
+        output: &str,
+        offset: &str,
+        value: &str,
+    ) -> String {
         let layout =
             BinaryLayout::resolve(self.graph, layout).expect("checked physical binary layout");
         self.write_binary_frame(
-            &format!("binary_{id}"),
+            name,
             &layout,
-            &output,
-            &offset,
-            &value,
+            output,
+            offset,
+            value,
             BinaryWrite::Initialize,
         )
     }

@@ -1340,11 +1340,27 @@ void mizume_file_fold(const char *path, struct read_budget *budget, void *state,
     }
 }
 
-typedef int32_t (*block_update)(void *, const unsigned char *, size_t, int32_t);
+typedef int32_t (*block_update)(void *, const unsigned char *, size_t, int32_t, unsigned char *);
 typedef uint64_t (*block_request)(void *);
 typedef uint32_t (*block_frame_width)(const unsigned char *);
 
 enum block_shape { fixed_block, requested_block, stamped_block };
+
+struct block_writer {
+    int fd;
+    uint64_t remaining;
+    int status;
+};
+
+static int write_block_output(struct block_writer *writer, const unsigned char *data, size_t length) {
+    if (length > writer->remaining) {
+        writer->status = bad_data;
+    } else {
+        writer->status = write_output(writer->fd, data, length);
+        writer->remaining -= length;
+    }
+    return writer->status;
+}
 
 struct block_scan {
     void *state;
@@ -1352,6 +1368,9 @@ struct block_scan {
     block_request request;
     block_frame_width frame_width;
     unsigned char *pending;
+    unsigned char *encoded;
+    size_t encoded_width;
+    struct block_writer *writer;
     size_t used;
     size_t width;
     size_t capacity;
@@ -1365,12 +1384,15 @@ static inline void visit_block(struct block_scan *scan, const unsigned char *dat
     const int complete = shape != requested_block || scan->remaining == size;
     scan->remaining = shape == requested_block ? scan->remaining - size
         : shape == fixed_block ? scan->width : 0;
-    const int32_t result = scan->apply(scan->state, data, size, complete);
+    const int32_t result = scan->apply(scan->state, data, size, complete, scan->encoded);
     /* A negative result means decoding failed before the state update. */
     if (result < 0) {
         scan->status = bad_data;
     }
     scan->stopped = result != 0;
+    if (!scan->stopped && scan->encoded != NULL) {
+        scan->stopped = write_block_output(scan->writer, scan->encoded, scan->encoded_width) != 0;
+    }
 }
 
 static inline int32_t scan_block_window(struct block_scan *scan, const unsigned char *data,
@@ -1441,7 +1463,7 @@ static int32_t scan_stamped_blocks(void *context, const unsigned char *data, siz
     return scan_block_window(context, data, length, stamped_block);
 }
 
-struct block_copy_plan {
+struct block_output_plan {
     int32_t (*accept)(void *);
     int32_t (*finalize)(void *, unsigned char *, size_t, unsigned char *, size_t,
                         unsigned char *, size_t *);
@@ -1451,28 +1473,16 @@ struct block_copy_plan {
     uint32_t end_capacity;
     int32_t report_rejection;
     int32_t candidate;
-};
-
-struct block_copy {
-    struct block_scan *scan;
-    int fd;
-    uint64_t remaining;
-    int status;
+    uint32_t encoded_width;
 };
 
 static inline int32_t scan_blocks_and_copy(void *context, const unsigned char *data, size_t length,
                                             enum block_shape shape) {
-    struct block_copy *copy = context;
-    if (scan_block_window(copy->scan, data, length, shape)) {
+    struct block_scan *scan = context;
+    if (scan_block_window(scan, data, length, shape)) {
         return 1;
     }
-    if (length > copy->remaining) {
-        copy->status = bad_data;
-        return 1;
-    }
-    copy->status = write_output(copy->fd, data, length);
-    copy->remaining -= length;
-    return copy->status != 0;
+    return scan->encoded == NULL && write_block_output(scan->writer, data, length) != 0;
 }
 
 static int32_t scan_fixed_blocks_and_copy(void *context, const unsigned char *data, size_t length) {
@@ -1487,7 +1497,7 @@ static int32_t scan_stamped_blocks_and_copy(void *context, const unsigned char *
     return scan_blocks_and_copy(context, data, length, stamped_block);
 }
 
-static int finalize_block_copy(const struct block_copy_plan *plan, void *state, int fd,
+static int finalize_block_output(const struct block_output_plan *plan, void *state, int fd,
                                const struct bytes *prefix, const struct bytes *suffix,
                                uint64_t remaining) {
     size_t patch_length = prefix != NULL ? prefix->len : 0;
@@ -1531,7 +1541,7 @@ static int finalize_block_copy(const struct block_copy_plan *plan, void *state, 
 
 static int read_blocks(const char *path, struct read_budget *budget, void *state,
                        block_update apply, uint32_t capacity, uint32_t width, uint32_t prefix,
-                       const char *destination, const struct block_copy_plan *plan, block_request request,
+                       const char *destination, const struct block_output_plan *plan, block_request request,
                        block_frame_width frame_width,
                        const struct bytes *copy_prefix, const struct bytes *copy_suffix) {
     const size_t prefix_length = copy_prefix != NULL ? copy_prefix->len : 0;
@@ -1547,9 +1557,13 @@ static int read_blocks(const char *path, struct read_budget *budget, void *state
         return status;
     }
     const size_t piece_capacity = prefix > width ? prefix : width;
+    const size_t encoded_width = plan != NULL ? plan->encoded_width : 0;
     unsigned char *pending = malloc(piece_capacity);
-    if (pending == NULL) {
+    unsigned char *encoded = encoded_width != 0 ? malloc(encoded_width) : NULL;
+    if (pending == NULL || (encoded_width != 0 && encoded == NULL)) {
         close(fd);
+        free(pending);
+        free(encoded);
         return no_memory;
     }
     struct output_transaction output;
@@ -1558,24 +1572,27 @@ static int read_blocks(const char *path, struct read_budget *budget, void *state
         if (status != 0) {
             close(fd);
             free(pending);
+            free(encoded);
             return status;
         }
     }
+    struct block_writer writer = {0};
     struct block_scan scan = {
         .state = state, .apply = apply, .request = request, .frame_width = frame_width,
-        .pending = pending,
+        .pending = pending, .encoded = encoded, .encoded_width = encoded_width,
+        .writer = plan != NULL ? &writer : NULL,
         .width = width, .capacity = piece_capacity,
         .remaining = request != NULL || frame_width != NULL ? 0 : (prefix != 0 ? prefix : width),
     };
-    struct block_copy copy = {.scan = &scan};
     if (plan != NULL) {
-        copy.fd = output.fd;
-        copy.remaining = output_limit - prefix_length - suffix_length;
+        writer.fd = output.fd;
+        writer.remaining = output_limit - prefix_length - suffix_length;
         if (prefix_length != 0) {
             status = write_output(output.fd, copy_prefix->data, prefix_length);
             if (status != 0) {
                 close(fd);
                 free(pending);
+                free(encoded);
                 return finish_output(&output, status);
             }
         }
@@ -1586,16 +1603,16 @@ static int read_blocks(const char *path, struct read_budget *budget, void *state
             ? (plan != NULL ? scan_requested_blocks_and_copy : scan_requested_blocks)
             : (plan != NULL ? scan_fixed_blocks_and_copy : scan_fixed_blocks);
     const struct input_scan input = scan_fold(fd, budget, limit, fold_window(capacity, limit),
-        plan != NULL ? (void *)&copy : (void *)&scan, visit, NULL, path == NULL);
+        &scan, visit, NULL, path == NULL);
     protect_candidate_input(plan != NULL && plan->candidate, path, input);
     status = input.status;
     if (status == 0) {
-        status = copy.status != 0 ? copy.status : scan.status;
+        status = writer.status != 0 ? writer.status : scan.status;
         if (status == 0 && !scan.stopped && scan.used != 0) {
             if (frame_width != NULL) {
                 status = bad_data;
             } else {
-                scan.stopped = apply(state, pending, scan.used, 0) != 0;
+                scan.stopped = apply(state, pending, scan.used, 0, NULL) != 0;
             }
         }
         if (status == 0 && plan != NULL
@@ -1603,20 +1620,21 @@ static int read_blocks(const char *path, struct read_budget *budget, void *state
             status = plan->report_rejection ? -1 : bad_data;
         }
         if (status == 0 && plan != NULL && plan->finalize != NULL) {
-            status = finalize_block_copy(plan, state, output.fd, copy_prefix, copy_suffix,
-                                         copy.remaining);
+            status = finalize_block_output(plan, state, output.fd, copy_prefix, copy_suffix,
+                                           writer.remaining);
         } else if (status == 0 && suffix_length != 0) {
             status = write_output(output.fd, copy_suffix->data, suffix_length);
         }
     }
     free(pending);
+    free(encoded);
     return plan != NULL ? finish_output(&output, status) : status;
 }
 
 int32_t mizume_file_blocks(const char *path, struct read_budget *budget, void *state,
                            block_update apply, uint32_t capacity, uint32_t width,
                            uint32_t prefix, int32_t exit_on_failure, const char *destination,
-                           const struct block_copy_plan *plan, block_request request,
+                           const struct block_output_plan *plan, block_request request,
                            block_frame_width frame_width,
                            const struct bytes *copy_prefix, const struct bytes *copy_suffix) {
     int status = read_blocks(path, budget, state, apply, capacity, width, prefix, destination, plan,

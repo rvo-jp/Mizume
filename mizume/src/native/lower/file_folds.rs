@@ -6,8 +6,8 @@ mod pair;
 use super::{FieldLayout, FileFoldCode, Function, call_symbol, llvm_type};
 use crate::{
     model::{
-        BlockShape, FileEmission, FileTransform, FileValidation, FileWordPatch, Graph, Id, Node,
-        Type,
+        BinaryLayout, BlockShape, FileEmission, FileTransform, FileValidation, FileWordPatch,
+        Graph, Id, Node, Type,
     },
     native::{
         affine_fold::{self, IdentityRun, schedule::CopySchedule},
@@ -48,6 +48,15 @@ pub(super) fn emit_file_fold(
         let ty = llvm_type(fold_state_type(graph, state));
         let mut code = Function::new(graph, fields, None, FileFoldCode::default());
         let view = llvm_type(Type::ByteView);
+        let encoding = output
+            .as_ref()
+            .and_then(|output| output.encode_layout)
+            .map(|layout| {
+                (
+                    layout,
+                    BinaryLayout::declared_width(graph, layout).expect("checked output layout"),
+                )
+            });
         let binding = block.binding;
         let typed_layout = match block.shape() {
             Some(BlockShape::Framed {
@@ -73,10 +82,25 @@ pub(super) fn emit_file_fold(
                 r#"  br i1 {valid}, label %frame_decoded, label %frame_invalid
 frame_invalid:
   ret i32 -1
-frame_decoded:
-  %param_{binding} = freeze {ty} {record}"#
+frame_decoded:"#
             )
             .unwrap();
+            if let Some((layout, width)) = encoding {
+                writeln!(code.body, "  %output_base = insertvalue {view} poison, ptr %encoded, 0\n  %output_frame = insertvalue {view} %output_base, i64 {width}, 1").unwrap();
+                let valid = code.encode_binary_value(
+                    "encoded_frame",
+                    layout,
+                    "%output_frame",
+                    "0",
+                    &record,
+                );
+                writeln!(
+                    code.body,
+                    "  br i1 {valid}, label %frame_encoded, label %frame_invalid\nframe_encoded:"
+                )
+                .unwrap();
+            }
+            writeln!(code.body, "  %param_{binding} = freeze {ty} {record}").unwrap();
         }
         let next = code.expression(update);
         module.push_str(&code.constants);
@@ -104,7 +128,15 @@ frame_decoded:
                 "null".into()
             };
             let ending = Function::new(graph, fields, None, FileFoldCode::default());
-            emit_block_copy_plan(ending, id, state, &ty, &finish, output, module);
+            emit_block_output_plan(
+                ending,
+                id,
+                state,
+                &finish,
+                output,
+                encoding.map_or(0, |(_, width)| width),
+                module,
+            );
         }
         let mut completion = String::new();
         if let Some(BlockShape::Requested(request)) = block.shape() {
@@ -129,7 +161,7 @@ frame_decoded:
         }
         writeln!(
             module,
-            r#"define internal i32 @mizume.fold.{id}(ptr %state_address, ptr %data, i64 %length, i32 %complete) {{
+            r#"define internal i32 @mizume.fold.{id}(ptr %state_address, ptr %data, i64 %length, i32 %complete, ptr %encoded) {{
 entry:
   %param_{state} = load {ty}, ptr %state_address
 {completion}{body}  store {ty} {next}, ptr %state_address
@@ -468,13 +500,13 @@ failed:
 "#, mode=identity.state).unwrap();
 }
 
-fn emit_block_copy_plan(
+fn emit_block_output_plan(
     mut ending: Function<'_>,
     id: Id,
     state: Id,
-    ty: &str,
     accept: &str,
     output: &FileTransform,
+    encoded_width: u32,
     module: &mut String,
 ) {
     let prefix_window = output
@@ -485,6 +517,7 @@ fn emit_block_copy_plan(
         .unwrap_or(0);
     let patches_suffix = !output.suffix_patch.is_empty();
     let finalize = if prefix_window != 0 || patches_suffix || !output.on_end.is_empty() {
+        let ty = llvm_type(fold_state_type(ending.graph, state));
         emit_word_patches(&mut ending, "prefix", &output.prefix_patch);
         emit_word_patches(&mut ending, "suffix", &output.suffix_patch);
         emit_bytes(&mut ending, &output.on_end);
@@ -502,7 +535,7 @@ invalid_output:
     };
     writeln!(
         module,
-        "@mizume.block.copy.{id} = private constant {{ ptr, ptr, i64, i32, i32, i32, i32, i32 }} {{ ptr {accept}, ptr {finalize}, i64 {}, i32 {prefix_window}, i32 {}, i32 {}, i32 {}, i32 {} }}",
+        "@mizume.block.output.{id} = private constant {{ ptr, ptr, i64, i32, i32, i32, i32, i32, i32 }} {{ ptr {accept}, ptr {finalize}, i64 {}, i32 {prefix_window}, i32 {}, i32 {}, i32 {}, i32 {}, i32 {encoded_width} }}",
         output.max_bytes, u8::from(patches_suffix), output.on_end.len(), u8::from(output.rejected_state.is_some()), u8::from(output.candidate),
     )
     .unwrap();

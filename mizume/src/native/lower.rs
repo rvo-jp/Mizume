@@ -2799,7 +2799,7 @@ load_done_{id}:
                                 .unwrap();
                             address
                         });
-                        (sink, format!("@mizume.block.copy.{id}"), before, after)
+                        (sink, format!("@mizume.block.output.{id}"), before, after)
                     } else {
                         ("null".into(), "null".into(), "null".into(), "null".into())
                     };

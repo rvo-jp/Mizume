@@ -435,11 +435,16 @@ pub(crate) const VIEW_COMPARISON_SYMBOLS: [&str; 2] = ["memcmp", "bcmp"];
 
 // LLVM can turn copies of uniform constants into a fill on the native target.
 const VIEW_COPY_SYMBOLS: [&str; 4] = ["memmove", "memcpy", "memset", "bzero"];
+const BYTE_FILL_SYMBOLS: [&str; 2] = ["memset", "bzero"];
 
 pub(crate) fn byte_memory_symbols(node: &Node) -> &'static [&'static str] {
     match node {
         Node::ViewCopy { .. } => &VIEW_COPY_SYMBOLS,
-        Node::EncodeBinaryRecord { .. } => &["memset", "bzero"],
+        Node::EncodeBinaryRecord { .. } => &BYTE_FILL_SYMBOLS,
+        Node::FoldFile {
+            output: Some(output),
+            ..
+        } if output.encode_layout.is_some() => &BYTE_FILL_SYMBOLS,
         _ => &[],
     }
 }

@@ -889,6 +889,8 @@ pub struct FileTransform {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub copy_input: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encode_layout: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copy_prefix: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copy_suffix: Option<Id>,
@@ -3703,6 +3705,7 @@ macro_rules! node_edges {
                     $child!(until, Expression);
                 }
                 if let Some(FileTransform {
+                    encode_layout,
                     path,
                     copy_prefix,
                     copy_suffix,
@@ -3729,6 +3732,9 @@ macro_rules! node_edges {
                 {
                     if let Some(path) = path {
                         $child!(path, Expression);
+                    }
+                    if let Some(layout) = encode_layout {
+                        $reference!(layout);
                     }
                     for buffer in [copy_prefix, copy_suffix].into_iter().flatten() {
                         $reference!(buffer, Binding);

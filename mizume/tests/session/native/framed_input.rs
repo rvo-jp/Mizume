@@ -1,5 +1,5 @@
 use super::{Command, Session, diagnostic, fs, json, native_process_guard};
-use std::{io::Write, process::Stdio};
+use std::{io::Write, path::Path, process::Stdio};
 
 #[test]
 fn file_folds_find_mixed_frame_boundaries_and_discard_invalid_output() {
@@ -92,6 +92,22 @@ fn file_folds_find_mixed_frame_boundaries_and_discard_invalid_output() {
     let mixed = [&a[..], &[77, 90, 76, 3], &b[..], &a[..]].concat();
     let input = temp.path().join("input");
     let output = temp.path().join("output");
+    let check_file = |program: &Path, bytes: &[u8], successful: Option<(&str, &[u8])>| {
+        let (status, summary, contents) = successful
+            .map_or((65, "", &b"approved"[..]), |(summary, contents)| {
+                (0, summary, contents)
+            });
+        fs::write(&input, bytes).unwrap();
+        fs::write(&output, b"approved").unwrap();
+        let run = Command::new(program)
+            .arg(&input)
+            .arg(&output)
+            .output()
+            .unwrap();
+        assert_eq!(run.status.code(), Some(status), "{run:?}");
+        assert_eq!(run.stdout, summary.as_bytes());
+        assert_eq!(fs::read(&output).unwrap(), contents);
+    };
     for (bytes, result) in [
         (&[][..], Some("0")),
         (&mixed[..], Some("23")),
@@ -101,23 +117,7 @@ fn file_folds_find_mixed_frame_boundaries_and_discard_invalid_output() {
         (&mixed[..17], None),
         (&[77, 90, 76, 4, 0, 0, 0, 0][..], None),
     ] {
-        fs::write(&input, bytes).unwrap();
-        fs::write(&output, b"approved").unwrap();
-        let ran = Command::new(&binary)
-            .arg(&input)
-            .arg(&output)
-            .output()
-            .unwrap();
-        assert_eq!(
-            ran.status.code(),
-            Some(if result.is_some() { 0 } else { 65 }),
-            "{ran:?}"
-        );
-        assert_eq!(ran.stdout, result.unwrap_or("").as_bytes());
-        assert_eq!(
-            fs::read(&output).unwrap(),
-            if result.is_some() { bytes } else { b"approved" }
-        );
+        check_file(&binary, bytes, result.map(|summary| (summary, bytes)));
     }
 
     session.ok(json!({"op":"begin","revision":1}));
@@ -191,22 +191,38 @@ fn file_folds_find_mixed_frame_boundaries_and_discard_invalid_output() {
     let mut corrupt = mixed.clone();
     corrupt[24] = 10;
     for (bytes, valid) in [(&mixed[..], true), (&corrupt[..], false)] {
-        fs::write(&input, bytes).unwrap();
-        fs::write(&output, b"approved").unwrap();
-        let run = Command::new(&scan)
-            .arg(&input)
-            .arg(&output)
-            .output()
-            .unwrap();
-        assert_eq!(
-            run.status.code(),
-            Some(if valid { 0 } else { 65 }),
-            "{run:?}"
-        );
-        assert_eq!(
-            fs::read(&output).unwrap(),
-            if valid { bytes } else { b"approved" }
-        );
+        check_file(&scan, bytes, valid.then_some(("23", bytes)));
+    }
+
+    session.ok(json!({"op":"begin","revision":3}));
+    session.ok(json!({"op":"replace","id":frame,"node":{"kind":"parameter","name":"frame","ty":"byte_view"}}));
+    let rejected = session.ask(json!({"op":"commit"}));
+    assert!(diagnostic(&rejected, "invalid_fold_binding"), "{rejected}");
+    session.ok(json!({"op":"rollback"}));
+    session.ok(json!({"op":"begin","revision":3}));
+    let output_plan = typed["output"].as_object_mut().unwrap();
+    output_plan.remove("copy_input");
+    output_plan.insert("encode_layout".to_owned(), new.clone());
+    output_plan.insert("max_bytes".to_owned(), json!(80));
+    session.ok(json!({"op":"replace","id":fold,"node":typed}));
+    session.ok(json!({"op":"commit"}));
+    let transcode = temp.path().join("convert_framed");
+    session.ok(json!({"op":"compile","output":transcode}));
+    let mut expected = Vec::new();
+    for measurement in [7, 0, 9, 7] {
+        let mut frame = [0; 20];
+        frame[..4].copy_from_slice(b"MZL\x02");
+        frame[8] = measurement;
+        frame[12] = measurement;
+        expected.extend_from_slice(&frame);
+    }
+    let over_budget = [&mixed[..], &a[..]].concat();
+    for (bytes, valid) in [
+        (&mixed[..], true),
+        (&corrupt[..], false),
+        (&over_budget[..], false),
+    ] {
+        check_file(&transcode, bytes, valid.then_some(("23", &expected[..])));
     }
     session.close();
 }
