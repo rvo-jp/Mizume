@@ -192,13 +192,15 @@ fn module_update_keeps_and_reuses_a_retained_policy_unlinked_from_its_definition
 #[test]
 fn a_module_update_preserves_the_element_type_of_a_public_array_view() {
     let temp = tempfile::tempdir().unwrap();
-    let initial = json!({"format":1,"revision":1,"next_id":7,"entry":null,"nodes":{
-        "1":{"kind":"array_view_type","name":"counts","element":"i32"},
+    let initial = json!({"format":1,"revision":1,"next_id":9,"entry":null,"nodes":{
+        "1":{"kind":"array_view_type","name":"counts","element":{"record":7}},
         "2":{"kind":"parameter","name":"counts","ty":{"array_view":1}},
         "3":{"kind":"block","statements":[]},
         "4":{"kind":"i32","value":0},
         "5":{"kind":"function","name":"inspect","params":[2],"body":3,"result":4,"returns":"i32"},
-        "6":{"kind":"module","name":"reader","functions":[5],"exports":[5]}
+        "6":{"kind":"module","name":"reader","functions":[5],"exports":[5]},
+        "7":{"kind":"record_type","name":"count","fields":[8]},
+        "8":{"kind":"record_field","name":"value","ty":"i32"}
     }});
     let snapshot = |name: &str, graph: &serde_json::Value| {
         let bytes = serde_json::to_vec(graph).unwrap();
@@ -211,6 +213,12 @@ fn a_module_update_preserves_the_element_type_of_a_public_array_view() {
     revised["nodes"]["4"]["value"] = json!(1);
     let compatible = snapshot("revised.spg.json", &revised);
     revised["revision"] = json!(3);
+    revised["nodes"]["6"]["opaque_records"] = json!([7]);
+    let sealed = snapshot("sealed.spg.json", &revised);
+    revised["nodes"]["8"]["ty"] = json!("i64");
+    let changed_while_sealing = snapshot("changed-while-sealing.spg.json", &revised);
+    revised["revision"] = json!(4);
+    revised["nodes"]["8"]["ty"] = json!("i32");
     revised["nodes"]["1"]["element"] = json!("i64");
     let incompatible = snapshot("changed.spg.json", &revised);
 
@@ -257,7 +265,26 @@ fn a_module_update_preserves_the_element_type_of_a_public_array_view() {
         &mut session,
         "apply",
         json!({"revision":2,"edits":[{"op":"update_module","module":"reader",
-            "from":compatible,"to":incompatible}]}),
+            "from":compatible,"to":changed_while_sealing}]}),
+    );
+    assert!(
+        failed && diagnostic(&rejected, "module_api_changed"),
+        "{rejected}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), saved);
+    let (failed, sealed_update) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":2,"edits":[{"op":"update_module","module":"reader",
+            "from":compatible,"to":sealed}]}),
+    );
+    assert!(!failed, "{sealed_update}");
+    let saved = fs::read(&path).unwrap();
+    let (failed, rejected) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":3,"edits":[{"op":"update_module","module":"reader",
+            "from":sealed,"to":incompatible}]}),
     );
     assert!(
         failed && diagnostic(&rejected, "module_api_changed"),

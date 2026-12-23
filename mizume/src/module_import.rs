@@ -878,7 +878,7 @@ impl<'a> Module<'a> {
             return Err(incompatible(self.id));
         }
         for &record in self.records {
-            if !to.records.contains(&record) || !self.same_layout(to, record) {
+            if !to.records.contains(&record) || !self.preserves_layout(to, record, Layout::Public) {
                 return Err(incompatible(record));
             }
         }
@@ -913,7 +913,7 @@ impl<'a> Module<'a> {
         for &id in &self.nodes {
             if let Some(fields) = self.graph.record_fields(id)
                 && (used_by_client(id) || fields.iter().copied().any(used_by_client))
-                && (!to.nodes.contains(&id) || !self.same_layout(to, id))
+                && (!to.nodes.contains(&id) || !self.preserves_layout(to, id, Layout::Public))
             {
                 return Err(incompatible(id));
             }
@@ -964,7 +964,7 @@ impl<'a> Module<'a> {
                     .collect(),
             });
             for ty in types.chain([*returns]) {
-                if let Some(changed) = self.changed_public_type(to, ty) {
+                if let Some(changed) = self.changed_type(to, ty, Layout::Public) {
                     return Err(incompatible(changed));
                 }
             }
@@ -972,12 +972,12 @@ impl<'a> Module<'a> {
         Ok(slots)
     }
 
-    fn changed_public_type(&self, to: &Self, ty: Type) -> Option<Id> {
+    fn changed_type(&self, to: &Self, ty: Type, layout: Layout) -> Option<Id> {
         match ty {
             Type::Record(record) | Type::BorrowedRecord(record) => {
-                (!self.same_layout(to, record)).then_some(record)
+                (!self.preserves_layout(to, record, layout)).then_some(record)
             }
-            Type::Sum(sum) => (!self.same_sum(to, sum)).then_some(sum),
+            Type::Sum(sum) => (!self.same_sum(to, sum, layout)).then_some(sum),
             Type::Choice(choice) => (!self.same_choice(to, choice)).then_some(choice),
             Type::ArrayView(view) => {
                 if self.graph.nodes.get(&view) != to.graph.nodes.get(&view) {
@@ -987,7 +987,7 @@ impl<'a> Module<'a> {
                         .graph
                         .array_view_element(view)
                         .expect("checked array view");
-                    self.changed_public_type(to, element)
+                    self.changed_type(to, element, layout)
                 }
             }
             _ => None,
@@ -1006,13 +1006,17 @@ impl<'a> Module<'a> {
                 if copy_matches(&self.graph.nodes[&role], &to.graph.nodes[next]))
     }
 
-    fn same_layout(&self, to: &Self, record: Id) -> bool {
+    fn preserves_layout(&self, to: &Self, record: Id, mut layout: Layout) -> bool {
         let owner = self.graph.opaque_record_owner(record);
         let next_owner = to.graph.opaque_record_owner(record);
-        if owner != next_owner {
+        if owner.is_none() && next_owner == Some(to.id) {
+            // Taking an existing representation private may not change it at
+            // the same time. The updated graph still checks client access.
+            layout = Layout::Exact;
+        } else if owner != next_owner {
             return false;
         }
-        if owner == Some(self.id) && next_owner == Some(to.id) {
+        if layout == Layout::Public && owner == Some(self.id) {
             return matches!((&self.graph.nodes[&record], to.graph.nodes.get(&record)),
                 (Node::RecordType { name, .. }, Some(Node::RecordType { name: next, .. })) if name == next);
         }
@@ -1028,40 +1032,34 @@ impl<'a> Module<'a> {
         };
         name == next_name
             && next_fields.starts_with(fields)
-            && next_fields[fields.len()..]
-                .iter()
-                .all(|&field| to.graph.record_default(field).is_some())
+            && match layout {
+                Layout::Public => next_fields[fields.len()..]
+                    .iter()
+                    .all(|&field| to.graph.record_default(field).is_some()),
+                Layout::Exact => next_fields.len() == fields.len(),
+            }
             && fields.iter().all(|id| {
                 self.graph.nodes.get(id) == to.graph.nodes.get(id)
                     && match self.graph.nodes.get(id) {
-                        Some(Node::RecordField {
-                            ty: Type::Choice(choice),
-                            ..
-                        }) => self.same_choice(to, *choice),
-                        Some(Node::RecordField {
-                            ty: Type::Record(nested) | Type::BorrowedRecord(nested),
-                            ..
-                        }) => self.same_layout(to, *nested),
-                        Some(Node::RecordField {
-                            ty: Type::Sum(sum), ..
-                        }) => self.same_sum(to, *sum),
-                        _ => true,
+                        Some(Node::RecordField { ty, .. }) => {
+                            self.changed_type(to, *ty, layout).is_none()
+                        }
+                        _ => false,
                     }
             })
     }
 
-    fn same_sum(&self, to: &Self, sum: Id) -> bool {
+    fn same_sum(&self, to: &Self, sum: Id, layout: Layout) -> bool {
         self.graph.nodes.get(&sum) == to.graph.nodes.get(&sum)
             && self.graph.sum_variants(sum).is_some_and(|variants| {
                 variants
                     .iter()
                     .all(|variant| self.graph.nodes.get(variant) == to.graph.nodes.get(variant))
             })
-            && self.graph.sum_payloads(sum).all(|(_, ty)| match ty {
-                Type::Choice(choice) => self.same_choice(to, choice),
-                Type::Record(record) => self.same_layout(to, record),
-                _ => true,
-            })
+            && self
+                .graph
+                .sum_payloads(sum)
+                .all(|(_, ty)| self.changed_type(to, ty, layout).is_none())
     }
 
     fn same_choice(&self, to: &Self, choice: Id) -> bool {
@@ -1082,4 +1080,10 @@ impl<'a> Module<'a> {
                 next_variants.contains(id) && self.graph.nodes.get(id) == to.graph.nodes.get(id)
             })
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Layout {
+    Public,
+    Exact,
 }
