@@ -44,7 +44,7 @@ def old_delivery_path(initial):
     return None
 
 
-def compare_retention(grants, successors):
+def compare_retention(grants, successors, histories, stocks):
     @cache
     def boundaries(version, spent):
         retained = {0}
@@ -71,10 +71,9 @@ def compare_retention(grants, successors):
         return stock == 0, withdrawal, later
 
     comparisons = 0
-    histories = tuple(frozenset(roles) for roles in ((), (0,), (1,), (0, 1)))
     for version, spent in product(range(len(grants)), histories):
         retained = boundaries(version, spent)
-        for first, second in combinations(range(10), 2):
+        for first, second in combinations(stocks, 2):
             distinguished = any(first <= point <= second for point in retained)
             assert distinguished == (
                 observations(version, spent, first) != observations(version, spent, second)
@@ -85,8 +84,15 @@ def compare_retention(grants, successors):
 
 def check_retention_across_revisions():
     versions = range(3)
+    roles = range(2)
+    stocks = range(10)
+    histories = tuple(
+        frozenset(spent)
+        for count in range(len(roles) + 1)
+        for spent in combinations(roles, count)
+    )
     optional_edges = tuple(combinations(versions, 2))
-    grant_cases = tuple(product(range(2), (1, 2)))
+    grant_cases = tuple(product(roles, (1, 2)))
     comparisons = 0
     edge_cases = product((False, True), repeat=len(optional_edges))
     for included, grants in product(edge_cases, product(grant_cases, repeat=len(versions))):
@@ -97,7 +103,7 @@ def check_retention_across_revisions():
             )
             for version in versions
         )
-        comparisons += compare_retention(grants, successors)
+        comparisons += compare_retention(grants, successors, histories, stocks)
     print(f"Compared retention with exact observations in {comparisons:,} pairs across revisions.")
 
 
