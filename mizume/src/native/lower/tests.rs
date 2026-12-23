@@ -396,9 +396,53 @@ static int32_t copy_and_count(void *context, const unsigned char *input, size_t 
     return 0;
 }
 
+static int32_t sum_bytes(void *context, const unsigned char *input, size_t size) {
+    uint32_t *sum = context;
+    for (size_t i = 0; i < size; ++i) *sum += input[i];
+    return 0;
+}
+
+static void check_range_reader(void) {
+    const int fd = track_open("input", O_RDONLY);
+    assert(fd >= 0 && lseek(fd, 4, SEEK_SET) == 4);
+    struct fold_input_range range = {.fd = fd, .extent = 8, .offset = 1, .length = 3};
+    uint64_t remaining = 6;
+    struct read_budget budget = {.per_read = 3, .remaining = &remaining};
+    for (int i = 0; i < 2; ++i) {
+        uint32_t sum = 0;
+        assert(mizume_file_fold_status(NULL, &budget, &range, &sum, sum_bytes, 2, NULL) == 0);
+        assert(sum == 'o' + 'n' + 't' && remaining == (size_t)(3 - 3 * i));
+    }
+    uint32_t sum = 0;
+    range.offset = 8;
+    range.length = 0;
+    assert(mizume_file_fold_status(NULL, &budget, &range, &sum, sum_bytes, 2, NULL) == 0);
+    range.offset = 9;
+    assert(mizume_file_fold_status(NULL, &budget, &range, &sum, sum_bytes, 2, NULL) == bad_data);
+    range.offset = 0;
+    range.extent = byte_limit + 1;
+    range.length = range.extent;
+    range.named = 1;
+    assert(mizume_file_fold_status(NULL, NULL, &range, &sum, sum_bytes, 2, NULL) == bad_data);
+    range.named = 0;
+    range.offset = 5;
+    range.extent = 8;
+    range.length = 3;
+    assert(truncate("input", 7) == 0);
+    remaining = 6;
+    budget.per_read = 6;
+    assert(mizume_file_fold_status(NULL, &budget, &range, &sum, sum_bytes, 2, NULL) == io_error);
+    assert(remaining == 4 && lseek(fd, 0, SEEK_CUR) == 4 && descriptors == 1);
+    assert(track_close(fd) == 0);
+    const int restore = track_open("input", O_WRONLY);
+    assert(restore >= 0 && pwrite(restore, "s", 1, 7) == 1 && track_close(restore) == 0);
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
-    if (strcmp(argv[1], "validated_transform") == 0) {
+    const int range_reader = strcmp(argv[1], "range_reader") == 0;
+    if (range_reader) check_range_reader();
+    if (range_reader || strcmp(argv[1], "validated_transform") == 0) {
         size_t count = 0;
         struct transform_plan plan = {
             .transform = copy_and_count, .max_output = 8, .bytes_per_step = 1,
@@ -452,6 +496,7 @@ int main(int argc, char **argv) {
     for (phase, expected) in [
         ("success", 0),
         ("validated_transform", 0),
+        ("range_reader", 0),
         ("interrupted_read", 0),
         ("short_read", 0),
         ("read_failure", 74),

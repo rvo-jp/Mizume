@@ -2242,14 +2242,19 @@ c_done_{id}:
         let offset = self.expression(range.offset);
         let length = self.expression(range.length);
         let (extent, budget) = self.file_range_binding(input);
-        let ty = "{ i32, i64, i64, i64 }";
+        let named = u8::from(matches!(
+            self.graph.nodes[&input],
+            Node::WithFileInput { artifact: None, .. }
+        ));
+        let ty = "{ i32, i32, i64, i64, i64 }";
         writeln!(self.allocas, "  %fold_input_range_{id} = alloca {ty}").unwrap();
         writeln!(
             self.body,
             r#"  %fold_range_file_{id} = insertvalue {ty} poison, i32 %range_fd_{input}, 0
-  %fold_range_extent_{id} = insertvalue {ty} %fold_range_file_{id}, i64 %param_{extent}, 1
-  %fold_range_offset_{id} = insertvalue {ty} %fold_range_extent_{id}, i64 {offset}, 2
-  %fold_range_length_{id} = insertvalue {ty} %fold_range_offset_{id}, i64 {length}, 3
+  %fold_range_named_{id} = insertvalue {ty} %fold_range_file_{id}, i32 {named}, 1
+  %fold_range_extent_{id} = insertvalue {ty} %fold_range_named_{id}, i64 %param_{extent}, 2
+  %fold_range_offset_{id} = insertvalue {ty} %fold_range_extent_{id}, i64 {offset}, 3
+  %fold_range_length_{id} = insertvalue {ty} %fold_range_offset_{id}, i64 {length}, 4
   store {ty} %fold_range_length_{id}, ptr %fold_input_range_{id}"#
         )
         .unwrap();

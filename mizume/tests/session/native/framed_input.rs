@@ -96,11 +96,7 @@ fn file_folds_find_mixed_frame_boundaries_and_discard_invalid_output() {
     let mixed = [&a[..], &[77, 90, 76, 3], &b[..], &a[..]].concat();
     let input = temp.path().join("input");
     let output = temp.path().join("output");
-    let check_file = |program: &Path, bytes: &[u8], successful: Option<(&str, &[u8])>| {
-        let (status, summary, contents) = successful
-            .map_or((65, "", &b"approved"[..]), |(summary, contents)| {
-                (0, summary, contents)
-            });
+    let run_file = |program: &Path, bytes: &[u8], status, summary: &str, contents: &[u8]| {
         fs::write(&input, bytes).unwrap();
         fs::write(&output, b"approved").unwrap();
         let run = Command::new(program)
@@ -111,6 +107,13 @@ fn file_folds_find_mixed_frame_boundaries_and_discard_invalid_output() {
         assert_eq!(run.status.code(), Some(status), "{run:?}");
         assert_eq!(run.stdout, summary.as_bytes());
         assert_eq!(fs::read(&output).unwrap(), contents);
+    };
+    let check_file = |program: &Path, bytes: &[u8], successful: Option<(&str, &[u8])>| {
+        let (status, summary, contents) = successful
+            .map_or((65, "", &b"approved"[..]), |(summary, contents)| {
+                (0, summary, contents)
+            });
+        run_file(program, bytes, status, summary, contents);
     };
     for (bytes, result) in [
         (&[][..], Some("0")),
@@ -285,45 +288,22 @@ fn file_folds_find_mixed_frame_boundaries_and_discard_invalid_output() {
     session.ok(json!({"op":"commit"}));
     let packed = temp.path().join("convert_inside_package");
     session.ok(json!({"op":"compile","output":packed}));
-    for contents in [
-        mixed.as_slice(),
-        corrupt.as_slice(),
-        &mixed[..mixed.len() - 5],
-    ] {
-        let valid = contents == mixed;
-        let suffix = if contents.len() == mixed.len() {
-            b"trailer".as_slice()
-        } else {
-            &[]
-        };
-        fs::write(&input, [prefix.as_slice(), contents, suffix].concat()).unwrap();
-        fs::write(&output, b"approved").unwrap();
-        let run = Command::new(&packed)
-            .arg(&input)
-            .arg(&output)
-            .output()
-            .unwrap();
-        assert_eq!(
-            run.status.code(),
-            Some(if valid { 0 } else { 65 }),
-            "{run:?}"
-        );
-        assert_eq!(
-            run.stdout,
-            if valid {
-                b"23".as_slice()
-            } else {
-                b"0".as_slice()
-            }
-        );
-        assert_eq!(
-            fs::read(&output).unwrap(),
-            if valid {
-                expected.as_slice()
-            } else {
-                b"approved"
-            }
-        );
-    }
+    let package = |payload: &[u8], tail: &[u8]| [prefix.as_slice(), payload, tail].concat();
+    run_file(&packed, &package(&mixed, b"trailer"), 0, "23", &expected);
+    run_file(
+        &packed,
+        &package(&corrupt, b"trailer"),
+        65,
+        "0",
+        b"approved",
+    );
+    run_file(&packed, &package(&mixed[..17], b""), 65, "0", b"approved");
+
+    session.ok(json!({"op":"begin","revision":6}));
+    session.ok(json!({"op":"replace","id":length,"node":{"kind":"size","value":mixed.len()-1}}));
+    session.ok(json!({"op":"commit"}));
+    let partial = temp.path().join("partial_frame_in_valid_range");
+    session.ok(json!({"op":"compile","output":partial}));
+    run_file(&partial, &package(&mixed, b"trailer"), 65, "0", b"approved");
     session.close();
 }
