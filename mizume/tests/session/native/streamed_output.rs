@@ -582,12 +582,27 @@ fn byte_transforms_distinguish_predicate_rejection_from_capacity() {
         &mut session,
         "deliver",
         json!({"revision":0,"output":"copy-checked",
-        "edits":[{"op":"assemble_component","component":"observed.component.json"}]}),
+        "edits":[{"op":"assemble_component","component":"observed.component.json","symbols":[20,23]}]}),
     );
     assert!(!failed, "{output}");
     assert_eq!(
         output["verified_requirements"].as_array().unwrap().len(),
         cases.len()
+    );
+    let ids = &output["refactorings"][0]["assembled_component"]["symbols"];
+    let saved: Value =
+        serde_json::from_slice(&fs::read(root.join("project.spg.json")).unwrap()).unwrap();
+    let mut fold = saved["nodes"][ids["23"].as_u64().unwrap().to_string()].clone();
+    fold["output"]["rejected_state"] = ids["20"].clone();
+    let (failed, rejected) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,
+        "edits":[{"op":"replace","id":ids["23"],"node":fold}]}),
+    );
+    assert!(
+        failed && diagnostic(&rejected, "invalid_rejected_byte_state"),
+        "{rejected}"
     );
     session.close();
 }

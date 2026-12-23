@@ -8,9 +8,7 @@ use crate::{
         Graph, Id, LineCapture, LinePart, Node, PairedLineInput, PairedLineOrder,
         PairedLineOutcome, PairedLineProjection, Type,
     },
-    native::lower::{
-        FOLD_DATA_ERROR, FOLD_REJECTED, FieldLayout, FileFoldCode, Function, llvm_type,
-    },
+    native::lower::{FieldLayout, FileFoldCode, Function, fold_rejection_status, llvm_type},
 };
 use order::OrderContext;
 use std::{borrow::Cow, collections::BTreeMap, fmt::Write};
@@ -375,11 +373,7 @@ pub(in crate::native::lower) fn emit(
         && let Some(reject) = output.reject_when
     {
         let reject = advancing.expression(reject);
-        let rejection = if output.rejected_state.is_some() {
-            FOLD_REJECTED
-        } else {
-            FOLD_DATA_ERROR
-        };
+        let rejection = fold_rejection_status(output.rejected_state.is_some());
         writeln!(advancing.body,
             "  br i1 {reject}, label %reject, label %advance_rows\nreject:\n  ret i32 {rejection}\nadvance_rows:").unwrap();
     }

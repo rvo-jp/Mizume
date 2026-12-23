@@ -4,7 +4,9 @@ use crate::{
         FileTransform, Graph, Id, LineBoundary, LineFallback, LineIndexCollection, LineIndexProbe,
         LineInput, LinePart, Node, Type,
     },
-    native::lower::{FOLD_REJECTED, FieldLayout, FileFoldCode, Function, byte_constant, llvm_type},
+    native::lower::{
+        FieldLayout, FileFoldCode, Function, byte_constant, fold_rejection_status, llvm_type,
+    },
 };
 use std::{borrow::Cow, collections::BTreeMap, fmt::Write};
 
@@ -314,11 +316,7 @@ fn emit_index_collection(
     let captures = context.load();
     let observed = context.observe(line);
     let observations = line_observations(line, &view);
-    let rejected = if collection.rejected_state.is_some() {
-        FOLD_REJECTED
-    } else {
-        65
-    };
+    let rejected = fold_rejection_status(collection.rejected_state.is_some());
 
     if let Some(reject) = collection.reject_when {
         let reject = code.expression(reject);
@@ -566,11 +564,7 @@ fn emit_selection(
     let captures = context.load();
     let observed = context.observe(line);
     let observations = line_observations(line, &view);
-    let rejection_code = if output.rejected_state.is_some() {
-        FOLD_REJECTED
-    } else {
-        65
-    };
+    let rejection_code = fold_rejection_status(output.rejected_state.is_some());
     if let Some(reject) = output.reject_when {
         let reject = code.expression(reject);
         writeln!(

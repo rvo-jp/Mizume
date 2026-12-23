@@ -186,11 +186,7 @@ entry:
     let observes_rejection = output
         .as_ref()
         .is_some_and(|output| output.rejected_state.is_some());
-    let refusal = if observes_rejection {
-        super::FOLD_REJECTED
-    } else {
-        super::FOLD_DATA_ERROR
-    };
+    let refusal = super::fold_rejection_status(observes_rejection);
     if let Some(output) = output {
         let mut emit = Function::new(graph, fields, None, FileFoldCode::default());
         emit_bytes(&mut emit, &output.on_byte);

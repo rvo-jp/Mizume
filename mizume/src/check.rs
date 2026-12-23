@@ -5450,10 +5450,15 @@ impl Checker<'_> {
                                 observed == counts.kept || observed == counts.skipped
                             }))
                     {
+                        let code = if line.is_none() && block.is_none() {
+                            "invalid_rejected_byte_state"
+                        } else {
+                            "invalid_rejected_line_state"
+                        };
                         self.analysis.error(
-                            "invalid_rejected_line_state",
+                            code,
                             id,
-                            "use a distinct mutable state binding, a rejection condition, and a status or typed outcome",
+                            "use a rejection condition, a status and a distinct mutable variable of the fold's state type",
                         );
                     }
                     if let Some(validation) = &output.validation {

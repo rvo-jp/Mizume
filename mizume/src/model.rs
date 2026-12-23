@@ -959,6 +959,9 @@ pub struct FileTransform {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reject_when: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        description = "On reject_when or accept rejection, save the fold state to a distinct mutable local of that type. Requires status. Capacity, I/O and independent validation failures leave it unchanged."
+    )]
     pub rejected_state: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accept: Option<Id>,

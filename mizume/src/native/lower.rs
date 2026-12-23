@@ -35,6 +35,15 @@ use std::{
 // This callback code crosses the private file runner ABI and is normalized to 65.
 const FOLD_REJECTED: i32 = -1;
 const FOLD_DATA_ERROR: i32 = 65;
+
+fn fold_rejection_status(observed: bool) -> i32 {
+    if observed {
+        FOLD_REJECTED
+    } else {
+        FOLD_DATA_ERROR
+    }
+}
+
 // The bytes_limit result of mizume_file_bytes in file_runtime.c.
 const FILE_BYTES_LIMIT_EXCEEDED: i32 = 3;
 
