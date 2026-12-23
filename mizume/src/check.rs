@@ -2316,6 +2316,12 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             ) => {
                 analysis.error("escaping_artifact_view", child, "lend a sealed artifact to a call or a checked file operation");
             }
+            Some(Node::FileBorrow { .. }) if role == Role::Expression && !(
+                matches!(parent, Node::Call { .. })
+                || matches!(parent, Node::WithFileInput { view: Some(source), .. } if *source == child)
+            ) => {
+                analysis.error("escaping_file_view", child, "lend an open file directly to a call or a read scope");
+            }
             Some(node) if node.role() == role => pending.push((child, depth + 1)),
             Some(_) => analysis.error(
                 "wrong_child_kind",
@@ -2542,6 +2548,9 @@ impl Checker<'_> {
         match (ty, source) {
             (Type::ArtifactView, _) => self.analysis.error(
                 "escaping_artifact_view", function, "use an artifact view without returning it",
+            ),
+            (Type::FileView, _) => self.analysis.error(
+                "escaping_file_view", function, "use a borrowed file without returning it",
             ),
             (Type::LineIndexView(_), _) => self.analysis.error(
                 "escaping_line_index",
@@ -3120,22 +3129,24 @@ impl Checker<'_> {
                 Node::WithFileInput {
                     path,
                     artifact,
+                    view,
                     relative,
                     extent,
                     body,
                 } => {
-                    match (path, artifact, relative) {
-                        (Some(path), None, None) => self.expect(*path, Type::Path, scope),
-                        (None, None, Some(relative)) => {
+                    match (path, artifact, view, relative) {
+                        (Some(path), None, None, None) => self.expect(*path, Type::Path, scope),
+                        (None, None, None, Some(relative)) => {
                             self.check_relative_source(statement, relative, scope);
                         }
-                        (None, Some(artifact), None) => {
+                        (None, Some(artifact), None, None) => {
                             self.expect(*artifact, Type::ArtifactView, scope)
                         }
+                        (None, None, Some(view), None) => self.expect(*view, Type::FileView, scope),
                         _ => self.analysis.error(
                             "conflicting_file_inputs",
                             statement,
-                            "choose one path, artifact view, or approved directory-relative file",
+                            "choose one named input, file view, or artifact view",
                         ),
                     }
                     let Node::Parameter { name, ty, .. } = &self.graph.nodes[extent] else {
@@ -3456,14 +3467,20 @@ impl Checker<'_> {
     }
 
     fn check_file_range(&mut self, at: Id, range: &FileInputRange, scope: &Scope) {
-        if !matches!(
-            scope.bindings.get(&range.input),
-            Some(Binding::FileInput | Binding::ArtifactReader)
-        ) {
-            self.out_of_scope(at, range.input);
-        }
+        self.expect_file_reader(at, range.input, scope);
         self.expect(range.offset, Type::Size, scope);
         self.expect(range.length, Type::Size, scope);
+    }
+
+    fn expect_file_reader(&mut self, at: Id, input: Id, scope: &Scope) -> bool {
+        if matches!(
+            scope.bindings.get(&input),
+            Some(Binding::FileInput | Binding::ArtifactReader)
+        ) {
+            return true;
+        }
+        self.out_of_scope(at, input);
+        false
     }
 
     fn expect_mutable_buffer(&mut self, at: Id, buffer: Id, scope: &Scope) -> Option<Type> {
@@ -4742,6 +4759,9 @@ impl Checker<'_> {
                     None
                 }
             }
+            Node::FileBorrow { input } => self
+                .expect_file_reader(id, *input, scope)
+                .then_some(Type::FileView),
             Node::ByteAt { buffer, index } => {
                 self.expect(*index, Type::I32, scope);
                 self.expect_buffer(id, *buffer, scope)

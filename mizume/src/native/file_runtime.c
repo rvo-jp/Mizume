@@ -669,7 +669,6 @@ static ssize_t read_at(int fd, unsigned char *buffer, size_t length, uint64_t of
 
 struct fold_input_range {
     int32_t fd;
-    int32_t named;
     uint64_t extent;
     uint64_t offset;
     uint64_t length;
@@ -698,8 +697,7 @@ static int open_fold_reader(const char *path, struct read_budget *budget,
     }
     if (range->extent > INT64_MAX || range->offset > range->extent
             || range->length > range->extent - range->offset || range->length > SIZE_MAX
-            || ((range->named || budget != NULL)
-                && range->length > available_budget(budget, SIZE_MAX))) {
+            || (budget != NULL && range->length > available_budget(budget, SIZE_MAX))) {
         return bad_data;
     }
     reader->fd = range->fd;

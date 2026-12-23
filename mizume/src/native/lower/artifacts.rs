@@ -1,4 +1,4 @@
-use super::{Function, llvm_type};
+use super::Function;
 use crate::model::{Id, Node, Type};
 use std::fmt::Write;
 
@@ -12,43 +12,6 @@ impl Function<'_> {
             Node::WithArtifact { .. } => format!("%artifact_{artifact}"),
             _ => unreachable!("checked artifact writer"),
         }
-    }
-
-    fn unpack_artifact_view(
-        &mut self,
-        id: Id,
-        source: &str,
-        prefix: &str,
-        extent: std::fmt::Arguments<'_>,
-    ) {
-        let ty = llvm_type(Type::ArtifactView);
-        writeln!(
-            self.body,
-            r#"  %{prefix}_fd_{id} = extractvalue {ty} {source}, 0
-  %{extent} = extractvalue {ty} {source}, 1
-  %{prefix}_budget_{id} = extractvalue {ty} {source}, 2"#
-        )
-        .unwrap();
-    }
-
-    pub(super) fn with_artifact_input(&mut self, id: Id, source: Id, extent: Id, body: Id) {
-        let source = self.expression(source);
-        self.unpack_artifact_view(id, &source, "range", format_args!("param_{extent}"));
-        self.block(body);
-    }
-
-    pub(super) fn artifact_borrow(&mut self, id: Id, artifact: Id) {
-        let Node::WithArtifact { extent, .. } = self.graph.nodes[&artifact] else {
-            unreachable!("checked artifact reader");
-        };
-        let ty = llvm_type(Type::ArtifactView);
-        writeln!(
-            self.body,
-            r#"  %loan_fd_{id} = insertvalue {ty} poison, i32 %range_fd_{artifact}, 0
-  %loan_extent_{id} = insertvalue {ty} %loan_fd_{id}, i64 %param_{extent}, 1
-  %v_{id} = insertvalue {ty} %loan_extent_{id}, ptr null, 2"#
-        )
-        .unwrap();
     }
 
     pub(super) fn with_artifact(&mut self, id: Id) {
@@ -116,7 +79,7 @@ artifact_failure_{id}:
         let source = self.expression(source);
         let offset = self.expression(offset);
         let length = self.expression(length);
-        self.unpack_artifact_view(id, &source, "copy", format_args!("copy_extent_{id}"));
+        self.unpack_input_view(id, &source, "copy", format_args!("copy_extent_{id}"));
         writeln!(self.body,
             "  call void @mizume_artifact_append_range(ptr {artifact}, i32 %copy_fd_{id}, ptr %copy_budget_{id}, i64 %copy_extent_{id}, i64 {offset}, i64 {length})").unwrap();
     }

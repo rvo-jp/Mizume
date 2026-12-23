@@ -39,6 +39,7 @@
 - `seal_bytes` の `buffer` に局所バッファを指定し、`owned_bytes` の戻り式として使う。`with_bytes` の `value` に呼び出しを置き、`body` 内では `with_bytes` のノードIDを読み取り専用バッファとして指定する。 [確定したバイト列の引渡し](DESIGN.md#確定したバイト列を関数から返す)
 - `with_file_bytes` は取得したバイト列を `body` に提供し、名前の不在と取得不能を専用のブロックで扱う。上限超過も `on_limit` を指定すると同様に扱える。 [ファイル取得と回復](FILE_IO.md#ファイルを取得できなかった理由で処理を選ぶ)
 - `with_file_input` はパスか根の相対名を一度開くか、`artifact_view` を借り、長さと読取りの範囲を `body` に提供する。`byte_buffer` と `fold_file` は `range` にスコープのID、開始位置、長さを指定して読む。 [同じファイルから指定範囲を読む](FILE_IO.md#同じファイルから指定範囲を読む)
+- `file_borrow` は開いた入力を `file_view` として関数へ貸す。利用側は `with_file_input.view` で同じ入力の読み取りスコープを作れる。 [開いた入力を関数に貸す](FILE_IO.md#開いた入力を関数に貸す)
 - `with_artifact` の組み立て中は `append_artifact` と `append_artifact_range` で内容を追加する。`artifact_borrow` は現在の段階に応じた追記または読み取りの権限を貸し出す。`submit_artifact` は完成した成果物を CLI 発行の候補にする。 [非公開の中間成果物](FILE_IO.md#非公開の中間成果物を段階的に作る)
 - `with_directory_input` で指定したパスのディレクトリを開き、その有効範囲にある `byte_buffer.relative` で相対名の通常ファイルを読む。 [範囲と状態](FILE_IO.md#指定された根から相対名で読む)
 - `buffer_view` はバッファを読み取り用または書き込み用に借りる。 [借用したビューを使える場所](DESIGN.md#バイトバッファとファイル)

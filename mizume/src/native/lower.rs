@@ -2,6 +2,7 @@ mod arrays;
 mod artifacts;
 mod binary_records;
 mod file_folds;
+mod file_inputs;
 mod record_projection;
 mod sha256;
 pub(super) mod sums;
@@ -624,7 +625,7 @@ pub(crate) fn llvm_type(ty: Type) -> Cow<'static, str> {
         Type::ByteView | Type::ByteOutput => "{ ptr, i64 }",
         Type::OwnedBytes | Type::ArtifactOutput => "ptr",
         Type::ArrayView(_) => arrays::VIEW_TYPE.into(),
-        Type::ArtifactView => "{ i32, i64, ptr }",
+        Type::ArtifactView | Type::FileView => file_inputs::READ_VIEW_TYPE,
         Type::LineIndexView(_) => "ptr",
         Type::Record(record) | Type::BorrowedRecord(record) => {
             return Cow::Owned(format!("%mizume.record.{record}"));
@@ -1154,31 +1155,19 @@ range_body_{id}:"#
                     extent,
                     body,
                     ..
-                } => {
-                    let path = self.expression(path);
-                    let ty = llvm_type(Type::Path);
-                    writeln!(self.allocas, "  %extent_{id} = alloca i64").unwrap();
-                    writeln!(
-                        self.body,
-                        r#"  %range_path_{id} = extractvalue {ty} {path}, 0
-  %range_budget_{id} = extractvalue {ty} {path}, 1
-  %range_fd_{id} = call i32 @mizume_range_open(ptr %range_path_{id}, ptr %extent_{id})
-  %param_{extent} = load i64, ptr %extent_{id}"#
-                    )
-                    .unwrap();
-                    self.block(body);
-                    writeln!(
-                        self.body,
-                        "  call void @mizume_range_close(i32 %range_fd_{id})"
-                    )
-                    .unwrap();
-                }
+                } => self.with_named_file_input(id, path, extent, body),
                 Node::WithFileInput {
                     artifact: Some(reference),
                     extent,
                     body,
                     ..
-                } => self.with_artifact_input(id, reference, extent, body),
+                }
+                | Node::WithFileInput {
+                    view: Some(reference),
+                    extent,
+                    body,
+                    ..
+                } => self.with_borrowed_input(id, reference, extent, body),
                 Node::WithFileInput {
                     relative: Some(ref relative),
                     extent,
@@ -1432,43 +1421,6 @@ directory_unavailable_{id}:"#
         writeln!(
             self.body,
             "  br label %directory_done_{id}\ndirectory_done_{id}:"
-        )
-        .unwrap();
-    }
-
-    fn with_relative_file_input(
-        &mut self,
-        id: Id,
-        source: &RelativeFileRead,
-        extent: Id,
-        body: Id,
-    ) {
-        let RelativeFileRead {
-            directory,
-            name,
-            length,
-            status,
-        } = *source;
-        let name = self.expression(name);
-        let length = self.expression(length);
-        writeln!(
-            self.body,
-            r#"  %range_name_{id} = extractvalue {{ ptr, i64 }} {name}, 0
-  %range_name_len_{id} = extractvalue {{ ptr, i64 }} {name}, 1
-  %range_fd_{id} = call i32 @mizume_relative_range_open(ptr %directory_{directory}, ptr %range_name_{id}, i64 %range_name_len_{id}, i64 {length}, ptr %slot_{status})
-  %range_available_{id} = icmp sge i32 %range_fd_{id}, 0
-  br i1 %range_available_{id}, label %relative_file_body_{id}, label %relative_file_done_{id}
-relative_file_body_{id}:
-  %range_budget_{id} = getelementptr i8, ptr %directory_budget_{directory}, i64 0
-  %param_{extent} = add i64 {length}, 0"#
-        )
-        .unwrap();
-        self.block(body);
-        writeln!(
-            self.body,
-            r#"  call void @mizume_relative_range_close(i32 %range_fd_{id}, ptr %range_budget_{id}, i64 %param_{extent}, ptr %slot_{status})
-  br label %relative_file_done_{id}
-relative_file_done_{id}:"#
         )
         .unwrap();
     }
@@ -2229,38 +2181,6 @@ c_done_{id}:
         (format!("%{label}_source"), format!("%{label}_limit"))
     }
 
-    fn file_range_binding(&self, input: Id) -> (Id, String) {
-        match self.graph.nodes[&input] {
-            Node::WithFileInput { extent, .. } => (extent, format!("%range_budget_{input}")),
-            Node::WithArtifact { extent, .. } => (extent, "null".to_owned()),
-            _ => unreachable!("the opened input has been checked"),
-        }
-    }
-
-    fn fold_input_range(&mut self, id: Id, range: &FileInputRange) -> String {
-        let input = range.input;
-        let offset = self.expression(range.offset);
-        let length = self.expression(range.length);
-        let (extent, budget) = self.file_range_binding(input);
-        let named = u8::from(matches!(
-            self.graph.nodes[&input],
-            Node::WithFileInput { artifact: None, .. }
-        ));
-        let ty = "{ i32, i32, i64, i64, i64 }";
-        writeln!(self.allocas, "  %fold_input_range_{id} = alloca {ty}").unwrap();
-        writeln!(
-            self.body,
-            r#"  %fold_range_file_{id} = insertvalue {ty} poison, i32 %range_fd_{input}, 0
-  %fold_range_named_{id} = insertvalue {ty} %fold_range_file_{id}, i32 {named}, 1
-  %fold_range_extent_{id} = insertvalue {ty} %fold_range_named_{id}, i64 %param_{extent}, 2
-  %fold_range_offset_{id} = insertvalue {ty} %fold_range_extent_{id}, i64 {offset}, 3
-  %fold_range_length_{id} = insertvalue {ty} %fold_range_offset_{id}, i64 {length}, 4
-  store {ty} %fold_range_length_{id}, ptr %fold_input_range_{id}"#
-        )
-        .unwrap();
-        format!("ptr null, ptr {budget}, ptr %fold_input_range_{id}")
-    }
-
     fn output_path(&mut self, id: Id, path: Id, stdout_on_dash: bool) -> String {
         let path_ty = llvm_type(Type::Path);
         let destination = self.expression(path);
@@ -2694,11 +2614,12 @@ load_done_{id}:
             }
             Node::ArrayLen { array } => return self.array_length(*array, id),
             Node::ArrayBorrow { array, .. } => self.array_borrow(id, *array),
+            Node::FileBorrow { input } => self.borrow_input_view(id, *input),
             Node::ArtifactBorrow { artifact, writable } => {
                 if *writable {
                     return self.artifact_writer(*artifact);
                 }
-                self.artifact_borrow(id, *artifact);
+                self.borrow_input_view(id, *artifact);
             }
             Node::ByteLen { buffer } => {
                 self.load_buffer(id, *buffer);

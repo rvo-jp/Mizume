@@ -31,6 +31,7 @@ impl OwnedLayouts {
             | Type::ArrayView(_)
             | Type::ArtifactView
             | Type::ArtifactOutput
+            | Type::FileView
             | Type::BorrowedRecord(_)
             | Type::LineIndexView(_) => None,
         }

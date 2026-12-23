@@ -37,6 +37,7 @@ enum Signal {
     CandidateWrite,
     CandidateRead,
     ArtifactWrite,
+    FileViewRead,
     StreamRead,
     StreamWrite,
     StandardOutputWrite,
@@ -79,6 +80,8 @@ pub(crate) struct FunctionEffects {
     pub candidate_read: Option<EffectWitness>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub artifact_write: Option<EffectWitness>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file_view_read: Option<EffectWitness>,
 }
 
 #[derive(Debug)]
@@ -327,6 +330,10 @@ impl EffectIndex {
                 .get(&(function, Signal::CandidateRead))
                 .copied(),
             artifact_write: self.artifact_write(function),
+            file_view_read: self
+                .witnesses
+                .get(&(function, Signal::FileViewRead))
+                .copied(),
             stream_read: self.witnesses.get(&(function, Signal::StreamRead)).copied(),
             stream_write: self
                 .witnesses
@@ -385,6 +392,7 @@ impl EffectIndex {
             && report.candidate_write.is_none()
             && report.candidate_read.is_none()
             && report.artifact_write.is_none()
+            && report.file_view_read.is_none()
             && !self.writes_output(function)
     }
 }
@@ -777,6 +785,7 @@ fn classify(graph: &Graph, node: &Node) -> impl Iterator<Item = (Signal, Option<
                 Node::WithDirectoryInput { path, .. } => {
                     Some((Signal::Effect(FileEffect::ReadRelative), Some(*path)))
                 }
+                Node::WithFileInput { view: Some(_), .. } => Some((Signal::FileViewRead, None)),
                 Node::SaveBytes { path, .. } => {
                     Some((Signal::Effect(FileEffect::Write), Some(*path)))
                 }

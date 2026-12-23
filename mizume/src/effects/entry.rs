@@ -155,6 +155,7 @@ impl EffectScope<'_> {
                 &mut effects.candidate_write,
                 &mut effects.candidate_read,
                 &mut effects.artifact_write,
+                &mut effects.file_view_read,
             ]
             .into_iter()
             .flatten()

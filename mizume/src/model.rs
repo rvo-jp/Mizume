@@ -337,6 +337,7 @@ pub enum Type {
     OwnedBytes,
     ArtifactView,
     ArtifactOutput,
+    FileView,
     ArrayView(Id),
     LineIndexView(LineIndexKind),
     Record(Id),
@@ -2479,6 +2480,8 @@ pub(crate) enum Node {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         artifact: Option<Id>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        view: Option<Id>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         relative: Option<Box<RelativeFileRead>>,
         extent: Id,
         body: Id,
@@ -2733,6 +2736,9 @@ pub(crate) enum Node {
         artifact: Id,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         writable: bool,
+    },
+    FileBorrow {
+        input: Id,
     },
     ByteAt {
         buffer: Id,
@@ -4060,6 +4066,7 @@ macro_rules! node_edges {
             Node::WithFileInput {
                 path,
                 artifact,
+                view,
                 relative,
                 extent,
                 body,
@@ -4069,6 +4076,9 @@ macro_rules! node_edges {
                 }
                 if let Some(artifact) = artifact {
                     $child!(artifact, Expression);
+                }
+                if let Some(view) = view {
+                    $child!(view, Expression);
                 }
                 relative_source_edges!(relative);
                 $child!(extent, Parameter);
@@ -4284,6 +4294,9 @@ macro_rules! node_edges {
                 } else {
                     $reference!(artifact, Binding, read);
                 }
+            }
+            Node::FileBorrow { input } => {
+                $reference!(input, Binding, read);
             }
             Node::ArrayLen { array } => {
                 $reference!(array, Binding);
@@ -4939,6 +4952,7 @@ impl Node {
             | Self::ArrayLen { .. }
             | Self::ArrayBorrow { .. }
             | Self::ArtifactBorrow { .. }
+            | Self::FileBorrow { .. }
             | Self::ByteAt { .. }
             | Self::ByteLen { .. }
             | Self::FoldView { .. }

@@ -422,9 +422,8 @@ static void check_range_reader(void) {
     range.offset = 0;
     range.extent = byte_limit + 1;
     range.length = range.extent;
-    range.named = 1;
-    assert(mizume_file_fold_status(NULL, NULL, &range, &sum, sum_bytes, 2, NULL) == bad_data);
-    range.named = 0;
+    struct read_budget ceiling = {.per_read = byte_limit};
+    assert(mizume_file_fold_status(NULL, &ceiling, &range, &sum, sum_bytes, 2, NULL) == bad_data);
     range.offset = 5;
     range.extent = 8;
     range.length = 3;

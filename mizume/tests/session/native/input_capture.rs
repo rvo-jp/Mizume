@@ -1368,3 +1368,100 @@ fn a_report_can_use_only_the_input_bytes_it_checked() {
     assert!(!temp.path().join("changed").exists());
     session.close();
 }
+#[test]
+fn a_borrowed_file_keeps_identity_and_budget_across_module_calls() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = Session::open(&temp.path().join("loan.spg.json"));
+    session.ok(json!({"op":"begin","revision":0}));
+    let source = session.insert(json!({"kind":"parameter","name":"input","ty":"file_view"}));
+    let view = session.insert(json!({"kind":"read","binding":source}));
+    let hold = session.insert(json!({"kind":"discard","value":view}));
+    let extent = session.insert(json!({"kind":"parameter","name":"extent","ty":"size"}));
+    let count = session.insert(json!({"kind":"parameter","name":"sum","ty":"i32"}));
+    let byte = session.insert(json!({"kind":"parameter","name":"byte","ty":"i32"}));
+    let previous = session.insert(json!({"kind":"read","binding":count}));
+    let input = session.insert(json!({"kind":"read","binding":byte}));
+    let accumulate =
+        session.insert(json!({"kind":"binary","op":"add","left":previous,"right":input}));
+    let offset = session.insert(json!({"kind":"size","value":0}));
+    let length = session.insert(json!({"kind":"size","value":1}));
+    let zero = session.insert(json!({"kind":"i32","value":0}));
+    let scan = session.insert(json!({"kind":"fold_file","range":{"input":hold,
+        "offset":offset,"length":length},"initial":zero,"state":count,"byte":byte,
+        "update":accumulate,"max_buffer_bytes":32}));
+    let initial = session.insert(json!({"kind":"i32","value":0}));
+    let total = session.insert(json!({"kind":"let","name":"result","ty":"i32","value":initial}));
+    let set = session.insert(json!({"kind":"set","binding":total,"value":scan}));
+    let consume = session.insert(json!({"kind":"block","statements":[set]}));
+    session.ok(
+        json!({"op":"replace","id":hold,"node":{"kind":"with_file_input","view":view,
+        "extent":extent,"body":consume}}),
+    );
+    let reader_body = session.insert(json!({"kind":"block","statements":[total,hold]}));
+    let load = session.insert(json!({"kind":"read","binding":total}));
+    let reader = session.insert(
+        json!({"kind":"function","name":"sum_range","params":[source],
+        "body":reader_body,"result":load,"returns":"i32"}),
+    );
+    session
+        .insert(json!({"kind":"module","name":"reader","functions":[reader],"exports":[reader]}));
+
+    let path = session.insert(json!({"kind":"parameter","name":"input","ty":"path"}));
+    let name = session.insert(json!({"kind":"read","binding":path}));
+    let opened = session.insert(json!({"kind":"discard","value":name}));
+    let measure = session.insert(json!({"kind":"parameter","name":"extent","ty":"size"}));
+    let replacement = session.insert(json!({"kind":"byte_buffer","name":"new"}));
+    let fill = session.insert(json!({"kind":"append_text","buffer":replacement,"text":"Z"}));
+    let replace_name = session.insert(json!({"kind":"read","binding":path}));
+    let replace =
+        session.insert(json!({"kind":"save_bytes","buffer":replacement,"path":replace_name}));
+    let first = session.insert(json!({"kind":"file_borrow","input":opened}));
+    let first = session.insert(json!({"kind":"call","function":reader,"args":[first]}));
+    let first = session.insert(json!({"kind":"discard","value":first}));
+    let second = session.insert(json!({"kind":"file_borrow","input":opened}));
+    let second = session.insert(json!({"kind":"call","function":reader,"args":[second]}));
+    let status_value = session.insert(json!({"kind":"i32","value":1}));
+    let status =
+        session.insert(json!({"kind":"let","name":"status","ty":"i32","value":status_value}));
+    let save = session.insert(json!({"kind":"set","binding":status,"value":second}));
+    let inside =
+        session.insert(json!({"kind":"block","statements":[replacement,fill,replace,first,save]}));
+    session.ok(
+        json!({"op":"replace","id":opened,"node":{"kind":"with_file_input","path":name,
+        "extent":measure,"body":inside}}),
+    );
+    let body = session.insert(json!({"kind":"block","statements":[status,opened]}));
+    let result = session.insert(json!({"kind":"read","binding":status}));
+    let entry = session.insert(json!({"kind":"function","name":"main","params":[path],
+        "body":body,"result":result,"returns":"i32"}));
+    session.ok(json!({"op":"set_entry","entry":entry}));
+    session.ok(json!({"op":"commit"}));
+    let run = |session: &mut Session, name, before: &[u8], expected| {
+        let binary = temp.path().join(name);
+        let source = temp.path().join("input");
+        fs::write(&source, before).unwrap();
+        session.ok(json!({"op":"compile","output":binary}));
+        let output = Command::new(binary).arg(&source).output().unwrap();
+        assert_eq!(output.status.code(), Some(expected), "{output:?}");
+        assert_eq!(fs::read(source).unwrap(), b"Z");
+    };
+    run(&mut session, "identity", b"old", i32::from(b'o'));
+    session.ok(json!({"op":"begin","revision":1}));
+    let budget = session.insert(
+        json!({"kind":"requirement","retained":true,"targets":[entry],
+        "statement":"Both loans share the original one-byte budget",
+        "file_read_limits":[{"parameter":path,"scope":"per_invocation","max_bytes":1}]}),
+    );
+    session.ok(json!({"op":"commit"}));
+    run(&mut session, "shared_budget", b"old", 65);
+
+    session.ok(json!({"op":"begin","revision":2}));
+    session.ok(json!({"op":"set_requirement_retained","id":budget,"retained":false}));
+    session.ok(json!({"op":"remove","id":budget}));
+    const OVERSIZE: usize = 8 * 1024 * 1024 + 1;
+    session.ok(json!({"op":"replace","id":length,"node":{"kind":"size","value":OVERSIZE}}));
+    session.ok(json!({"op":"commit"}));
+    run(&mut session, "default_limit", &vec![0; OVERSIZE], 65);
+    session.close();
+}
