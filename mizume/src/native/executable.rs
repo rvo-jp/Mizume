@@ -76,6 +76,8 @@ impl Code {
                         node,
                         Node::WithFileInput { .. }
                             | Node::WithArtifact { .. }
+                            | Node::BuildArtifact { .. }
+                            | Node::WithArtifactValue { .. }
                             | Node::FoldFile { .. }
                             | Node::FoldLinePair { .. }
                     )

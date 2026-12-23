@@ -814,6 +814,7 @@ fn classify(graph: &Graph, node: &Node) -> impl Iterator<Item = (Signal, Option<
             (matches!(
                 node,
                 Node::WithArtifact { .. }
+                    | Node::BuildArtifact { .. }
                     | Node::AppendArtifact { .. }
                     | Node::AppendArtifactRange { .. }
             ) || matches!(destination, Some(FoldDestination::Artifact(_))))

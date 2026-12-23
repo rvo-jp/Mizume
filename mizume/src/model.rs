@@ -342,6 +342,7 @@ pub enum Type {
     ByteView,
     ByteOutput,
     OwnedBytes,
+    OwnedArtifact,
     ArtifactView,
     ArtifactOutput,
     FileView,
@@ -2565,6 +2566,17 @@ pub(crate) enum Node {
         status: Id,
         on_failure: Id,
     },
+    BuildArtifact {
+        #[serde(with = "size_value")]
+        #[schemars(with = "size_value::Wire")]
+        max_bytes: u64,
+        build: Id,
+    },
+    WithArtifactValue {
+        value: Id,
+        extent: Id,
+        body: Id,
+    },
     WithDirectoryInput {
         path: Id,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4191,6 +4203,18 @@ macro_rules! node_edges {
                 $child!(status, Parameter);
                 $child!(on_failure, Block);
             }
+            Node::BuildArtifact { build, .. } => {
+                $child!(build, Block);
+            }
+            Node::WithArtifactValue {
+                value,
+                extent,
+                body,
+            } => {
+                $child!(value, Expression);
+                $child!(extent, Parameter);
+                $child!(body, Block);
+            }
             Node::AppendArtifact { artifact, view } => {
                 $reference!(artifact, Binding);
                 $child!(view, Expression);
@@ -4995,6 +5019,7 @@ impl Node {
             | Self::ForRange { .. }
             | Self::WithFileInput { .. }
             | Self::WithArtifact { .. }
+            | Self::WithArtifactValue { .. }
             | Self::WithBytes { .. }
             | Self::WithFileBytes { .. }
             | Self::WithDirectoryInput { .. }
@@ -5057,6 +5082,7 @@ impl Node {
             | Self::Binary { .. }
             | Self::Call { .. }
             | Self::SealBytes { .. }
+            | Self::BuildArtifact { .. }
             | Self::UnsafeCCall { .. }
             | Self::Hole { .. } => Role::Expression,
             Self::PolicyPathDefinition { .. } => Role::PolicyPathDefinition,

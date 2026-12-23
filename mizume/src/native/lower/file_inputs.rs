@@ -164,7 +164,9 @@ relative_file_done_{id}:"#
                 };
                 (*extent, base, format!("%range_budget_{input}"))
             }
-            Node::WithArtifact { extent, .. } => (*extent, "0".to_owned(), "null".to_owned()),
+            Node::WithArtifact { extent, .. } | Node::WithArtifactValue { extent, .. } => {
+                (*extent, "0".to_owned(), "null".to_owned())
+            }
             _ => unreachable!("the opened input has been checked"),
         };
         ReadBinding {

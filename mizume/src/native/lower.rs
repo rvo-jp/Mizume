@@ -278,6 +278,7 @@ pub(crate) fn functions<'a>(
     let mut uses_line_index = false;
     let mut uses_file_ranges = false;
     let mut uses_artifacts = false;
+    let mut builds_owned_artifacts = false;
     let mut uses_directory_input = false;
     let mut uses_blocks = false;
     let mut uses_dash_paths = false;
@@ -294,7 +295,11 @@ pub(crate) fn functions<'a>(
             Node::WithFileInput { .. } => {
                 uses_file_ranges = true;
             }
-            Node::WithArtifact { .. } => uses_artifacts = true,
+            Node::WithArtifact { .. } | Node::WithArtifactValue { .. } => uses_artifacts = true,
+            Node::BuildArtifact { .. } => {
+                uses_artifacts = true;
+                builds_owned_artifacts = true;
+            }
             Node::WithDirectoryInput { .. } => {
                 uses_directory_input = true;
             }
@@ -485,7 +490,7 @@ pub(crate) fn functions<'a>(
     if uses_arrays {
         module.push_str("declare ptr @malloc(i64)\ndeclare void @free(ptr)\n");
     }
-    if uses_arrays || checks_array_bounds {
+    if uses_arrays || checks_array_bounds || builds_owned_artifacts {
         writeln!(
             module,
             "declare void @{}(i32) noreturn",
@@ -625,6 +630,7 @@ pub(crate) fn llvm_type(ty: Type) -> Cow<'static, str> {
         Type::Path => "{ ptr, ptr }",
         Type::ByteView | Type::ByteOutput => "{ ptr, i64 }",
         Type::OwnedBytes | Type::ArtifactOutput => "ptr",
+        Type::OwnedArtifact => "{ ptr, i32, i64 }",
         Type::ArrayView(_) => arrays::VIEW_TYPE.into(),
         Type::ArtifactView | Type::FileView => file_inputs::READ_VIEW_TYPE,
         Type::LineIndexView(_) => "ptr",
@@ -1182,6 +1188,11 @@ range_body_{id}:"#
                     ..
                 } => self.with_file_section(id, section, extent, body),
                 Node::WithArtifact { .. } => self.with_artifact(id),
+                Node::WithArtifactValue {
+                    value,
+                    extent,
+                    body,
+                } => self.with_artifact_value(id, value, extent, body),
                 Node::WithDirectoryInput {
                     path,
                     max_read_bytes,
@@ -2645,6 +2656,7 @@ load_done_{id}:
                 )
                 .unwrap();
             }
+            Node::BuildArtifact { max_bytes, build } => self.build_artifact(id, *max_bytes, *build),
             Node::SealBytes { buffer } => {
                 self.load_buffer(id, *buffer);
                 // The caller now owns these bytes. The callee still drops its other buffers.

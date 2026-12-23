@@ -1,5 +1,5 @@
 //! A sum value can be constructed only with the payload of its single chosen variant.
-use super::{Analysis, Checker, OwnedBytesUse, Scope};
+use super::{Analysis, Checker, OwnedValueUse, Scope};
 use crate::model::{Graph, Id, MAX_SUM_VARIANTS, Node, SumArm, Type};
 use std::collections::BTreeSet;
 
@@ -64,7 +64,7 @@ impl Checker<'_> {
         scope: &Scope,
     ) -> Option<Type> {
         if self.graph.owned_bytes_variant(sum).is_some()
-            && self.owned_bytes_use(id, Type::Sum(sum)) != Some(OwnedBytesUse::Return)
+            && self.owned_value_use(id, Type::Sum(sum)) != Some(OwnedValueUse::Return)
         {
             self.analysis.error(
                 "unbound_owned_outcome",

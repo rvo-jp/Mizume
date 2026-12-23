@@ -42,6 +42,7 @@
 - `file_borrow` は開いた入力を `file_view` として関数へ貸す。利用側は `with_file_input.view` で同じ入力の読み取りスコープを作れる。 [開いた入力を関数に貸す](FILE_IO.md#開いた入力を関数に貸す)
 - `with_file_input.section` は親の入力から読み取れる領域を狭める。別の関数へ貸した場合も、先頭位置と長さは選んだ領域を基準にする。 [貸し出す入力を部分領域に絞る](FILE_IO.md#貸し出す入力を部分領域に絞る)
 - `with_artifact` の組み立て中は `append_artifact` と `append_artifact_range` で内容を追加する。`artifact_borrow` は現在の段階に応じた追記または読み取りの権限を貸し出す。`submit_artifact` は完成した成果物を CLI 発行の候補にする。 [非公開の中間成果物](FILE_IO.md#非公開の中間成果物を段階的に作る)
+- `build_artifact` は生成側で作って閉じた成果物を所有値として返す。`with_artifact_value` は受け取った値を読み取りスコープにする。 [完成した成果物を関数から受け取る](FILE_IO.md#完成した成果物を関数から受け取る)
 - `with_directory_input` で指定したパスのディレクトリを開き、その有効範囲にある `byte_buffer.relative` で相対名の通常ファイルを読む。 [範囲と状態](FILE_IO.md#指定された根から相対名で読む)
 - `buffer_view` はバッファを読み取り用または書き込み用に借りる。 [借用したビューを使える場所](DESIGN.md#バイトバッファとファイル)
 - `view_len` は長さを `size` で返す。 `view_slice` は `start` から `end` の手前までの読み取りビューを借りる。無効な範囲は空のビューになる。`view_byte` は範囲外で −1、`view_u32_le` は4バイトを読み取れなければ指定値を返す。`view_find` は `start` 以降で `ranges` のいずれかに含まれる最初の位置を調べる。 `view_find_where` は `byte` 仮引数を持つ純粋な `predicate` が真になる最初の位置を調べる。`view_trim_where` は同じ形の述語を使い、両端の偽の区間を除いた読み取りビューを借りる。範囲を `[[0,31],[34,34]]` の形で1〜16個指定する。`view_equal` は全体または指定した二つの範囲を比較する。`view_compare` は二つのビューを符号なしバイトの辞書順で比較し、左が小さければ −1、等しければ 0、大きければ 1 を返す。片方がもう片方の接頭部の場合は短い方が小さい。`view_write_byte` は添字と値が有効な場合に書き込んで `true` を返す。 [バイト列の借用と操作](DESIGN.md)

@@ -470,3 +470,110 @@ fn scoped_artifacts_stage_large_content_and_deny_reads_after_a_failed_build() {
     }
     session.close();
 }
+
+#[test]
+fn a_sealed_file_result_transfers_ownership_across_modules() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let mut component: serde_json::Value = serde_json::from_str(r#"{
+        "format":1,"entry":27,"nodes":{
+        "1":{"kind":"parameter","name":"source","ty":"path"},
+        "2":{"kind":"read","binding":1},
+        "3":{"kind":"i32","value":0},
+        "4":{"kind":"parameter","name":"state","ty":"i32"},
+        "5":{"kind":"read","binding":4},
+        "6":{"kind":"parameter","name":"block","ty":"byte_view"},
+        "7":{"kind":"fold_file","path":2,"initial":3,"state":4,"update":5,
+            "block":{"binding":6,"width":1024},"max_buffer_bytes":8192,
+            "output":{"artifact":10,"max_bytes":12582912,"copy_input":true}},
+        "8":{"kind":"discard","value":7},
+        "9":{"kind":"block","statements":[8]},
+        "10":{"kind":"build_artifact","max_bytes":10485760,"build":9},
+        "11":{"kind":"block","statements":[]},
+        "12":{"kind":"function","name":"stage_file","params":[1],"body":11,"result":10,"returns":"owned_artifact"},
+        "13":{"kind":"parameter","name":"source","ty":"path"},
+        "14":{"kind":"read","binding":13},
+        "15":{"kind":"call","function":12,"args":[14]},
+        "16":{"kind":"block","statements":[]},
+        "17":{"kind":"function","name":"produce_file","params":[13],"body":16,"result":15,"returns":"owned_artifact"},
+        "18":{"kind":"parameter","name":"source","ty":"path"},
+        "19":{"kind":"read","binding":18},
+        "20":{"kind":"call","function":17,"args":[19]},
+        "21":{"kind":"parameter","name":"size","ty":"size"},
+        "22":{"kind":"with_artifact_value","value":20,"extent":21,"body":24},
+        "23":{"kind":"submit_artifact","artifact":22},
+        "24":{"kind":"block","statements":[23]},
+        "25":{"kind":"block","statements":[22]},
+        "26":{"kind":"i32","value":0},
+        "27":{"kind":"function","name":"publish_file","params":[18],"body":25,"result":26,"returns":"i32"},
+        "28":{"kind":"parameter","name":"destination","ty":"path"},
+        "29":{"kind":"command_line","entry":27,"output":28,"help":"Usage: publish-file SOURCE OUTPUT"},
+        "30":{"kind":"module","name":"staging","functions":[12],"exports":[12]},
+        "31":{"kind":"module","name":"forwarding","functions":[17],"exports":[17]},
+        "32":{"kind":"requirement","statement":"The producer owns the staging limit and the entry owns publication",
+            "targets":[27],"retained":true,"file_read_limits":[{"parameter":18,"max_bytes":12582912}],
+            "publish_output_on_success":{"destination":28,"protect_inputs":[18],"regular_destination":true}},
+        "33":{"kind":"requirement","statement":"Publish the exact input","targets":[27],"retained":true,"exit_code":0,
+            "argv":["source","output"],"files":{"setup":{"source":"a test"},"expect":{"output":"a test"}}}
+    }}"#).unwrap();
+    fs::write(
+        root.join("artifact.component.json"),
+        serde_json::to_vec(&component).unwrap(),
+    )
+    .unwrap();
+    let mut session = Session::open_as("mcp", &root.join("project.spg.json"));
+    initialize(&mut session, "2025-11-25");
+    let (failed, result) = tool(
+        &mut session,
+        "deliver",
+        json!({"revision":0,"output":"publish-file",
+        "edits":[{"op":"assemble_component","component":"artifact.component.json"}]}),
+    );
+    assert!(!failed, "{result}");
+
+    let mut bytes: Vec<_> = (0..256_u16)
+        .map(|n| n as u8)
+        .collect::<Vec<_>>()
+        .repeat(36_000);
+    let run = |data: &[u8]| {
+        fs::write(root.join("source"), data).unwrap();
+        Command::new(root.join("publish-file"))
+            .current_dir(root)
+            .args(["source", "output"])
+            .output()
+            .unwrap()
+    };
+    let success = run(&bytes);
+    assert!(success.status.success(), "{success:?}");
+    assert_eq!(fs::read(root.join("output")).unwrap(), bytes);
+    let prior = bytes.clone();
+    bytes.resize(11 << 20, 0);
+    let overflow = run(&bytes);
+    assert_eq!(overflow.status.code(), Some(65), "{overflow:?}");
+    assert_eq!(fs::read(root.join("output")).unwrap(), prior);
+    session.close();
+
+    component["nodes"]["22"] = json!({"kind":"discard","value":20});
+    for id in ["21", "23", "24"] {
+        component["nodes"].as_object_mut().unwrap().remove(id);
+    }
+    fs::write(
+        root.join("discard.component.json"),
+        serde_json::to_vec(&component).unwrap(),
+    )
+    .unwrap();
+    let mut invalid = Session::open_as("mcp", &root.join("invalid.spg.json"));
+    initialize(&mut invalid, "2025-11-25");
+    let (failed, rejected) = tool(
+        &mut invalid,
+        "apply",
+        json!({"revision":0,
+        "edits":[{"op":"assemble_component","component":"discard.component.json"}]}),
+    );
+    assert!(
+        failed && diagnostic(&rejected, "unbound_owned_artifact"),
+        "{rejected}"
+    );
+    invalid.close();
+}

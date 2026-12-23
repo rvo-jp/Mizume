@@ -2432,7 +2432,7 @@ enum Binding {
 }
 
 #[derive(PartialEq, Eq)]
-enum OwnedBytesUse {
+enum OwnedValueUse {
     Return,
     Scope,
 }
@@ -2526,6 +2526,10 @@ impl Checker<'_> {
                     if *ty == Type::OwnedBytes {
                         self.analysis.error("owned_bytes_parameter", param,
                             "pass a read-only byte view to a function or acquire an owned result in with_bytes");
+                    }
+                    if *ty == Type::OwnedArtifact {
+                        self.analysis.error("owned_artifact_parameter", param,
+                            "pass a read-only artifact view or receive ownership from a function result");
                     }
                     let binding = match *ty {
                         Type::LineIndexView(kind) => Binding::LineIndex(kind),
@@ -2745,6 +2749,10 @@ impl Checker<'_> {
                             statement,
                             "pass a line index directly as a read-only function argument",
                         );
+                    }
+                    if *ty == Type::OwnedArtifact {
+                        self.analysis.error("stored_owned_artifact", statement,
+                            "use the owned artifact directly as a returned result or in with_artifact_value");
                     }
                     self.stored_value(*value, *ty, scope);
                     scope.bindings.insert(
@@ -3208,28 +3216,21 @@ impl Checker<'_> {
                     status,
                     on_failure,
                 } => {
-                    if *max_bytes > i64::MAX as u64 {
-                        self.analysis.error(
-                            "invalid_artifact_limit",
-                            statement,
-                            "use a maximum size that fits in a signed file offset",
-                        );
-                    }
+                    self.check_artifact_limit(statement, *max_bytes);
                     scope.bindings.insert(statement, Binding::ArtifactWriter);
                     self.nested_block(*build, scope);
-                    scope.bindings.insert(statement, Binding::ArtifactReader);
-                    self.check_read_parameter(
-                        *extent,
-                        Type::Size,
-                        "invalid_artifact_extent",
-                        scope,
-                    );
-                    self.nested_block(*body, scope);
-                    scope.bindings.remove(extent);
-                    scope.bindings.remove(&statement);
+                    self.check_artifact_read(statement, *extent, *body, scope);
                     self.check_read_parameter(*status, Type::I32, "invalid_artifact_status", scope);
                     self.nested_block(*on_failure, scope);
                     scope.bindings.remove(status);
+                }
+                Node::WithArtifactValue {
+                    value,
+                    extent,
+                    body,
+                } => {
+                    self.expect(*value, Type::OwnedArtifact, scope);
+                    self.check_artifact_read(statement, *extent, *body, scope);
                 }
                 Node::WithDirectoryInput {
                     path,
@@ -3482,6 +3483,24 @@ impl Checker<'_> {
         }
     }
 
+    fn check_artifact_limit(&mut self, id: Id, max_bytes: u64) {
+        if max_bytes > i64::MAX as u64 {
+            self.analysis.error(
+                "invalid_artifact_limit",
+                id,
+                "use a maximum size that fits in a signed file offset",
+            );
+        }
+    }
+
+    fn check_artifact_read(&mut self, id: Id, extent: Id, body: Id, scope: &mut Scope) {
+        scope.bindings.insert(id, Binding::ArtifactReader);
+        self.check_read_parameter(extent, Type::Size, "invalid_artifact_extent", scope);
+        self.nested_block(body, scope);
+        scope.bindings.remove(&extent);
+        scope.bindings.remove(&id);
+    }
+
     fn expect_artifact_writer(&mut self, at: Id, artifact: Id, scope: &Scope) -> bool {
         if matches!(scope.bindings.get(&artifact), Some(Binding::ArtifactWriter)) {
             return true;
@@ -3524,24 +3543,29 @@ impl Checker<'_> {
         }
     }
 
-    fn owned_bytes_use(&self, mut expression: Id, mut ty: Type) -> Option<OwnedBytesUse> {
+    fn owned_value_use(&self, mut expression: Id, mut ty: Type) -> Option<OwnedValueUse> {
         for _ in 0..MAX_DEPTH {
             let parent = self.graph.incoming().parent(expression)?;
             match self.graph.nodes[&parent] {
                 Node::Function {
                     result, returns, ..
                 } if result == expression && returns == ty => {
-                    return Some(OwnedBytesUse::Return);
+                    return Some(OwnedValueUse::Return);
                 }
                 Node::WithBytes { value, .. } if value == expression && ty == Type::OwnedBytes => {
-                    return Some(OwnedBytesUse::Scope);
+                    return Some(OwnedValueUse::Scope);
+                }
+                Node::WithArtifactValue { value, .. }
+                    if value == expression && ty == Type::OwnedArtifact =>
+                {
+                    return Some(OwnedValueUse::Scope);
                 }
                 Node::MatchSum { sum, value, .. }
                     if value == expression
                         && ty == Type::Sum(sum)
                         && self.graph.owned_bytes_variant(sum).is_some() =>
                 {
-                    return Some(OwnedBytesUse::Scope);
+                    return Some(OwnedValueUse::Scope);
                 }
                 Node::SumValue {
                     sum,
@@ -3558,7 +3582,7 @@ impl Checker<'_> {
                     when_false,
                     returns,
                     ..
-                } if matches!(ty, Type::OwnedBytes | Type::Sum(_))
+                } if matches!(ty, Type::OwnedBytes | Type::OwnedArtifact | Type::Sum(_))
                     && returns == ty
                     && [when_true, when_false].contains(&expression) => {}
                 _ => return None,
@@ -4618,8 +4642,16 @@ impl Checker<'_> {
                         .map(|_| Type::ByteView)
                 }
             }
+            Node::BuildArtifact { max_bytes, build } => {
+                self.check_artifact_limit(id, *max_bytes);
+                self.check_owned_artifact_use(id);
+                let mut scope = scope.clone();
+                scope.bindings.insert(id, Binding::ArtifactWriter);
+                self.nested_block(*build, &mut scope);
+                Some(Type::OwnedArtifact)
+            }
             Node::SealBytes { buffer } => {
-                if self.owned_bytes_use(id, Type::OwnedBytes) != Some(OwnedBytesUse::Return) {
+                if self.owned_value_use(id, Type::OwnedBytes) != Some(OwnedValueUse::Return) {
                     self.analysis.error(
                         "unbound_owned_bytes",
                         id,
@@ -5540,7 +5572,11 @@ impl Checker<'_> {
                     || returns.is_read_only_borrow()
                     || matches!(
                         returns,
-                        Type::Path | Type::OwnedBytes | Type::Record(_) | Type::Sum(_)
+                        Type::Path
+                            | Type::OwnedBytes
+                            | Type::OwnedArtifact
+                            | Type::Record(_)
+                            | Type::Sum(_)
                     ))
                 {
                     self.analysis.error(
@@ -5717,6 +5753,16 @@ impl Checker<'_> {
         }
     }
 
+    fn check_owned_artifact_use(&mut self, id: Id) {
+        if self.owned_value_use(id, Type::OwnedArtifact).is_none() {
+            self.analysis.error(
+                "unbound_owned_artifact",
+                id,
+                "receive the owned artifact in with_artifact_value or return it to the caller",
+            );
+        }
+    }
+
     fn call(
         &mut self,
         id: Id,
@@ -5740,7 +5786,10 @@ impl Checker<'_> {
         };
         let call = args.invocation(params).expect("validated call bindings");
         let args = &call.arguments;
-        if self.graph.can_own_bytes(*returns) && self.owned_bytes_use(id, *returns).is_none() {
+        if *returns == Type::OwnedArtifact {
+            self.check_owned_artifact_use(id);
+        }
+        if self.graph.can_own_bytes(*returns) && self.owned_value_use(id, *returns).is_none() {
             let (code, message) = if matches!(returns, Type::Sum(_)) {
                 (
                     "unbound_owned_outcome",
