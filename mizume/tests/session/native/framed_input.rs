@@ -33,8 +33,12 @@ fn file_folds_find_mixed_frame_boundaries_and_discard_invalid_output() {
         json!({"kind":"binary_record_layout","name":"v3","record":record,
         "width":4,"stamp":[77,90,76,3],"fields":[]}),
     );
+    let mut with_offset = definition(4, 12, 8);
+    with_offset["fields"].as_array_mut().unwrap().push(json!({
+        "field":offset_field,"offset":4,"endian":"little"}));
+    let offset_layout = session.insert(with_offset);
     let layout = session.insert(json!({"kind":"binary_layout_family","name":"frames",
-        "members":[{"layout":old},{"layout":new},{"layout":stamp_only}]}));
+        "members":[{"layout":old},{"layout":new},{"layout":stamp_only},{"layout":offset_layout}]}));
     let decoded =
         session.insert(json!({"kind":"sum_variant","name":"decoded","payload":{"record":record}}));
     let invalid = session.insert(json!({"kind":"sum_variant","name":"invalid"}));
@@ -115,7 +119,7 @@ fn file_folds_find_mixed_frame_boundaries_and_discard_invalid_output() {
         (&mixed[..11], None),
         (&mixed[..13], None),
         (&mixed[..17], None),
-        (&[77, 90, 76, 4, 0, 0, 0, 0][..], None),
+        (&[77, 90, 76, 5, 0, 0, 0, 0][..], None),
     ] {
         check_file(&binary, bytes, result.map(|summary| (summary, bytes)));
     }
@@ -199,11 +203,27 @@ fn file_folds_find_mixed_frame_boundaries_and_discard_invalid_output() {
     let rejected = session.ask(json!({"op":"commit"}));
     assert!(diagnostic(&rejected, "invalid_fold_binding"), "{rejected}");
     session.ok(json!({"op":"rollback"}));
-    session.ok(json!({"op":"begin","revision":3}));
     let output_plan = typed["output"].as_object_mut().unwrap();
     output_plan.remove("copy_input");
     output_plan.insert("encode_layout".to_owned(), new.clone());
     output_plan.insert("max_bytes".to_owned(), json!(80));
+    for (key, value, code) in [
+        ("copy_input", json!(true), "invalid_block_copy"),
+        (
+            "encode_layout",
+            json!(layout),
+            "binary_physical_layout_required",
+        ),
+    ] {
+        session.ok(json!({"op":"begin","revision":3}));
+        let mut invalid = typed.clone();
+        invalid["output"][key] = value;
+        session.ok(json!({"op":"replace","id":fold,"node":invalid}));
+        let rejected = session.ask(json!({"op":"commit"}));
+        assert!(diagnostic(&rejected, code), "{rejected}");
+        session.ok(json!({"op":"rollback"}));
+    }
+    session.ok(json!({"op":"begin","revision":3}));
     session.ok(json!({"op":"replace","id":fold,"node":typed}));
     session.ok(json!({"op":"commit"}));
     let transcode = temp.path().join("convert_framed");
@@ -224,5 +244,28 @@ fn file_folds_find_mixed_frame_boundaries_and_discard_invalid_output() {
     ] {
         check_file(&transcode, bytes, valid.then_some(("23", &expected[..])));
     }
+
+    let unrepresentable = [&a[..], &[77, 90, 76, 4, 1, 0, 0, 0, 8, 0, 0, 0]].concat();
+    check_file(&scan, &unrepresentable, Some(("15", &unrepresentable)));
+    check_file(&transcode, &unrepresentable, None);
+    session.ok(json!({"op":"begin","revision":4}));
+    let initial_status = session.insert(json!({"kind":"i32","value":0}));
+    let status = session.insert(json!({"kind":"let","name":"status","ty":"i32",
+        "value":initial_status}));
+    typed["status"] = status.clone();
+    session.ok(json!({"op":"replace","id":fold,"node":typed}));
+    session.ok(json!({"op":"replace","id":body,"node":{"kind":"block","statements":[status,report,append,show]}}));
+    session.ok(json!({"op":"replace","id":success,"node":{"kind":"read","binding":status}}));
+    session.ok(json!({"op":"commit"}));
+    let with_status = temp.path().join("convert_with_status");
+    session.ok(json!({"op":"compile","output":with_status}));
+    let run = Command::new(&with_status)
+        .arg(&input)
+        .arg(&output)
+        .output()
+        .unwrap();
+    assert_eq!(run.status.code(), Some(65), "{run:?}");
+    assert_eq!(run.stdout, b"0");
+    assert_eq!(fs::read(&output).unwrap(), b"approved");
     session.close();
 }
