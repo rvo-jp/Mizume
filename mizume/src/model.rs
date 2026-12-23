@@ -1222,7 +1222,10 @@ impl PairedKeyError {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PairedLineOutput {
-    pub path: Id,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<Id>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub candidate: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stdout_on_dash: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3674,7 +3677,9 @@ macro_rules! node_edges {
                     ..
                 }) = output
                 {
-                    $child!(path, Expression);
+                    if let Some(path) = path {
+                        $child!(path, Expression);
+                    }
                     if let Some(binding) = stdout_used {
                         $reference!(binding, Binding);
                     }

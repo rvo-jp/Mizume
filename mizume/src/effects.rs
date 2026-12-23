@@ -703,7 +703,8 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
         ),
         _ => (&[][..], None),
     };
-    let candidate = matches!(node, Node::FoldFile { output: Some(output), .. } if output.candidate);
+    let candidate = matches!(node, Node::FoldFile { output: Some(output), .. } if output.candidate)
+        || matches!(node, Node::FoldLinePair { output: Some(output), .. } if output.candidate);
     let checked = !protected.is_empty() || regular_destination.is_some();
     let checked_contents = matches!(
         node,
@@ -739,7 +740,7 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
             left.stdin_max_bytes.is_some() || right.stdin_max_bytes.is_some(),
             output
                 .as_ref()
-                .map(|output| (Some(output.path), output.stdout_on_dash)),
+                .map(|output| (output.path, output.stdout_on_dash)),
         ),
         node => [
             match node {

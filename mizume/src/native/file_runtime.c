@@ -1607,15 +1607,16 @@ static int advance_line_cursor(struct line_cursor *cursor, struct line_boundary 
     return 0;
 }
 
-static int close_line_cursor(struct line_cursor *cursor, int status) {
-    if (cursor->fd >= 0 && close(cursor->fd) != 0 && status == 0) {
+static struct input_scan finish_line_cursor(struct line_cursor *cursor, int status) {
+    int closed = cursor->fd < 0 || close(cursor->fd) == 0;
+    if (!closed && status == 0) {
         status = io_error;
     }
     free(cursor->assembly.pending.data);
     free(cursor->spare_pending.data);
     free(cursor->window);
     free(cursor->spare_window);
-    return status;
+    return (struct input_scan){.status = status, .completed = closed && cursor->eof};
 }
 
 struct line_observation {
@@ -1645,11 +1646,11 @@ static struct input_scan read_cursor_lines(int fd, struct read_budget *budget, s
         decision = visit(context, row.data, row.length,
                          (row.flags & line_terminated) != 0, &observation);
     }
-    status = close_line_cursor(&cursor, status);
-    return (struct input_scan){
-        .status = status == 0 && decision != 1 ? decision : status,
-        .completed = status == 0 && cursor.eof,
-    };
+    struct input_scan input = finish_line_cursor(&cursor, status);
+    if (input.status == 0 && decision != 1) {
+        input.status = decision;
+    }
+    return input;
 }
 
 struct line_scan {
@@ -2549,6 +2550,7 @@ typedef int32_t (*line_pair_step)(void *, const unsigned char *, size_t, int32_t
                                  int32_t, int32_t, struct output_window *, int32_t *);
 
 enum { line_pair_stop = 16 };
+enum line_pair_sink { pair_no_output, pair_output_path, pair_output_candidate };
 
 struct line_pair_options {
     uint32_t history;
@@ -2631,7 +2633,7 @@ int32_t mizume_file_line_pair(const char *left, struct read_budget *left_budget,
                              void *state, line_pair_step step, uint32_t capacity,
                              uint32_t maximum, int32_t exit_on_failure,
                              const char *destination, uint64_t output_limit, uint32_t history,
-                             int32_t ensure_lf, int32_t write_result) {
+                             int32_t ensure_lf, int32_t sink) {
     struct line_cursor cursors[2] = {{.fd = -1}, {.fd = -1}};
     int status = left == NULL && right == NULL
         ? io_error
@@ -2642,8 +2644,8 @@ int32_t mizume_file_line_pair(const char *left, struct read_budget *left_budget,
     struct output_window window;
     struct output_transaction output;
     int writing = 0;
-    if (status == 0 && write_result != 0) {
-        status = prepare_output(&output, destination, 0);
+    if (status == 0 && sink != pair_no_output) {
+        status = prepare_output(&output, destination, sink == pair_output_candidate);
         if (status == 0) {
             window.fd = output.fd;
             window.remaining = output_limit;
@@ -2656,8 +2658,12 @@ int32_t mizume_file_line_pair(const char *left, struct read_budget *left_budget,
         status = process_line_pair(cursors, state, step, writing ? &window : NULL,
                                    (struct line_pair_options){history, ensure_lf});
     }
-    status = close_line_cursor(&cursors[0], status);
-    status = close_line_cursor(&cursors[1], status);
+    const char *paths[2] = {left, right};
+    for (unsigned index = 0; index < 2; ++index) {
+        const struct input_scan input = finish_line_cursor(&cursors[index], status);
+        protect_candidate_input(sink == pair_output_candidate, paths[index], input);
+        status = input.status;
+    }
     if (writing) {
         if (status == 0) {
             status = flush_output_window(&window);

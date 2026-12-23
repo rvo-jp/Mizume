@@ -395,3 +395,93 @@ fn ordered_input_outcomes_separate_key_rejection_from_output_failure() {
     );
     session.close();
 }
+
+#[test]
+fn a_paired_candidate_keeps_publication_and_input_ownership_at_the_cli() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let library = include_bytes!("../../../stdlib/numeric.spg.json");
+    fs::write(root.join("numeric.spg.json"), library).unwrap();
+    let mut component = ordered_pair(library);
+    component["nodes"]["31"]["output"] = json!({
+        "candidate":true,"max_bytes":64,"keep_left":70,"keep_right":71,"ensure_lf":true
+    });
+    component["nodes"]["40"]["params"] = json!([1, 2]);
+    component["nodes"]["39"]["statements"] = json!([15, 72]);
+    for node in [6, 32, 33, 34, 35, 36, 37, 41, 42, 43, 44, 45] {
+        component["nodes"]
+            .as_object_mut()
+            .unwrap()
+            .remove(&node.to_string());
+    }
+    let publication = json!({
+        "70":{"kind":"read","binding":11},
+        "71":{"kind":"if_value","condition":73,"when_true":74,"when_false":75,"returns":"bool"},
+        "72":{"kind":"discard","value":31},
+        "73":{"kind":"read","binding":11},
+        "74":{"kind":"bool","value":false},
+        "75":{"kind":"bool","value":true},
+        "76":{"kind":"command_line","entry":40,"output":3,"help":"Usage: reconcile LEFT RIGHT OUTPUT"},
+        "77":{"kind":"requirement","statement":"Keep either input intact and publish the same result to a file or stdout",
+            "targets":[40],"retained":true,"publish_output_on_success":{
+                "destination":3,"stdout_on_dash":true,"protect_completed_input_reads":true,"regular_destination":true
+            }}
+    });
+    component["nodes"]
+        .as_object_mut()
+        .unwrap()
+        .extend(publication.as_object().unwrap().clone());
+    for (id, destination, right, code, stdout, file) in [
+        (50, "result", "0\n2\n3", 0, "", "-1\n0\n2\n3\n"),
+        (51, "-", "0\n2\n3", 0, "-1\n0\n2\n3\n", "prior\n"),
+        (52, "-", "0\n2\n02", 65, "", "prior\n"),
+    ] {
+        component["nodes"][id.to_string()] = json!({"kind":"requirement",
+            "statement":"Publish the full reconciliation or leave the destination intact",
+            "targets":[40],"retained":true,"argv":["left","right",destination],"exit_code":code,
+            "files":{"setup":{"left":"-1\n2\n","right":right,"result":"prior\n"},
+                     "expect":{"result":file}},
+            "streams":{"stdout":stdout,"stderr":""}});
+    }
+    fs::write(
+        root.join("candidate.component.json"),
+        serde_json::to_vec(&component).unwrap(),
+    )
+    .unwrap();
+    let mut session = Session::open_as("mcp", &root.join("project.spg.json"));
+    initialize(&mut session, "2025-11-25");
+    let (failed, result) = tool(
+        &mut session,
+        "deliver",
+        json!({"revision":0,"output":"reconcile",
+        "edits":[{"op":"assemble_component","component":"candidate.component.json"}]}),
+    );
+    assert!(!failed, "{result}");
+    assert_eq!(result["verified_requirements"].as_array().unwrap().len(), 3);
+    let (failed, contract) = tool(
+        &mut session,
+        "overview",
+        json!({"view":"entry_contract","include_file_paths":true}),
+    );
+    assert!(!failed, "{contract}");
+    assert!(contract["file_effects"]["candidate_write"]["operation"].is_number());
+    session.close();
+
+    fs::write(root.join("left"), b"-1\n2\n").unwrap();
+    fs::write(root.join("right"), b"0\n2\n3").unwrap();
+    for name in ["left", "right"] {
+        fs::hard_link(root.join(name), root.join("alias")).unwrap();
+        let before = fs::read(root.join(name)).unwrap();
+        let rejected = Command::new(root.join("reconcile"))
+            .current_dir(root)
+            .args(["left", "right", "alias"])
+            .output()
+            .unwrap();
+        assert_eq!(rejected.status.code(), Some(65), "{rejected:?}");
+        assert_eq!(rejected.stderr, b"{\"error\":\"output_input_alias\"}\n");
+        assert_eq!(fs::read(root.join(name)).unwrap(), before);
+        assert_eq!(fs::read(root.join("alias")).unwrap(), before);
+        fs::remove_file(root.join("alias")).unwrap();
+    }
+}

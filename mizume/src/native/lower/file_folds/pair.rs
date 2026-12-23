@@ -206,7 +206,10 @@ pub(in crate::native::lower) fn emit_value(code: &mut Function<'_>, id: Id, node
         .map_or(*max_buffer_bytes, |host| host.min(*max_buffer_bytes));
     let may_fail = status.is_some() || outcome.is_some();
     let exits = u8::from(!may_fail);
-    let writing = u8::from(output.is_some());
+    // These values select the line_pair_sink in the file runtime.
+    let sink = output
+        .as_ref()
+        .map_or(0, |output| if output.candidate { 2 } else { 1 });
     let context = PairContext::new(
         code.graph,
         &state_type,
@@ -231,7 +234,10 @@ pub(in crate::native::lower) fn emit_value(code: &mut Function<'_>, id: Id, node
     );
     let (destination, output_limit) = if let Some(output) = output {
         (
-            code.output_path(id, output.path, output.stdout_on_dash),
+            output.path.map_or_else(
+                || "null".to_owned(),
+                |path| code.output_path(id, path, output.stdout_on_dash),
+            ),
             output.max_bytes,
         )
     } else {
@@ -239,7 +245,7 @@ pub(in crate::native::lower) fn emit_value(code: &mut Function<'_>, id: Id, node
     };
     context.initialize(code, id);
     writeln!(code.body,
-        "  store {state_type} {initial}, ptr %fold_state_{id}\n  %file_status_{id} = call i32 @mizume_file_line_pair(ptr {left_source}, ptr {left_budget}, ptr {right_source}, ptr {right_budget}, ptr %fold_state_{id}, ptr @mizume.line_pair.step.{id}, i32 {capacity}, i32 {max_line_bytes}, i32 {exits}, ptr {destination}, i64 {output_limit}, i32 {history}, i32 {ensure_lf}, i32 {writing})"
+        "  store {state_type} {initial}, ptr %fold_state_{id}\n  %file_status_{id} = call i32 @mizume_file_line_pair(ptr {left_source}, ptr {left_budget}, ptr {right_source}, ptr {right_budget}, ptr %fold_state_{id}, ptr @mizume.line_pair.step.{id}, i32 {capacity}, i32 {max_line_bytes}, i32 {exits}, ptr {destination}, i64 {output_limit}, i32 {history}, i32 {ensure_lf}, i32 {sink})"
     ).unwrap();
     let rejected = output.as_ref().and_then(|output| output.rejected_state);
     if let Some(outcome) = outcome {

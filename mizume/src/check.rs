@@ -4967,7 +4967,15 @@ impl Checker<'_> {
                     self.check_output_value(choice, Type::Bool, &row);
                 }
                 if let Some(output) = output {
-                    self.expect(output.path, Type::Path, scope);
+                    match output.path {
+                        None if output.candidate && !output.stdout_on_dash => {}
+                        Some(path) if !output.candidate => self.expect(path, Type::Path, scope),
+                        _ => self.analysis.error(
+                            "invalid_output_destination",
+                            id,
+                            "select a path or produce a candidate for the executable's separate output",
+                        ),
+                    }
                     self.check_stdout_used(
                         id,
                         output.stdout_on_dash,
