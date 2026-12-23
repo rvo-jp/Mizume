@@ -1257,12 +1257,16 @@ fn runtime_array_redeclarations_use_the_current_checked_length() {
     };
     let values = session.insert(declaration(false));
 
-    let output = session.insert(json!({"kind":"byte_buffer","name":"report"}));
-    let length = session.insert(json!({"kind":"array_len","array":values}));
+    let shape =
+        session.insert(json!({"kind":"array_view_type","name":"count_view","element":"i64"}));
+    let view_type = json!({"array_view":shape});
+    let borrowed = session.insert(json!({"kind":"parameter","name":"borrowed","ty":view_type}));
+    let inspect_body = session.insert(json!({"kind":"block","statements":[]}));
+    let length = session.insert(json!({"kind":"array_len","array":borrowed}));
     let head = session.insert(json!({"kind":"i32","value":0}));
     let none = session.insert(json!({"kind":"i64","value":-1}));
-    let observed =
-        session.insert(json!({"kind":"load_element","array":values,"index":head,"otherwise":none}));
+    let observed = session
+        .insert(json!({"kind":"load_element","array":borrowed,"index":head,"otherwise":none}));
     let length_field = session.insert(json!({"kind":"record_field","name":"length","ty":"i32"}));
     let head_field = session.insert(json!({"kind":"record_field","name":"head","ty":"i64"}));
     let record = session.insert(
@@ -1271,7 +1275,23 @@ fn runtime_array_redeclarations_use_the_current_checked_length() {
     let view = session.insert(json!({"kind":"record_value","record":record,"fields":[
         {"field":length_field,"value":length},{"field":head_field,"value":observed}
     ]}));
-    let report = session.insert(json!({"kind":"append_json_line","buffer":output,"record":view}));
+    let inspect = session.insert(
+        json!({"kind":"function","name":"inspect","params":[borrowed],
+        "body":inspect_body,"result":view,"returns":{"record":record}}),
+    );
+    let forwarded = session.insert(json!({"kind":"parameter","name":"forwarded","ty":view_type}));
+    let read = session.insert(json!({"kind":"read","binding":forwarded}));
+    let observation = session.insert(json!({"kind":"call","function":inspect,"args":[read]}));
+    let relay_body = session.insert(json!({"kind":"block","statements":[]}));
+    let relay = session.insert(
+        json!({"kind":"function","name":"relay","params":[forwarded],
+        "body":relay_body,"result":observation,"returns":{"record":record}}),
+    );
+    let loan = session.insert(json!({"kind":"array_borrow","array":values,"view":shape}));
+    let summary = session.insert(json!({"kind":"call","function":relay,"args":[loan]}));
+    let output = session.insert(json!({"kind":"byte_buffer","name":"report"}));
+    let report =
+        session.insert(json!({"kind":"append_json_line","buffer":output,"record":summary}));
     let target = session.insert(json!({"kind":"i32","value":0}));
     let changed = session.insert(json!({"kind":"i64","value":42}));
     let write = session.insert(json!({"kind":"store_element","array":values,"index":target,
@@ -1359,6 +1379,29 @@ fn runtime_array_redeclarations_use_the_current_checked_length() {
         "{rejected}"
     );
     assert!(!archive.exists());
+
+    session.ok(json!({"op":"begin","revision":3}));
+    let index = session.insert(json!({"kind":"i32","value":0}));
+    let value = session.insert(json!({"kind":"i64","value":1}));
+    let write = session.insert(json!({"kind":"store_element","array":borrowed,
+        "index":index,"value":value}));
+    session.ok(json!({"op":"replace","id":inspect_body,
+        "node":{"kind":"block","statements":[write]}}));
+    let rejected = session.ask(json!({"op":"commit"}));
+    assert!(diagnostic(&rejected, "read_only_array_view"), "{rejected}");
+    session.ok(json!({"op":"rollback"}));
+
+    session.ok(json!({"op":"begin","revision":3}));
+    let incoming = session.insert(json!({"kind":"parameter","name":"incoming","ty":view_type}));
+    let returned = session.insert(json!({"kind":"read","binding":incoming}));
+    let body = session.insert(json!({"kind":"block","statements":[]}));
+    session.insert(
+        json!({"kind":"function","name":"escaped","params":[incoming],
+        "body":body,"result":returned,"returns":view_type}),
+    );
+    let rejected = session.ask(json!({"op":"commit"}));
+    assert!(diagnostic(&rejected, "escaping_array_view"), "{rejected}");
+    session.ok(json!({"op":"rollback"}));
     session.close();
 }
 

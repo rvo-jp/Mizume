@@ -461,6 +461,7 @@ pub(super) fn emit_library_functions(
                 otherwise: Some(_), ..
             }
             | Node::ArrayLen { .. }
+            | Node::ArrayBorrow { .. }
             | Node::ForRange { .. }
             | Node::I32 { .. }
             | Node::I64 { .. }

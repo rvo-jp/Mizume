@@ -318,6 +318,7 @@ pub enum Type {
     ByteOutput,
     OwnedBytes,
     ArtifactView,
+    ArrayView(Id),
     LineIndexView(LineIndexKind),
     Record(Id),
     BorrowedRecord(Id),
@@ -2201,6 +2202,10 @@ pub(crate) enum Node {
         name: String,
         code: i32,
     },
+    ArrayViewType {
+        name: String,
+        element: Type,
+    },
     SumType {
         name: String,
         #[schemars(length(min = 1, max = MAX_SUM_VARIANTS), extend("uniqueItems" = true))]
@@ -2579,6 +2584,10 @@ pub(crate) enum Node {
     ArrayLen {
         array: Id,
     },
+    ArrayBorrow {
+        array: Id,
+        view: Id,
+    },
     ByteAt {
         buffer: Id,
         index: Id,
@@ -2785,6 +2794,7 @@ pub enum Role {
     SumType,
     SumVariant,
     ChoiceType,
+    ArrayViewType,
     ChoiceVariant,
     Function,
     ParameterRole,
@@ -2832,6 +2842,7 @@ macro_rules! type_reference {
             Type::Record(record)
             | Type::BorrowedRecord(record)
             | Type::Choice(record)
+            | Type::ArrayView(record)
             | Type::Sum(record),
         ) = $ty
         {
@@ -2986,6 +2997,9 @@ macro_rules! node_edges {
                 for contract in contracts {
                     $reference!(contract, ModuleContract, read);
                 }
+            }
+            Node::ArrayViewType { element, .. } => {
+                type_reference!(element, $reference);
             }
             Node::ChoiceType { variants, .. } => {
                 for variant in variants {
@@ -3952,6 +3966,10 @@ macro_rules! node_edges {
             Node::Read { binding } => {
                 $reference!(binding, Binding, read);
             }
+            Node::ArrayBorrow { array, view } => {
+                $reference!(array, Binding, read);
+                $reference!(view, Type);
+            }
             Node::ArrayLen { array } => {
                 $reference!(array, Binding);
             }
@@ -4521,6 +4539,7 @@ impl Node {
             Self::SumType { .. } => Role::SumType,
             Self::SumVariant { .. } => Role::SumVariant,
             Self::ChoiceType { .. } => Role::ChoiceType,
+            Self::ArrayViewType { .. } => Role::ArrayViewType,
             Self::ChoiceVariant { .. } => Role::ChoiceVariant,
             Self::Function { .. } => Role::Function,
             Self::ParameterRole { .. } => Role::ParameterRole,
@@ -4590,6 +4609,7 @@ impl Node {
             | Self::ChoiceFromCode { .. }
             | Self::LoadElement { .. }
             | Self::ArrayLen { .. }
+            | Self::ArrayBorrow { .. }
             | Self::ByteAt { .. }
             | Self::ByteLen { .. }
             | Self::FoldView { .. }
@@ -5098,6 +5118,13 @@ impl Graph {
             ty
         });
         fields.chain(self.sum_payloads(id).map(|(_, ty)| ty))
+    }
+
+    pub(crate) fn array_view_element(&self, id: Id) -> Option<Type> {
+        match self.nodes.get(&id)? {
+            Node::ArrayViewType { element, .. } => Some(*element),
+            _ => None,
+        }
     }
 
     pub(crate) fn choice_variants(&self, id: Id) -> Option<&[Id]> {

@@ -1296,6 +1296,26 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 "type must reference a choice declaration",
             );
         }
+        if let Some(Type::ArrayView(view)) = node.declared_type() {
+            let parameter = matches!(node, Node::Parameter { .. })
+                && graph.incoming().to(id).iter().any(|edge| {
+                    matches!(&graph.nodes[&edge.source], Node::Function { params, .. } if params.contains(&id))
+                });
+            if graph.array_view_element(view).is_none() {
+                analysis.error(
+                    "invalid_array_view_type",
+                    id,
+                    "select a declared array view type",
+                );
+            }
+            if !parameter && !matches!(node, Node::Hole { .. }) {
+                analysis.error(
+                    "escaping_array_view",
+                    id,
+                    "use a read-only array view as a function parameter",
+                );
+            }
+        }
         if let Some(Type::Sum(sum)) = node.declared_type() {
             if graph.sum_variants(sum).is_none() {
                 analysis.error(
@@ -1358,6 +1378,26 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             Node::SumType { name, variants } => {
                 pending.push((id, 1));
                 sum::check_definition(graph, id, name, variants, analysis);
+            }
+            Node::ArrayViewType { name, element } => {
+                pending.push((id, 1));
+                check_display_name(analysis, id, name);
+                let owned = match *element {
+                    Type::Choice(choice) => graph.choice_variants(choice).is_some(),
+                    Type::Record(record) => graph.record_value_type(record) == Some(*element),
+                    Type::Sum(sum) => {
+                        graph.sum_variants(sum).is_some()
+                            && graph.owned_bytes_variant(sum).is_none()
+                    }
+                    ty => ty.is_native_scalar(),
+                };
+                if !owned {
+                    analysis.error(
+                        "invalid_array_view_type",
+                        id,
+                        "use a copyable array element type",
+                    );
+                }
             }
             Node::ChoiceType { name, variants } => {
                 pending.push((id, 1));
@@ -2214,6 +2254,11 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 analysis.error("escaping_buffer_view", child,
                     "use a local buffer view directly as a call argument or the input of a checked view operation");
             }
+            Some(Node::ArrayBorrow { .. })
+                if role == Role::Expression && !matches!(parent, Node::Call { .. }) =>
+            {
+                analysis.error("escaping_array_view", child, "borrow a local array directly as a call argument");
+            }
             Some(node) if node.role() == role => pending.push((child, depth + 1)),
             Some(_) => analysis.error(
                 "wrong_child_kind",
@@ -2743,7 +2788,7 @@ impl Checker<'_> {
                         );
                     }
                     self.expect(*index, Type::I32, scope);
-                    if let Some(ty) = self.array_element_type(statement, *array, scope) {
+                    if let Some(ty) = self.array_element_type(statement, *array, scope, false) {
                         self.expect(*value, ty, scope);
                     } else {
                         self.expression(*value, scope);
@@ -3196,9 +3241,30 @@ impl Checker<'_> {
         );
     }
 
-    fn array_element_type(&mut self, at: Id, array: Id, scope: &Scope) -> Option<Type> {
+    fn array_element_type(
+        &mut self,
+        at: Id,
+        array: Id,
+        scope: &Scope,
+        allow_view: bool,
+    ) -> Option<Type> {
         match scope.bindings.get(&array) {
             Some(Binding::Array { ty }) => Some(*ty),
+            Some(Binding::Scalar {
+                ty: Type::ArrayView(view),
+                ..
+            }) if allow_view => self.graph.array_view_element(*view),
+            Some(Binding::Scalar {
+                ty: Type::ArrayView(_),
+                ..
+            }) => {
+                self.analysis.error(
+                    "read_only_array_view",
+                    at,
+                    "use a local array for mutation or borrowing",
+                );
+                None
+            }
             Some(_) => {
                 self.analysis.error(
                     "expected_array_binding",
@@ -4303,7 +4369,7 @@ impl Checker<'_> {
                 otherwise,
             } => {
                 self.expect(*index, Type::I32, scope);
-                let ty = self.array_element_type(id, *array, scope);
+                let ty = self.array_element_type(id, *array, scope, true);
                 if let Some(fallback) = otherwise {
                     if let Some(ty) = ty {
                         self.expect(*fallback, ty, scope);
@@ -4314,8 +4380,23 @@ impl Checker<'_> {
                 ty
             }
             Node::ArrayLen { array } => self
-                .array_element_type(id, *array, scope)
+                .array_element_type(id, *array, scope, true)
                 .map(|_| Type::I32),
+            Node::ArrayBorrow { array, view } => {
+                let element = self.array_element_type(id, *array, scope, false);
+                if let Some(ty) = element
+                    && self.graph.array_view_element(*view) == Some(ty)
+                {
+                    Some(Type::ArrayView(*view))
+                } else {
+                    self.analysis.error(
+                        "invalid_array_view",
+                        id,
+                        "borrow the array as a view with the same element type",
+                    );
+                    None
+                }
+            }
             Node::ByteAt { buffer, index } => {
                 self.expect(*index, Type::I32, scope);
                 self.expect_buffer(id, *buffer, scope)

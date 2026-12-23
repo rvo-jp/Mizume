@@ -603,6 +603,7 @@ pub(crate) fn llvm_type(ty: Type) -> Cow<'static, str> {
         Type::Path => "{ ptr, ptr }",
         Type::ByteView | Type::ByteOutput => "{ ptr, i64 }",
         Type::OwnedBytes => "ptr",
+        Type::ArrayView(_) => "{ ptr, i32 }".into(),
         Type::ArtifactView => "{ i32, i64, ptr }",
         Type::LineIndexView(_) => "ptr",
         Type::Record(record) | Type::BorrowedRecord(record) => {
@@ -2604,7 +2605,8 @@ load_done_{id}:
                     writeln!(self.body, "  %v_{id} = load {ty}, ptr %element_{id}").unwrap();
                 }
             }
-            Node::ArrayLen { array } => return self.array_length(*array),
+            Node::ArrayLen { array } => return self.array_length(*array, id),
+            Node::ArrayBorrow { array, .. } => self.array_borrow(id, *array),
             Node::ByteLen { buffer } => {
                 self.load_buffer(id, *buffer);
                 writeln!(

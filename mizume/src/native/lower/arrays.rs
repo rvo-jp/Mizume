@@ -1,6 +1,6 @@
 //! Resolve local array extents and keep capacity and addresses private to lowering.
 use super::{Function, llvm_type};
-use crate::model::{ArrayRepeat, Graph, Id, Node};
+use crate::model::{ArrayRepeat, Graph, Id, Node, Type};
 use std::{borrow::Cow, fmt::Write};
 
 #[derive(Default)]
@@ -185,8 +185,31 @@ initialize_{id}:
         }
     }
 
-    pub(super) fn array_length(&self, id: Id) -> String {
-        Layout::of(self.graph, id).length(id)
+    pub(super) fn array_length(&mut self, array: Id, at: Id) -> String {
+        if matches!(
+            self.graph.nodes[&array],
+            Node::Parameter {
+                ty: Type::ArrayView(_),
+                ..
+            }
+        ) {
+            writeln!(
+                self.body,
+                "  %length_{at} = extractvalue {{ ptr, i32 }} %param_{array}, 1"
+            )
+            .unwrap();
+            format!("%length_{at}")
+        } else {
+            Layout::of(self.graph, array).length(array)
+        }
+    }
+
+    pub(super) fn array_borrow(&mut self, id: Id, array: Id) {
+        let length = self.array_length(array, id);
+        writeln!(
+            self.body,
+            "  %array_view_{id} = insertvalue {{ ptr, i32 }} poison, ptr %data_{array}, 0\n  %v_{id} = insertvalue {{ ptr, i32 }} %array_view_{id}, i32 {length}, 1"
+        ).unwrap();
     }
 
     pub(super) fn checked_element(
@@ -196,8 +219,7 @@ initialize_{id}:
         index: Id,
         absent: Option<&str>,
     ) -> Cow<'static, str> {
-        let layout = Layout::of(self.graph, array);
-        let length = layout.length(array);
+        let length = self.array_length(array, id);
         let index = self.expression(index);
         self.checks_bounds |= absent.is_none();
         let absent = absent.unwrap_or("bounds_failure");
@@ -208,10 +230,29 @@ initialize_{id}:
 index_{id}:"#
         )
         .unwrap();
-        let ty = layout.element;
+        let (ty, pointer) = match self.graph.nodes[&array] {
+            Node::Parameter {
+                ty: Type::ArrayView(view),
+                ..
+            } => {
+                let element = self
+                    .graph
+                    .array_view_element(view)
+                    .expect("checked array view");
+                let pointer = format!("%view_data_{id}");
+                writeln!(
+                    self.body,
+                    "  {pointer} = extractvalue {{ ptr, i32 }} %param_{array}, 0"
+                )
+                .unwrap();
+                (llvm_type(element), pointer)
+            }
+            Node::Array { ty, .. } => (llvm_type(ty), format!("%data_{array}")),
+            _ => unreachable!("validated array access"),
+        };
         writeln!(
             self.body,
-            "  %element_{id} = getelementptr inbounds {ty}, ptr %data_{array}, i32 {index}"
+            "  %element_{id} = getelementptr inbounds {ty}, ptr {pointer}, i32 {index}"
         )
         .unwrap();
         ty
