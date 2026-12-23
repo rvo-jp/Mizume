@@ -2814,7 +2814,7 @@ load_done_{id}:
                                 format!("@mizume.fold.request.{id}"),
                                 "null".into(),
                             ),
-                            BlockShape::Framed(layout) => {
+                            BlockShape::Framed { layout, .. } => {
                                 let width = BinaryLayouts::resolve(self.graph, layout)
                                     .expect("checked framed input layout")
                                     .max_frame_width();

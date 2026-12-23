@@ -1365,7 +1365,12 @@ static inline void visit_block(struct block_scan *scan, const unsigned char *dat
     const int complete = shape != requested_block || scan->remaining == size;
     scan->remaining = shape == requested_block ? scan->remaining - size
         : shape == fixed_block ? scan->width : 0;
-    scan->stopped = scan->apply(scan->state, data, size, complete) != 0;
+    const int32_t result = scan->apply(scan->state, data, size, complete);
+    /* A negative result means decoding failed before the state update. */
+    if (result < 0) {
+        scan->status = bad_data;
+    }
+    scan->stopped = result != 0;
 }
 
 static inline int32_t scan_block_window(struct block_scan *scan, const unsigned char *data,

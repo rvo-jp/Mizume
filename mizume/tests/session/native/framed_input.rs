@@ -9,15 +9,26 @@ fn file_folds_find_mixed_frame_boundaries_and_discard_invalid_output() {
     session.ok(json!({"op":"begin","revision":0}));
     let field =
         session.insert(json!({"kind":"record_field","name":"number","ty":"i32","default":0}));
-    let record =
-        session.insert(json!({"kind":"record_type","name":"measurement","fields":[field]}));
+    let offset_field =
+        session.insert(json!({"kind":"record_field","name":"offset","ty":"i32","default":0}));
+    let record = session
+        .insert(json!({"kind":"record_type","name":"measurement","fields":[field,offset_field]}));
     let definition = |version, width, offset| {
         json!({"kind":"binary_record_layout","name":format!("v{version}"),
         "record":record,"width":width,"stamp":[77,90,76,version],
         "fields":[{"field":field,"offset":offset,"endian":"little"}]})
     };
     let old = session.insert(definition(1, 8, 4));
-    let new = session.insert(definition(2, 12, 8));
+    let check = session.insert(json!({"kind":"record_field","name":"check","ty":"i64"}));
+    let rest = session.insert(json!({"kind":"record_field","name":"rest","ty":"i64"}));
+    let view = session.insert(json!({"kind":"record_type","name":"derived","fields":[check,rest]}));
+    let projection = session.insert(json!({"kind":"record_projection","name":"measurements",
+        "source":record,"view":view,"axes":[field,offset_field],"rows":[
+            {"field":check,"factors":[1,0],"offset":0},{"field":rest,"factors":[0,1],"offset":0}]}));
+    let mut second_layout = definition(2, 20, 8);
+    second_layout["observations"] =
+        json!([{"projection":projection,"field":check,"offset":12,"endian":"little"}]);
+    let new = session.insert(second_layout);
     let stamp_only = session.insert(
         json!({"kind":"binary_record_layout","name":"v3","record":record,
         "width":4,"stamp":[77,90,76,3],"fields":[]}),
@@ -31,9 +42,9 @@ fn file_folds_find_mixed_frame_boundaries_and_discard_invalid_output() {
         .insert(json!({"kind":"sum_type","name":"frame_outcome","variants":[decoded,invalid]}));
 
     let input = session.insert(json!({"kind":"parameter","name":"source","ty":"path"}));
-    let output = session.insert(json!({"kind":"parameter","name":"output","ty":"path"}));
+    let output_parameter = session.insert(json!({"kind":"parameter","name":"output","ty":"path"}));
     let input_path = session.insert(json!({"kind":"read","binding":input}));
-    let output_path = session.insert(json!({"kind":"read","binding":output}));
+    let output_path = session.insert(json!({"kind":"read","binding":output_parameter}));
     let init = session.insert(json!({"kind":"i32","value":0}));
     let state = session.insert(json!({"kind":"parameter","name":"total","ty":"i32"}));
     let frame = session.insert(json!({"kind":"parameter","name":"frame","ty":"byte_view"}));
@@ -66,7 +77,7 @@ fn file_folds_find_mixed_frame_boundaries_and_discard_invalid_output() {
     let body = session.insert(json!({"kind":"block","statements":[report,append,show]}));
     let success = session.insert(json!({"kind":"i32","value":0}));
     let entry = session.insert(
-        json!({"kind":"function","name":"copy_framed","params":[input,output],
+        json!({"kind":"function","name":"copy_framed","params":[input,output_parameter],
         "body":body,"result":success,"returns":"i32"}),
     );
     session.ok(json!({"op":"set_entry","entry":entry}));
@@ -75,7 +86,9 @@ fn file_folds_find_mixed_frame_boundaries_and_discard_invalid_output() {
     session.ok(json!({"op":"compile","output":binary}));
 
     let a = [77, 90, 76, 1, 7, 0, 0, 0];
-    let b = [77, 90, 76, 2, 1, 2, 3, 4, 9, 0, 0, 0];
+    let b = [
+        77, 90, 76, 2, 1, 2, 3, 4, 9, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0,
+    ];
     let mixed = [&a[..], &[77, 90, 76, 3], &b[..], &a[..]].concat();
     let input = temp.path().join("input");
     let output = temp.path().join("output");
@@ -154,6 +167,46 @@ fn file_folds_find_mixed_frame_boundaries_and_discard_invalid_output() {
         );
         assert_eq!(run.stdout, if accepted { &b"23"[..] } else { &[] });
     }
-    assert_eq!(fs::read(output).unwrap(), b"approved");
+    assert_eq!(fs::read(&output).unwrap(), b"approved");
+
+    session.ok(json!({"op":"begin","revision":2}));
+    let mut typed = copy_fold(json!({"binding":frame,"layout":layout,"decode":true}));
+    typed["update"] = added.clone();
+    session.ok(json!({"op":"replace","id":frame,"node":{"kind":"parameter","name":"frame","ty":{"record":record}}}));
+    session.ok(json!({"op":"replace","id":current_value,"node":{"kind":"read","binding":frame}}));
+    for id in [
+        next, read, frame_view, offset, current, fallback, outcome, decoded, invalid,
+    ] {
+        session.ok(json!({"op":"remove","id":id}));
+    }
+    // The preceding revision discarded these output expressions.
+    let to = session.insert(json!({"kind":"read","binding":output_parameter}));
+    let guard = session.insert(json!({"kind":"bool","value":true}));
+    typed["output"]["path"] = to;
+    typed["output"]["accept"] = guard;
+    session.ok(json!({"op":"replace","id":fold,"node":typed}));
+    session.ok(json!({"op":"commit"}));
+    let scan = temp.path().join("decode_framed");
+    session.ok(json!({"op":"compile","output":scan}));
+    let mut corrupt = mixed.clone();
+    corrupt[24] = 10;
+    for (bytes, valid) in [(&mixed[..], true), (&corrupt[..], false)] {
+        fs::write(&input, bytes).unwrap();
+        fs::write(&output, b"approved").unwrap();
+        let run = Command::new(&scan)
+            .arg(&input)
+            .arg(&output)
+            .output()
+            .unwrap();
+        assert_eq!(
+            run.status.code(),
+            Some(if valid { 0 } else { 65 }),
+            "{run:?}"
+        );
+        assert_eq!(
+            fs::read(&output).unwrap(),
+            if valid { bytes } else { b"approved" }
+        );
+    }
     session.close();
 }

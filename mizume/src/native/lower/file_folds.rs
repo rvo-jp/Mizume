@@ -47,6 +47,37 @@ pub(super) fn emit_file_fold(
     if let Some(block) = block {
         let ty = llvm_type(fold_state_type(graph, state));
         let mut code = Function::new(graph, fields, None, FileFoldCode::default());
+        let view = llvm_type(Type::ByteView);
+        let binding = block.binding;
+        let typed_layout = match block.shape() {
+            Some(BlockShape::Framed {
+                layout,
+                decode: true,
+            }) => Some(layout),
+            _ => None,
+        };
+        let frame = if typed_layout.is_some() {
+            "%frame_view".to_owned()
+        } else {
+            format!("%param_{binding}")
+        };
+        writeln!(code.body, "  %view = insertvalue {view} poison, ptr %data, 0\n  {frame} = insertvalue {view} %view, i64 %length, 1").unwrap();
+        if let Some(layout) = typed_layout {
+            let (record, valid) = code.decode_binary_record("frame", layout, &frame, "0");
+            let Node::Parameter { ty, .. } = graph.nodes[&binding] else {
+                unreachable!("validated binary frame binding");
+            };
+            let ty = llvm_type(ty);
+            writeln!(
+                code.body,
+                r#"  br i1 {valid}, label %frame_decoded, label %frame_invalid
+frame_invalid:
+  ret i32 -1
+frame_decoded:
+  %param_{binding} = freeze {ty} {record}"#
+            )
+            .unwrap();
+        }
         let next = code.expression(update);
         module.push_str(&code.constants);
         let mut finish = String::from("  ret i32 0\n");
@@ -75,8 +106,6 @@ pub(super) fn emit_file_fold(
             let ending = Function::new(graph, fields, None, FileFoldCode::default());
             emit_block_copy_plan(ending, id, state, &ty, &finish, output, module);
         }
-        let view = llvm_type(Type::ByteView);
-        let binding = block.binding;
         let mut completion = String::new();
         if let Some(BlockShape::Requested(request)) = block.shape() {
             let mut plan = Function::new(graph, fields, None, FileFoldCode::default());
@@ -95,7 +124,7 @@ pub(super) fn emit_file_fold(
             )
             .unwrap();
         }
-        if let Some(BlockShape::Framed(layout)) = block.shape() {
+        if let Some(BlockShape::Framed { layout, .. }) = block.shape() {
             super::binary_records::emit_binary_frame_width(graph, id, layout, module);
         }
         writeln!(
@@ -103,8 +132,6 @@ pub(super) fn emit_file_fold(
             r#"define internal i32 @mizume.fold.{id}(ptr %state_address, ptr %data, i64 %length, i32 %complete) {{
 entry:
   %param_{state} = load {ty}, ptr %state_address
-  %view = insertvalue {view} poison, ptr %data, 0
-  %param_{binding} = insertvalue {view} %view, i64 %length, 1
 {completion}{body}  store {ty} {next}, ptr %state_address
 {finish}}}"#,
             body = code.body,

@@ -1055,12 +1055,14 @@ pub struct BlockInput {
     pub request: Option<BlockRequest>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layout: Option<Id>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub decode: bool,
 }
 
 pub(crate) enum BlockShape<'a> {
     Fixed { width: u32, prefix: Option<u32> },
     Requested(&'a BlockRequest),
-    Framed(Id),
+    Framed { layout: Id, decode: bool },
 }
 
 impl BlockInput {
@@ -1071,9 +1073,16 @@ impl BlockInput {
             self.request.as_ref(),
             self.layout,
         ) {
-            (Some(width), prefix, None, None) => Some(BlockShape::Fixed { width, prefix }),
-            (None, None, Some(request), None) => Some(BlockShape::Requested(request)),
-            (None, None, None, Some(layout)) => Some(BlockShape::Framed(layout)),
+            (Some(width), prefix, None, None) if !self.decode => {
+                Some(BlockShape::Fixed { width, prefix })
+            }
+            (None, None, Some(request), None) if !self.decode => {
+                Some(BlockShape::Requested(request))
+            }
+            (None, None, None, Some(layout)) => Some(BlockShape::Framed {
+                layout,
+                decode: self.decode,
+            }),
             _ => None,
         }
     }

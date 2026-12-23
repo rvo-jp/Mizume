@@ -60,15 +60,22 @@ fn emit_stamp_switch(
 
 #[derive(Clone, Copy)]
 enum BinaryAccess<'a> {
-    Read(BinaryReadOutcome),
+    Decode,
     Patch(&'a str),
 }
 
 impl BinaryAccess<'_> {
-    fn result(self) -> Type {
+    fn llvm_type(self, record: Id) -> String {
         match self {
-            Self::Read(outcome) => Type::Sum(outcome.sum),
-            Self::Patch(_) => Type::Bool,
+            Self::Decode => format!("{{ {}, i1 }}", llvm_type(Type::Record(record))),
+            Self::Patch(_) => "i1".to_owned(),
+        }
+    }
+
+    fn invalid(self) -> &'static str {
+        match self {
+            Self::Decode => "zeroinitializer",
+            Self::Patch(_) => "false",
         }
     }
 }
@@ -84,7 +91,34 @@ impl Function<'_> {
     ) -> String {
         let source = self.expression(source);
         let offset = self.expression(offset);
-        self.access_binary_layout(id, layout, &source, &offset, BinaryAccess::Read(outcome))
+        let name = format!("binary_{id}");
+        let (record, valid) = self.decode_binary_record(&name, layout, &source, &offset);
+        let decoded = format!("%{name}_decoded");
+        let invalid = format!("%{name}_invalid");
+        emit_variant(
+            self.graph,
+            &mut self.body,
+            outcome.sum,
+            outcome.decoded,
+            Some(&record),
+            &decoded,
+        );
+        emit_variant(
+            self.graph,
+            &mut self.body,
+            outcome.sum,
+            outcome.invalid,
+            None,
+            &invalid,
+        );
+        let ty = llvm_type(Type::Sum(outcome.sum));
+        let result = format!("%{name}_result");
+        writeln!(
+            self.body,
+            "  {result} = select i1 {valid}, {ty} {decoded}, {ty} {invalid}"
+        )
+        .unwrap();
+        result
     }
 
     pub(super) fn patch_binary_record(
@@ -98,7 +132,14 @@ impl Function<'_> {
         let output = self.expression(output);
         let offset = self.expression(offset);
         let value = self.expression(value);
-        self.access_binary_layout(id, layout, &output, &offset, BinaryAccess::Patch(&value))
+        self.access_binary_layout(
+            &format!("binary_{id}"),
+            layout,
+            &output,
+            &offset,
+            BinaryAccess::Patch(&value),
+        )
+        .0
     }
 
     pub(super) fn encode_binary_record(
@@ -124,30 +165,41 @@ impl Function<'_> {
         )
     }
 
-    fn read_binary_frame(
+    pub(super) fn decode_binary_record(
+        &mut self,
+        name: &str,
+        layout: Id,
+        source: &str,
+        offset: &str,
+    ) -> (String, String) {
+        let (decoded, record) =
+            self.access_binary_layout(name, layout, source, offset, BinaryAccess::Decode);
+        let ty = BinaryAccess::Decode.llvm_type(record);
+        let value = format!("%{name}_value");
+        let valid = format!("%{name}_valid");
+        writeln!(
+            self.body,
+            "  {value} = extractvalue {ty} {decoded}, 0\n  {valid} = extractvalue {ty} {decoded}, 1"
+        )
+        .unwrap();
+        (value, valid)
+    }
+
+    fn decode_binary_frame(
         &mut self,
         name: &str,
         layout: &BinaryLayout,
         source: &str,
         offset: &str,
-        outcome: BinaryReadOutcome,
     ) -> String {
         let frame = self.inspect_binary_frame(name, layout, source, offset);
-        let decoded = format!("%{name}_decoded");
-        let invalid = self.invalid_binary_access(name, BinaryAccess::Read(outcome));
-        emit_variant(
-            self.graph,
-            &mut self.body,
-            outcome.sum,
-            outcome.decoded,
-            Some(&frame.record),
-            &decoded,
-        );
-        let ty = llvm_type(Type::Sum(outcome.sum));
+        let ty = BinaryAccess::Decode.llvm_type(layout.record);
+        let record = llvm_type(Type::Record(layout.record));
         let result = format!("%{name}_result");
         writeln!(
             self.body,
-            "  {result} = select i1 {}, {ty} {decoded}, {ty} {invalid}",
+            "  %{name}_value = insertvalue {ty} poison, {record} {}, 0\n  {result} = insertvalue {ty} %{name}_value, i1 {}, 1",
+            frame.record,
             frame.valid
         )
         .unwrap();
@@ -156,20 +208,19 @@ impl Function<'_> {
 
     fn access_binary_layout(
         &mut self,
-        id: Id,
+        name: &str,
         layout: Id,
         source: &str,
         offset: &str,
         access: BinaryAccess<'_>,
-    ) -> String {
+    ) -> (String, Id) {
         let layouts =
             BinaryLayouts::resolve(self.graph, layout).expect("checked binary record layout");
         let selected: Vec<_> = layouts
             .selected(matches!(access, BinaryAccess::Patch(_)))
             .collect();
-        let name = format!("binary_{id}");
         if selected.is_empty() {
-            return self.invalid_binary_access(&name, access);
+            return (access.invalid().to_owned(), layouts.record);
         }
         let length = format!("%{name}_family_length");
         writeln!(
@@ -187,7 +238,7 @@ impl Function<'_> {
         writeln!(self.body,"  br i1 {fits}, label %{name}_select, label %{name}_absent\n{name}_select:\n  %{name}_base = extractvalue {{ ptr, i64 }} {source}, 0").unwrap();
         emit_stamp_switch(
             &mut self.body,
-            &name,
+            name,
             &format!("%{name}_base"),
             offset,
             &selected,
@@ -206,16 +257,16 @@ impl Function<'_> {
             inputs.push(format!("[ {result}, %{edge} ]"));
         }
         writeln!(self.body, "{name}_absent:").unwrap();
-        let result = self.invalid_binary_access(&name, access);
+        let result = access.invalid();
         inputs.push(format!("[ {result}, %{name}_absent ]"));
-        let ty = llvm_type(access.result());
+        let ty = access.llvm_type(layouts.record);
         writeln!(
             self.body,
-            "  br label %{name}_done\n{name}_done:\n  %{name}_result = phi {ty} {}",
+            "  br label %{name}_done\n{name}_done:\n  %{name}_selected = phi {ty} {}",
             inputs.join(", ")
         )
         .unwrap();
-        format!("%{name}_result")
+        (format!("%{name}_selected"), layouts.record)
     }
 
     fn access_binary_frame(
@@ -227,30 +278,10 @@ impl Function<'_> {
         access: BinaryAccess<'_>,
     ) -> String {
         match access {
-            BinaryAccess::Read(outcome) => {
-                self.read_binary_frame(name, layout, source, offset, outcome)
-            }
+            BinaryAccess::Decode => self.decode_binary_frame(name, layout, source, offset),
             BinaryAccess::Patch(value) => {
                 self.write_binary_frame(name, layout, source, offset, value, BinaryWrite::Patch)
             }
-        }
-    }
-
-    fn invalid_binary_access(&mut self, name: &str, access: BinaryAccess<'_>) -> String {
-        match access {
-            BinaryAccess::Read(outcome) => {
-                let invalid = format!("%{name}_invalid");
-                emit_variant(
-                    self.graph,
-                    &mut self.body,
-                    outcome.sum,
-                    outcome.invalid,
-                    None,
-                    &invalid,
-                );
-                invalid
-            }
-            BinaryAccess::Patch(_) => "false".to_owned(),
         }
     }
 

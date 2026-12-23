@@ -19,8 +19,8 @@ use crate::effects::{
     self, EffectIndex, PendingFileEffects, check_requirements as check_file_effect_requirements,
 };
 use crate::model::{
-    ApprovedPostcondition, ArchivePin, ArrayRepeat, BYTE_LIMIT, BinaryLayouts, BlockShape,
-    CAbiType, CArgument, CBufferResult, CLengthEncoding, CResourceBorrow, CSignature,
+    ApprovedPostcondition, ArchivePin, ArrayRepeat, BYTE_LIMIT, BinaryLayouts, BlockInput,
+    BlockShape, CAbiType, CArgument, CBufferResult, CLengthEncoding, CResourceBorrow, CSignature,
     CSignatureRef, Delegation, FORMAT, FileEffect, FileEffectPolicy, FilePermission, FileReadLimit,
     Graph, Id, Input, LineIndexKind, Literal, MAX_PROTECTED_INPUTS, Membership, Node,
     PairedLineOrder, PairedLineOutcome, PredicatePin, PublicationSource, RecordFrame,
@@ -3604,6 +3604,55 @@ impl Checker<'_> {
         width
     }
 
+    fn block_input_type(&mut self, id: Id, block: &BlockInput, scope: &Scope) -> Option<Type> {
+        let (width, prefix, ty) = match block.shape() {
+            Some(BlockShape::Fixed { width, prefix }) => (width, prefix, Type::ByteView),
+            Some(BlockShape::Requested(request)) => (request.fragment_bytes, None, Type::ByteView),
+            Some(BlockShape::Framed {
+                layout,
+                decode: true,
+            }) => {
+                let layouts = self.binary_layout(id, layout, scope, false)?;
+                (
+                    layouts.max_frame_width(),
+                    None,
+                    Type::Record(layouts.record),
+                )
+            }
+            Some(BlockShape::Framed {
+                layout,
+                decode: false,
+            }) => {
+                let layouts = match BinaryLayouts::resolve(self.graph, layout) {
+                    Ok(layouts) => layouts,
+                    Err(message) => {
+                        self.analysis
+                            .error("invalid_binary_record_layout", id, message);
+                        return None;
+                    }
+                };
+                (layouts.max_frame_width(), None, Type::ByteView)
+            }
+            None => {
+                self.analysis.error("invalid_block_input", id,
+                    "select a fixed width, a state-based request, or a binary layout; only a binary layout can decode records");
+                return None;
+            }
+        };
+        if [Some(width), prefix]
+            .into_iter()
+            .flatten()
+            .any(|size| !(1..=BYTE_LIMIT).contains(&(size as usize)))
+        {
+            self.analysis.error(
+                "invalid_block_width",
+                id,
+                format!("give each block width a capacity from 1 to {BYTE_LIMIT} bytes"),
+            );
+        }
+        Some(ty)
+    }
+
     fn record_value(
         &mut self,
         id: Id,
@@ -4711,47 +4760,7 @@ impl Checker<'_> {
                         (line.binding, Type::ByteView)
                     }
                     (None, None, Some(block)) => {
-                        let capacities = match block.shape() {
-                            Some(BlockShape::Fixed { width, prefix }) => [Some(width), prefix],
-                            Some(BlockShape::Requested(request)) => {
-                                [Some(request.fragment_bytes), None]
-                            }
-                            Some(BlockShape::Framed(format)) => {
-                                match BinaryLayouts::resolve(self.graph, format) {
-                                    Ok(layouts) => [Some(layouts.max_frame_width()), None],
-                                    Err(message) => {
-                                        self.analysis.error(
-                                            "invalid_binary_record_layout",
-                                            id,
-                                            message,
-                                        );
-                                        [None, None]
-                                    }
-                                }
-                            }
-                            None => {
-                                self.analysis.error(
-                                    "invalid_block_input",
-                                    id,
-                                    "select a fixed width, a state-based request, or a binary layout",
-                                );
-                                [None, None]
-                            }
-                        };
-                        if capacities
-                            .into_iter()
-                            .flatten()
-                            .any(|width| !(1..=BYTE_LIMIT).contains(&(width as usize)))
-                        {
-                            self.analysis.error(
-                                "invalid_block_width",
-                                id,
-                                format!(
-                                    "give each block width a capacity from 1 to {BYTE_LIMIT} bytes"
-                                ),
-                            );
-                        }
-                        (block.binding, Type::ByteView)
+                        (block.binding, self.block_input_type(id, block, scope)?)
                     }
                     _ => {
                         self.analysis.error(
