@@ -1,4 +1,112 @@
-use super::{Command, Session, diagnostic, json, native_process_guard};
+use super::{
+    Command, Session, diagnostic, fs, initialize, json, native_process_guard, sha256, tool,
+};
+
+#[test]
+fn the_pinned_archive_module_emits_a_portable_member_and_refuses_invalid_names() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let library = include_bytes!("../../../stdlib/archive.spg.json");
+    fs::write(temp.path().join("archive.spg.json"), library).unwrap();
+    let nodes: serde_json::Value = serde_json::from_str(r#"{
+        "1":{"kind":"parameter","name":"name","ty":"byte_view"},
+        "2":{"kind":"parameter","name":"destination","ty":"path"},
+        "3":{"kind":"let","name":"status","ty":"i32","value":4},
+        "4":{"kind":"i32","value":0},
+        "5":{"kind":"with_artifact","max_bytes":2048,"build":6,"extent":7,"body":8,"status":9,"on_failure":10},
+        "6":{"kind":"block","statements":[11,35]},
+        "7":{"kind":"parameter","name":"length","ty":"size"},
+        "8":{"kind":"block","statements":[12]},
+        "9":{"kind":"parameter","name":"failure","ty":"i32"},
+        "10":{"kind":"block","statements":[13]},
+        "11":{"kind":"with_artifact","max_bytes":4,"build":14,"extent":15,"body":16,"status":17,"on_failure":18},
+        "12":{"kind":"submit_artifact","artifact":5},
+        "13":{"kind":"set","binding":3,"value":19},
+        "14":{"kind":"block","statements":[20]},
+        "15":{"kind":"parameter","name":"length","ty":"size"},
+        "16":{"kind":"block","statements":[21]},
+        "17":{"kind":"parameter","name":"failure","ty":"i32"},
+        "18":{"kind":"block","statements":[22]},
+        "19":{"kind":"read","binding":9},
+        "20":{"kind":"append_artifact","artifact":11,"view":23},
+        "21":{"kind":"if","condition":24,"then_block":25,"else_block":26},
+        "22":{"kind":"set","binding":3,"value":27},
+        "23":{"kind":"byte_view_literal","bytes":[0,1,255,10]},
+        "24":{"kind":"call","function":1000,"args":[28,29,30]},
+        "25":{"kind":"block","statements":[]},
+        "26":{"kind":"block","statements":[31]},
+        "27":{"kind":"read","binding":17},
+        "28":{"kind":"artifact_borrow","artifact":5,"writable":true},
+        "29":{"kind":"artifact_borrow","artifact":11},
+        "30":{"kind":"read","binding":1},
+        "31":{"kind":"set","binding":3,"value":32},
+        "32":{"kind":"i32","value":65},
+        "33":{"kind":"block","statements":[3,5]},
+        "34":{"kind":"read","binding":3},
+        "35":{"kind":"with_bytes","value":36,"body":37},
+        "36":{"kind":"call","function":1001,"args":[]},
+        "37":{"kind":"block","statements":[38]},
+        "38":{"kind":"append_artifact","artifact":5,"view":39},
+        "39":{"kind":"buffer_view","buffer":35},
+        "40":{"kind":"function","name":"pack","params":[1],"body":33,"result":34,"returns":"i32"},
+        "41":{"kind":"command_line","entry":40,"output":2,"help":"Usage: pack NAME OUTPUT\n"},
+        "42":{"kind":"requirement","retained":true,"targets":[40],"statement":"Publish a portable archive",
+              "publish_output_on_success":{"destination":2,"regular_destination":true}},
+        "43":{"kind":"requirement","retained":true,"targets":[40],"statement":"Preserve the old archive when a name is outside the portable profile",
+              "argv":[".local","product.tar"],"exit_code":65,
+              "files":{"setup":{"product.tar":"old"},"expect":{"product.tar":"old"}}}
+    }"#).unwrap();
+    let component = json!({"format":1,"entry":40,"nodes":nodes,
+        "dependencies":[{"module":"ustar","source":{"snapshot":"archive.spg.json","sha256":sha256(library)},
+        "bindings":{"1000":{"kind":"function","name":"append_regular_member"},
+                    "1001":{"kind":"function","name":"end_of_archive"}}}]});
+    fs::write(
+        temp.path().join("product.component.json"),
+        component.to_string(),
+    )
+    .unwrap();
+    let mut session = Session::open_as("mcp", &temp.path().join("product.spg.json"));
+    initialize(&mut session, "2025-11-25");
+    let (failed, report) = tool(
+        &mut session,
+        "deliver",
+        json!({"revision":0,"output":"pack",
+        "edits":[{"op":"assemble_component","component":"product.component.json"}]}),
+    );
+    assert!(!failed, "{report}");
+    session.close();
+
+    let destination = temp.path().join("product.tar");
+    let run = |name: &str, exit| {
+        let execution = Command::new(temp.path().join("pack"))
+            .arg(name)
+            .arg(&destination)
+            .output()
+            .unwrap();
+        assert_eq!(execution.status.code(), Some(exit), "{execution:?}");
+        fs::read(&destination).unwrap()
+    };
+    let full_name = "Z".repeat(100);
+    let archived = run(&full_name, 0);
+    assert_eq!(archived.len(), 2048);
+    assert_eq!(&archived[..100], full_name.as_bytes());
+    assert_eq!(&archived[124..136], b"00000000004\0");
+    assert_eq!(&archived[257..265], b"ustar\x0000");
+    let declared =
+        u32::from_str_radix(std::str::from_utf8(&archived[148..154]).unwrap(), 8).unwrap();
+    let checksum = archived[..148]
+        .iter()
+        .chain(&archived[156..512])
+        .map(|&byte| u32::from(byte))
+        .sum::<u32>()
+        + 8 * u32::from(b' ');
+    assert_eq!(declared, checksum);
+    assert_eq!(&archived[512..516], &[0, 1, 255, 10]);
+    assert!(archived[516..].iter().all(|&byte| byte == 0));
+    for rejected in ["", ".local", "nested/file", &"Z".repeat(101)] {
+        assert_eq!(run(rejected, 65), archived);
+    }
+}
 
 #[test]
 fn scoped_artifacts_stage_large_content_and_deny_reads_after_a_failed_build() {
