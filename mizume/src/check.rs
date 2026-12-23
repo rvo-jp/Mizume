@@ -2303,6 +2303,7 @@ fn immediate_view(parent: &Node, child: Id) -> bool {
             ..
         } => relative.name == child,
         Node::AppendView { view, .. }
+        | Node::AppendArtifact { view, .. }
         | Node::ViewLen { view }
         | Node::ViewSlice { view, .. }
         | Node::ViewByte { view, .. }
@@ -2355,6 +2356,7 @@ enum Binding {
     Bytes,
     SealedBytes,
     FileInput,
+    ArtifactWriter,
     DirectoryInput,
     LineIndex(LineIndexKind),
 }
@@ -2930,6 +2932,16 @@ impl Checker<'_> {
                     self.expect_mutable_buffer(statement, *buffer, scope);
                     self.expect(*view, Type::ByteView, scope);
                 }
+                Node::AppendArtifact { artifact, view } => {
+                    if !matches!(scope.bindings.get(artifact), Some(Binding::ArtifactWriter)) {
+                        self.analysis.error(
+                            "invalid_artifact_writer",
+                            statement,
+                            "append only within the selected artifact's build block",
+                        );
+                    }
+                    self.expect(*view, Type::ByteView, scope);
+                }
                 Node::AppendSize { buffer, value } => {
                     self.expect_mutable_buffer(statement, *buffer, scope);
                     self.expect(*value, Type::Size, scope);
@@ -3083,6 +3095,37 @@ impl Checker<'_> {
                     self.nested_block(*body, scope);
                     scope.bindings.remove(extent);
                     scope.bindings.remove(&statement);
+                }
+                Node::WithArtifact {
+                    max_bytes,
+                    build,
+                    extent,
+                    body,
+                    status,
+                    on_failure,
+                } => {
+                    if *max_bytes > i64::MAX as u64 {
+                        self.analysis.error(
+                            "invalid_artifact_limit",
+                            statement,
+                            "use a maximum size that fits in a signed file offset",
+                        );
+                    }
+                    scope.bindings.insert(statement, Binding::ArtifactWriter);
+                    self.nested_block(*build, scope);
+                    scope.bindings.insert(statement, Binding::FileInput);
+                    self.check_read_parameter(
+                        *extent,
+                        Type::Size,
+                        "invalid_artifact_extent",
+                        scope,
+                    );
+                    self.nested_block(*body, scope);
+                    scope.bindings.remove(extent);
+                    scope.bindings.remove(&statement);
+                    self.check_read_parameter(*status, Type::I32, "invalid_artifact_status", scope);
+                    self.nested_block(*on_failure, scope);
+                    scope.bindings.remove(status);
                 }
                 Node::WithDirectoryInput {
                     path,

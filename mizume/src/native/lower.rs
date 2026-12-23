@@ -1,4 +1,5 @@
 mod arrays;
+mod artifacts;
 mod file_folds;
 mod record_projection;
 mod sha256;
@@ -270,6 +271,7 @@ pub(crate) fn functions<'a>(
     let mut uses_lines = false;
     let mut uses_line_index = false;
     let mut uses_file_ranges = false;
+    let mut uses_artifacts = false;
     let mut uses_directory_input = false;
     let mut uses_blocks = false;
     let mut uses_dash_paths = false;
@@ -286,6 +288,7 @@ pub(crate) fn functions<'a>(
             Node::WithFileInput { .. } => {
                 uses_file_ranges = true;
             }
+            Node::WithArtifact { .. } => uses_artifacts = true,
             Node::WithDirectoryInput { .. } => {
                 uses_directory_input = true;
             }
@@ -505,11 +508,19 @@ pub(crate) fn functions<'a>(
     if uses_checked_save {
         module.push_str("declare void @mizume_bytes_save_checked(ptr, ptr, ptr, i64, i32)\n");
     }
-    if uses_file_ranges {
+    if uses_file_ranges || uses_artifacts {
         module.push_str(concat!(
             "declare i32 @mizume_range_open(ptr, ptr)\n",
             "declare void @mizume_range_close(i32)\n",
             "declare ptr @mizume_bytes_range(ptr, i32, ptr, i64, i64, i64)\n",
+        ));
+    }
+    if uses_artifacts {
+        module.push_str(concat!(
+            "declare ptr @mizume_artifact_new(i64, ptr)\n",
+            "declare void @mizume_artifact_append(ptr, ptr, i64)\n",
+            "declare i32 @mizume_artifact_finish(ptr, ptr, ptr)\n",
+            "declare void @mizume_artifact_drop(ptr)\n",
         ));
     }
     if uses_directory_input {
@@ -973,6 +984,7 @@ store_done_{id}:"#
                     )
                     .unwrap();
                 }
+                Node::AppendArtifact { artifact, view } => self.append_artifact(id, artifact, view),
                 Node::AppendSize { buffer, value } => {
                     let value = self.expression(value);
                     self.load_buffer(id, buffer);
@@ -1156,6 +1168,7 @@ range_body_{id}:"#
                     body,
                     ..
                 } => self.with_relative_file_input(id, relative, extent, body),
+                Node::WithArtifact { .. } => self.with_artifact(id),
                 Node::WithDirectoryInput {
                     path,
                     max_read_bytes,
@@ -1464,13 +1477,15 @@ relative_file_done_{id}:"#
         {
             let offset = self.expression(*offset);
             let length = self.expression(*length);
-            let Node::WithFileInput { extent, .. } = self.graph.nodes[input] else {
-                unreachable!("the opened input has been checked");
+            let (extent, budget) = match self.graph.nodes[input] {
+                Node::WithFileInput { extent, .. } => (extent, format!("%range_budget_{input}")),
+                Node::WithArtifact { extent, .. } => (extent, "null".to_owned()),
+                _ => unreachable!("the opened input has been checked"),
             };
             self.load_buffer(id, id);
             writeln!(
                 self.body,
-                r#"  %new_bytes_{id} = call ptr @mizume_bytes_range(ptr %bytes_{id}, i32 %range_fd_{input}, ptr %range_budget_{input}, i64 %param_{extent}, i64 {offset}, i64 {length})
+                r#"  %new_bytes_{id} = call ptr @mizume_bytes_range(ptr %bytes_{id}, i32 %range_fd_{input}, ptr {budget}, i64 %param_{extent}, i64 {offset}, i64 {length})
   store ptr %new_bytes_{id}, ptr %buffer_{id}"#
             )
             .unwrap();

@@ -75,6 +75,7 @@ impl Code {
                     || matches!(
                         node,
                         Node::WithFileInput { .. }
+                            | Node::WithArtifact { .. }
                             | Node::FoldFile { .. }
                             | Node::FoldLinePair { .. }
                     )

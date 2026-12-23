@@ -251,6 +251,60 @@ static int write_output(int fd, const unsigned char *data, size_t count) {
     return 0;
 }
 
+struct scoped_artifact {
+    struct output_transaction output;
+    uint64_t length;
+    uint64_t max_bytes;
+    int status;
+};
+
+struct scoped_artifact *mizume_artifact_new(uint64_t max_bytes, int32_t *status) {
+    struct scoped_artifact *artifact = calloc(1, sizeof(*artifact));
+    if (artifact == NULL) {
+        *status = no_memory;
+        return NULL;
+    }
+    artifact->max_bytes = max_bytes;
+    *status = prepare_spool(&artifact->output, 0);
+    if (*status != 0) {
+        free(artifact);
+        return NULL;
+    }
+    return artifact;
+}
+
+void mizume_artifact_append(struct scoped_artifact *artifact, const unsigned char *data,
+                            size_t count) {
+    if (artifact->status != 0) {
+        return;
+    }
+    if (count > artifact->max_bytes - artifact->length) {
+        artifact->status = bad_data;
+        return;
+    }
+    artifact->status = write_output(artifact->output.fd, data, count);
+    if (artifact->status == 0) {
+        artifact->length += count;
+    }
+}
+
+int32_t mizume_artifact_finish(const struct scoped_artifact *artifact, uint64_t *length,
+                              int32_t *status) {
+    *status = artifact->status;
+    if (*status != 0) {
+        return -1;
+    }
+    *length = artifact->length;
+    return artifact->output.fd;
+}
+
+void mizume_artifact_drop(struct scoped_artifact *artifact) {
+    if (artifact != NULL) {
+        fclose(artifact->output.spool);
+        free(artifact);
+    }
+}
+
 static _Noreturn void report_bad_data(const char *diagnostic) {
     (void)write_output(STDERR_FILENO, (const unsigned char *)diagnostic, strlen(diagnostic));
     mizume_abort(bad_data);

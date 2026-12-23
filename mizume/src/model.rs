@@ -2326,6 +2326,10 @@ pub(crate) enum Node {
         buffer: Id,
         view: Id,
     },
+    AppendArtifact {
+        artifact: Id,
+        view: Id,
+    },
     AppendRepeatedByte {
         buffer: Id,
         value: Id,
@@ -2411,6 +2415,16 @@ pub(crate) enum Node {
         relative: Option<Box<RelativeFileRead>>,
         extent: Id,
         body: Id,
+    },
+    WithArtifact {
+        #[serde(with = "size_value")]
+        #[schemars(with = "size_value::Wire")]
+        max_bytes: u64,
+        build: Id,
+        extent: Id,
+        body: Id,
+        status: Id,
+        on_failure: Id,
     },
     WithDirectoryInput {
         path: Id,
@@ -3874,6 +3888,24 @@ macro_rules! node_edges {
                 $child!(extent, Parameter);
                 $child!(body, Block);
             }
+            Node::WithArtifact {
+                build,
+                extent,
+                body,
+                status,
+                on_failure,
+                ..
+            } => {
+                $child!(build, Block);
+                $child!(extent, Parameter);
+                $child!(body, Block);
+                $child!(status, Parameter);
+                $child!(on_failure, Block);
+            }
+            Node::AppendArtifact { artifact, view } => {
+                $reference!(artifact, Binding);
+                $child!(view, Expression);
+            }
             Node::WithDirectoryInput {
                 path,
                 max_read_bytes,
@@ -4631,6 +4663,7 @@ impl Node {
             | Self::ByteBuffer { .. }
             | Self::AppendByte { .. }
             | Self::AppendView { .. }
+            | Self::AppendArtifact { .. }
             | Self::AppendRepeatedByte { .. }
             | Self::AppendI32 { .. }
             | Self::AppendSize { .. }
@@ -4644,6 +4677,7 @@ impl Node {
             | Self::While { .. }
             | Self::ForRange { .. }
             | Self::WithFileInput { .. }
+            | Self::WithArtifact { .. }
             | Self::WithBytes { .. }
             | Self::WithFileBytes { .. }
             | Self::WithDirectoryInput { .. }

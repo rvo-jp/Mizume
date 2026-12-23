@@ -12,6 +12,7 @@ mod owned_bytes;
 mod owned_outcomes;
 mod record_projections;
 mod returned_output;
+mod scoped_artifacts;
 mod streamed_output;
 
 #[test]
