@@ -2846,3 +2846,127 @@ fn numeric_library_examples_hold_for_the_canonical_snapshot() {
     assert!(!cases.is_empty());
     assert!(cases.iter().all(|case| case["passed"] == true), "{report}");
 }
+
+#[test]
+fn independently_accumulated_signed_totals_keep_exact_cancellation() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let snapshot = include_bytes!("../../stdlib/numeric.spg.json");
+    fs::write(temp.path().join("numeric.spg.json"), snapshot).unwrap();
+    let mut component = json!({"format":1,"nodes":{
+        "39":{"kind":"module","name":"check","functions":[15,33],"exports":[15,33]},
+        "1":{"kind":"parameter","name":"first","ty":"i64"},
+        "2":{"kind":"parameter","name":"second","ty":"i64"},
+        "3":{"kind":"parameter","name":"last","ty":"i64"},
+        "4":{"kind":"read","binding":1},
+        "5":{"kind":"read","binding":2},
+        "6":{"kind":"read","binding":3},
+        "7":{"kind":"call","function":100,"args":[]},
+        "8":{"kind":"call","function":101,"args":[7,4]},
+        "9":{"kind":"call","function":101,"args":[8,5]},
+        "10":{"kind":"call","function":100,"args":[]},
+        "11":{"kind":"call","function":101,"args":[10,6]},
+        "12":{"kind":"call","function":102,"args":[9,11]},
+        "13":{"kind":"call","function":103,"args":[12]},
+        "14":{"kind":"block","statements":[]},
+        "15":{"kind":"function","name":"combine","params":[1,2,3],"body":14,"result":13,"returns":{"sum":105}}
+    },"dependencies":[{"module":"signed_total","source":{
+        "snapshot":"numeric.spg.json","sha256":sha256(snapshot)
+    },"bindings":{
+        "100":{"kind":"function","name":"empty"},
+        "101":{"kind":"function","name":"add"},
+        "102":{"kind":"function","name":"merge"},
+        "103":{"kind":"function","name":"finish"},
+        "104":{"kind":"return_record","function":"empty"},
+        "105":{"kind":"return_sum","function":"finish"},
+        "106":{"kind":"return_variant","function":"finish","name":"represented"},
+        "107":{"kind":"return_variant","function":"finish","name":"out_of_range"},
+        "108":{"kind":"return_variant","function":"finish","name":"too_many_inputs"}
+    }}]});
+    let mut count_nodes = json!({
+        "16":{"kind":"parameter","name":"doublings","ty":"size"},
+        "17":{"kind":"call","function":100,"args":[]},
+        "18":{"kind":"i64","value":0},
+        "19":{"kind":"call","function":101,"args":[17,18]},
+        "20":{"kind":"let","name":"total","ty":{"record":104},"value":19},
+        "21":{"kind":"read","binding":20},
+        "22":{"kind":"read","binding":20},
+        "23":{"kind":"call","function":102,"args":[21,22]},
+        "24":{"kind":"set","binding":20,"value":23},
+        "25":{"kind":"block","statements":[24]},
+        "26":{"kind":"parameter","name":"step","ty":"size"},
+        "27":{"kind":"size","value":0},
+        "28":{"kind":"read","binding":16},
+        "29":{"kind":"for_range","index":26,"start":27,"end":28,"body":25},
+        "30":{"kind":"block","statements":[20,29]},
+        "31":{"kind":"read","binding":20},
+        "32":{"kind":"call","function":103,"args":[31]},
+        "33":{"kind":"function","name":"check_count","params":[16],"body":30,"result":32,"returns":{"sum":105}}
+    });
+    component["nodes"]
+        .as_object_mut()
+        .unwrap()
+        .append(count_nodes.as_object_mut().unwrap());
+    let max = json!({"i64":i64::MAX.to_string()});
+    let min = json!({"i64":i64::MIN.to_string()});
+    let cases = [
+        (
+            15,
+            json!([max,{"i64":1},{"i64":-1}]),
+            json!({"sum":105,"variant":106,"payload":max}),
+        ),
+        (
+            15,
+            json!([min,{"i64":-1},{"i64":1}]),
+            json!({"sum":105,"variant":106,"payload":min}),
+        ),
+        (
+            15,
+            json!([max, max, min]),
+            json!({"sum":105,"variant":106,"payload":{"i64":(i64::MAX-1).to_string()}}),
+        ),
+        (
+            15,
+            json!([max,{"i64":1},{"i64":0}]),
+            json!({"sum":105,"variant":107}),
+        ),
+        (
+            15,
+            json!([min,{"i64":-1},{"i64":0}]),
+            json!({"sum":105,"variant":107}),
+        ),
+        (
+            33,
+            json!([{"size":63}]),
+            json!({"sum":105,"variant":106,"payload":{"i64":0}}),
+        ),
+        (33, json!([{"size":64}]), json!({"sum":105,"variant":108})),
+    ];
+    for (offset, (target, inputs, expected_result)) in cases.iter().enumerate() {
+        component["nodes"][(40 + offset).to_string()] = json!({
+            "kind":"requirement","retained":true,"targets":[target],
+            "statement":"Observe the exact final sum and the admitted input count",
+            "inputs":inputs,"expected_result":expected_result
+        });
+    }
+    fs::write(
+        temp.path().join("checks.component.json"),
+        serde_json::to_vec(&component).unwrap(),
+    )
+    .unwrap();
+    let mut session = Session::open_as("mcp", &temp.path().join("project.spg.json"));
+    initialize(&mut session, "2025-11-25");
+    let (failed, report) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"verify":true,"edits":[
+            {"op":"assemble_component","component":"checks.component.json"}
+        ]}),
+    );
+    assert!(!failed, "{report}");
+    assert_eq!(
+        report["verified_requirements"].as_array().unwrap().len(),
+        cases.len()
+    );
+    session.close();
+}

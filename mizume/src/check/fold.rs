@@ -45,6 +45,7 @@ pub(super) fn unsupported(graph: &Graph, root: Id) -> Option<Id> {
             | Node::SizeLowI32 { .. }
             | Node::SizeFromU32 { .. }
             | Node::I64FromSizeBits { .. }
+            | Node::SizeFromI64Bits { .. }
             | Node::ByteViewLiteral { .. }
             | Node::ViewLen { .. }
             | Node::ViewSlice { .. }

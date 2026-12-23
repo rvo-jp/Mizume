@@ -13,7 +13,7 @@
 - `integer_division` には `operation`（`quotient` または `remainder`）、`dividend`、`divisor`、`otherwise`、`ty` を指定する。3式と結果に同じ型を使う。対応する型は `i32`、`i64`、`size`。 [評価順と範囲超過](DESIGN.md#整数の商と余り)
 
 - `function` が `byte_view` を返すときは `borrows_from` に起点の読み取り専用引数 ID を指定する。公開 API の投影は、その位置をゼロ始まりの `result_borrows_argument` として返す。 [借用の規則](DESIGN.md#バイトバッファとファイル)
-- `size` は符号なし 64 ビット整数で、十進文字列でも入力できる。`size_low_i32` は下位 32 ビットを `i32` として返す。 `size_from_u32` は `i32` のビットを符号なしの値として `size` に広げる。`i64_from_size_bits` は `size` の64ビットを符号付き整数として読み、最上位ビットが1なら負の値を返す。
+- `size` は符号なし 64 ビット整数で、十進文字列でも入力できる。`size_low_i32` は下位 32 ビットを `i32` として返す。 `size_from_u32` は `i32` のビットを符号なしの値として `size` に広げる。`i64_from_size_bits` は `size` の64ビットを符号付き整数として読み、最上位ビットが1なら負の値を返す。逆方向の `size_from_i64_bits` も同じ64ビットを維持する。どちらも算術変換や範囲検査を行わない。
 - `i64` は `value` で符号付き64ビット整数を指定する。 [数値の指定](VERIFICATION.md#公開関数の戻り値を保存する)
 - `f64` は十進文字列または正確なビット列から倍精度の値を作る。 [リテラルの形](VERIFICATION.md#浮動小数点の値と保存例を指定する)
 - `binary` の `i32` 加減乗算は折り返す。`and` と `or` の両オペランドは `bool`、`bit_and` と `bit_xor` は `i32`、`i64`、`size`、`f64` の演算は専用の操作名で指定する。 [型と演算](DESIGN.md)

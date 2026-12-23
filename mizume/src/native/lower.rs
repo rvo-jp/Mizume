@@ -2490,7 +2490,9 @@ c_done_{id}:
                 let size = self.expression(*value);
                 writeln!(self.body, "  %v_{id} = trunc i64 {size} to i32").unwrap();
             }
-            Node::I64FromSizeBits { value } => return self.expression(*value),
+            Node::I64FromSizeBits { value } | Node::SizeFromI64Bits { value } => {
+                return self.expression(*value);
+            }
             Node::SizeFromU32 { value } => {
                 let word = self.expression(*value);
                 writeln!(self.body, "  %v_{id} = zext i32 {word} to i64").unwrap();
