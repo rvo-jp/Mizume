@@ -1,11 +1,28 @@
 use crate::{
-    model::{Graph, Id, PairedLineInput, PairedLineOrder, Type},
+    model::{Graph, Id, PairedKeyError, PairedLineInput, PairedLineOrder, Type},
     native::lower::{FieldLayout, FileFoldCode, Function, LINE_DATA_ERROR, llvm_type, sums},
 };
 use std::{collections::BTreeMap, fmt::Write};
 
 const ISSUE_LAYOUT: &str = "{ i32, i1, i64 }";
-pub(super) const KEY_REJECTIONS: [i32; 3] = [1, 2, 3];
+#[derive(Clone, Copy)]
+pub(super) enum KeyProblem {
+    Rejected = 1,
+    Duplicate = 2,
+    Descending = 3,
+}
+
+impl KeyProblem {
+    pub(super) const ALL: [Self; 3] = [Self::Rejected, Self::Duplicate, Self::Descending];
+
+    pub(super) fn variant(self, error: &PairedKeyError) -> Id {
+        match self {
+            Self::Rejected => error.rejected,
+            Self::Duplicate => error.duplicate,
+            Self::Descending => error.descending,
+        }
+    }
+}
 
 pub(super) struct OrderContext<'a> {
     order: &'a PairedLineOrder,
@@ -40,7 +57,7 @@ impl<'a> OrderContext<'a> {
         if self.track_issue {
             format!("{{ {slots}, {ISSUE_LAYOUT} }}")
         } else {
-            slots
+            format!("{{ {slots} }}")
         }
     }
 
@@ -86,7 +103,10 @@ impl<'a> OrderContext<'a> {
         code: &mut Function<'_>,
         storage: &str,
         fold: Id,
-    ) -> IssueValue {
+    ) -> Option<IssueValue> {
+        if !self.track_issue {
+            return None;
+        }
         let index = self.index;
         let issue = format!("%key_issue_{fold}");
         let reason = format!("%key_reason_{fold}");
@@ -101,11 +121,11 @@ impl<'a> OrderContext<'a> {
   {ordinal} = extractvalue {ISSUE_LAYOUT} {issue}, 2"#
         )
         .unwrap();
-        IssueValue {
+        Some(IssueValue {
             reason,
             right,
             ordinal,
-        }
+        })
     }
 
     // A parked row retains its parsed key. A new row must have a valid key
@@ -128,7 +148,9 @@ impl<'a> OrderContext<'a> {
         let comparison = self.comparison();
         let slot = self.slot_type();
         let key_address = self.key_address("key_address", "slot");
-        let [rejected, duplicate, descending] = KEY_REJECTIONS;
+        let rejected = KeyProblem::Rejected as i32;
+        let duplicate = KeyProblem::Duplicate as i32;
+        let descending = KeyProblem::Descending as i32;
         module.push_str(&code.constants);
         writeln!(
             module,
@@ -169,20 +191,14 @@ reject:
         let key = llvm_type(self.key);
         let view = llvm_type(Type::ByteView);
         let index = self.index;
-        let slot_array = if self.track_issue { "i32 0, " } else { "" };
         for (side, (label, input)) in ["left", "right"].into_iter().zip(inputs).enumerate() {
             let key_address =
                 self.key_address(&format!("{label}_key_address"), &format!("{label}_slot"));
             let row = input.binding;
             let present = input.present;
-            let rejection_label = if self.track_issue {
-                format!("{label}_key_error")
-            } else {
-                "invalid_ordered_key".to_owned()
-            };
             writeln!(
                 body,
-                r#"  %{label}_slot = getelementptr inbounds {storage}, ptr %state, i32 0, i32 {index}, {slot_array}i32 {side}
+                r#"  %{label}_slot = getelementptr inbounds {storage}, ptr %state, i32 0, i32 {index}, i32 0, i32 {side}
   %{label}_fresh = icmp ne i32 %{label}_advanced, 0
   %{label}_parse = and i1 %param_{present}, %{label}_fresh
   br i1 %{label}_parse, label %{label}_parse_key, label %{label}_key_ready
@@ -202,25 +218,24 @@ reject:
                 body,
                 r#"  %{label}_key_problem = call i32 @mizume.line_pair.key.{fold}(ptr %{label}_slot, {view} %param_{row})
   %{label}_key_valid = icmp eq i32 %{label}_key_problem, 0
-  br i1 %{label}_key_valid, label %{label}_key_ready, label %{rejection_label}"#
+  br i1 %{label}_key_valid, label %{label}_key_ready, label %{label}_key_error
+{label}_key_error:"#
             ).unwrap();
             if self.track_issue {
                 let right = side == 1;
                 writeln!(
                     body,
-                    r#"{rejection_label}:
-  %{label}_issue_slot = getelementptr inbounds {storage}, ptr %state, i32 0, i32 {index}, i32 1
+                    r#"  %{label}_issue_slot = getelementptr inbounds {storage}, ptr %state, i32 0, i32 {index}, i32 1
   %{label}_issue_reason = insertvalue {ISSUE_LAYOUT} poison, i32 %{label}_key_problem, 0
   %{label}_issue_source = insertvalue {ISSUE_LAYOUT} %{label}_issue_reason, i1 {right}, 1
   %{label}_issue = insertvalue {ISSUE_LAYOUT} %{label}_issue_source, i64 %{label}_line, 2
-  store {ISSUE_LAYOUT} %{label}_issue, ptr %{label}_issue_slot
-  ret i32 {LINE_DATA_ERROR}"#
+  store {ISSUE_LAYOUT} %{label}_issue, ptr %{label}_issue_slot"#
                 )
                 .unwrap();
             }
             writeln!(
                 body,
-                r#"
+                r#"  ret i32 {LINE_DATA_ERROR}
 {label}_key_ready:
 {key_address}
   %{label}_key = load {key}, ptr %{label}_key_address"#
@@ -232,16 +247,6 @@ reject:
         let right = inputs[1].present;
         let [take_left, take_right] = self.selected();
         let comparison = self.comparison();
-        if !self.track_issue {
-            writeln!(
-                body,
-                r#"  br label %align_keys
-invalid_ordered_key:
-  ret i32 {LINE_DATA_ERROR}
-align_keys:"#
-            )
-            .unwrap();
-        }
         writeln!(
             body,
             r#"  %left_at_least_as_early = icmp {comparison}le {key} %left_key, %right_key

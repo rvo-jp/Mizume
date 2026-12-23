@@ -4854,7 +4854,7 @@ impl Checker<'_> {
                         self.analysis.error(
                             "invalid_rejected_line_state",
                             id,
-                            "use a distinct mutable state binding with a status and a line rejection condition",
+                            "use a distinct mutable state binding, a line rejection condition, and a status or typed outcome",
                         );
                     }
                     if let Some(validation) = &output.validation {
@@ -4993,7 +4993,7 @@ impl Checker<'_> {
                             || !valid_rejection_binding(scope, *status, observed, state_ty))
                     {
                         self.analysis.error("invalid_rejected_line_state", id,
-                            "use a distinct mutable state binding with a status and a line rejection condition");
+                            "use a distinct mutable state binding, a line rejection condition, and a status or typed outcome");
                     }
                     for condition in [output.keep_left, output.keep_right, output.reject_when]
                         .into_iter()

@@ -244,13 +244,10 @@ pub(in crate::native::lower) fn emit_value(code: &mut Function<'_>, id: Id, node
     let rejected = output.as_ref().and_then(|output| output.rejected_state);
     if let Some(outcome) = outcome {
         let public_status = code.observe_fold_result(id, &state_type, rejected);
-        let issue = outcome.key_error.as_ref().map(|_| {
-            context
-                .order
-                .as_ref()
-                .expect("checked ordered keys")
-                .issue_value(code, &context.storage, id)
-        });
+        let issue = context
+            .order
+            .as_ref()
+            .and_then(|order| order.issue_value(code, &context.storage, id));
         outcome::emit(code, id, outcome, &public_status, issue);
     } else {
         code.read_fold_result(id, &state_type, &initial, *status, rejected);

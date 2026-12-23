@@ -1,5 +1,5 @@
 //! Convert the native result and its optional input observation to a graph sum.
-use super::order::{IssueValue, KEY_REJECTIONS};
+use super::order::{IssueValue, KeyProblem};
 use crate::{
     model::{Id, PairedLineOutcome, Type},
     native::lower::{Function, llvm_type, sums},
@@ -33,12 +33,17 @@ pub(super) fn emit(
         Some(status),
         &failed,
     );
+    let mut result = if issue.is_some() {
+        format!("%ordinary_fold_{id}")
+    } else {
+        format!("%v_{id}")
+    };
+    writeln!(
+        code.body,
+        "  {result} = select i1 %file_ok_{id}, {ty} {complete}, {ty} {failed}"
+    )
+    .unwrap();
     let Some(issue) = issue else {
-        writeln!(
-            code.body,
-            "  %v_{id} = select i1 %file_ok_{id}, {ty} {complete}, {ty} {failed}"
-        )
-        .unwrap();
         return;
     };
 
@@ -61,17 +66,12 @@ pub(super) fn emit(
         &sourced,
     );
     code.insert_field(record, &sourced, error.ordinal, &issue.ordinal, &location);
-    let mut result = format!("%ordinary_fold_{id}");
-    writeln!(
-        code.body,
-        "  {result} = select i1 %file_ok_{id}, {ty} {complete}, {ty} {failed}"
-    )
-    .unwrap();
-    let alternatives = KEY_REJECTIONS.into_iter().zip(error.variants());
-    for (index, (reason, variant)) in alternatives.enumerate() {
+    for (index, problem) in KeyProblem::ALL.into_iter().enumerate() {
+        let reason = problem as i32;
+        let variant = problem.variant(error);
         let fault = format!("%key_issue_variant_{id}_{reason}");
         let matches = format!("%key_issue_matches_{id}_{reason}");
-        let chosen = if index + 1 == KEY_REJECTIONS.len() {
+        let chosen = if index + 1 == KeyProblem::ALL.len() {
             format!("%v_{id}")
         } else {
             format!("%key_outcome_{id}_{reason}")
