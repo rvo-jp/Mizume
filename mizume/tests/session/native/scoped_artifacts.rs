@@ -120,6 +120,19 @@ fn scoped_artifacts_stage_large_content_and_deny_reads_after_a_failed_build() {
 
     session.ok(json!({"op":"begin","revision":2}));
     session.ok(json!({"op":"replace","id":placeholder,"node":artifact(length)}));
+    let preliminary = session.insert(json!({"kind":"discard","value":fill}));
+    let small_bytes = session.insert(json!({"kind":"byte_view_literal","bytes":[112]}));
+    let small_append =
+        session.insert(json!({"kind":"append_artifact","artifact":preliminary,"view":small_bytes}));
+    let small_build = session.insert(json!({"kind":"block","statements":[small_append]}));
+    let small_extent = session.insert(json!({"kind":"parameter","name":"size","ty":"size"}));
+    let small_status = session.insert(json!({"kind":"parameter","name":"status","ty":"i32"}));
+    let small_submit = session.insert(json!({"kind":"submit_artifact","artifact":preliminary}));
+    let small_read = session.insert(json!({"kind":"block","statements":[small_submit]}));
+    let small_failure = session.insert(json!({"kind":"block","statements":[]}));
+    session.ok(json!({"op":"replace","id":preliminary,"node":{"kind":"with_artifact","max_bytes":1,
+        "build":small_build,"extent":small_extent,"body":small_read,"status":small_status,"on_failure":small_failure}}));
+    session.ok(json!({"op":"replace","id":body,"node":{"kind":"block","statements":[exit,preliminary,placeholder]}}));
     let submitted = session.insert(json!({"kind":"submit_artifact","artifact":placeholder}));
     let again = session.insert(json!({"kind":"submit_artifact","artifact":placeholder}));
     session.ok(json!({"op":"replace","id":read,"node":{"kind":"block",
@@ -127,10 +140,30 @@ fn scoped_artifacts_stage_large_content_and_deny_reads_after_a_failed_build() {
     let output = session.insert(json!({"kind":"parameter","name":"output","ty":"path"}));
     session.insert(json!({"kind":"command_line","entry":entry,"output":output,
         "help":"Usage: materialize OUTPUT\n"}));
+    let candidate =
+        session.insert(json!({"kind":"parameter","name":"candidate","ty":"artifact_view"}));
+    let view = session.insert(json!({"kind":"read","binding":candidate}));
+    let expected = session.insert(json!({"kind":"size","value":length}));
+    let actual = session.insert(json!({"kind":"parameter","name":"actual","ty":"size"}));
+    let observed = session.insert(json!({"kind":"read","binding":actual}));
+    let matches =
+        session.insert(json!({"kind":"binary","op":"size_equal","left":expected,"right":observed}));
+    let initial = session.insert(json!({"kind":"bool","value":false}));
+    let valid = session.insert(json!({"kind":"let","name":"valid","ty":"bool","value":initial}));
+    let decide = session.insert(json!({"kind":"set","binding":valid,"value":matches}));
+    let open_body = session.insert(json!({"kind":"block","statements":[decide]}));
+    let opened = session
+        .insert(json!({"kind":"with_file_input","artifact":view,"extent":actual,"body":open_body}));
+    let verify_body = session.insert(json!({"kind":"block","statements":[valid,opened]}));
+    let verdict = session.insert(json!({"kind":"read","binding":valid}));
+    let verify = session.insert(
+        json!({"kind":"function","name":"verify","params":[candidate],
+        "body":verify_body,"result":verdict,"returns":"bool"}),
+    );
     session.insert(
         json!({"kind":"requirement","retained":true,"targets":[entry],
         "statement":"Publish only the completed artifact",
-        "publish_output_on_success":{"destination":output,"regular_destination":true}}),
+        "publish_output_on_success":{"destination":output,"regular_destination":true,"verify_candidate":{"function":verify}}}),
     );
     session.ok(json!({"op":"commit"}));
     let binary = temp.path().join("publish");

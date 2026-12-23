@@ -665,7 +665,7 @@ fn executable_reserved_symbols(
             "strlen",
             "strcmp",
             "dup",
-            "tmpfile",
+            "getenv",
             "fileno",
             "fdopen",
             "fclose",

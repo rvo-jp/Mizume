@@ -172,35 +172,66 @@ static int stdout_is_writable(void) {
 }
 
 static int duplicate_private(int fd);
+static int open_sized_file(const char *path, int *opened, uint64_t *extent, int *missing);
 
 static int prepare_spool(struct output_transaction *output, int retain_candidate) {
-    FILE *spool = tmpfile();
+    static const char name[] = ".mizume-spool.XXXXXX";
+    const char *directory = getenv("TMPDIR");
+    if (directory == NULL || directory[0] == '\0') {
+        directory = "/tmp";
+    }
+    const size_t prefix = strlen(directory);
+    const size_t separator = directory[prefix - 1] == '/' ? 0 : 1;
+    if (prefix > SIZE_MAX - separator - sizeof name) {
+        return no_memory;
+    }
+    char *path = malloc(prefix + separator + sizeof name);
+    if (path == NULL) {
+        return no_memory;
+    }
+    memcpy(path, directory, prefix);
+    if (separator != 0) {
+        path[prefix] = '/';
+    }
+    memcpy(path + prefix + separator, name, sizeof name);
+    const int original = mkstemp(path);
+    if (original < 0) {
+        free(path);
+        return io_error;
+    }
+    // Opening the same empty file again gives the reader an independent,
+    // read-only description. Removing its name precedes writing any contents.
+    int reader = -1;
+    uint64_t extent;
+    int status = open_sized_file(path, &reader, &extent, NULL);
+    struct stat writer_info, reader_info;
+    if (status == 0 && (fstat(original, &writer_info) != 0 || fstat(reader, &reader_info) != 0 ||
+                        writer_info.st_dev != reader_info.st_dev || writer_info.st_ino != reader_info.st_ino)) {
+        status = io_error;
+    }
+    if (unlink(path) != 0) {
+        status = io_error;
+    }
+    free(path);
+    const int writer = status == 0 ? duplicate_private(original) : -1;
+    const int closed = close(original);
+    if (writer < 0 || closed != 0) {
+        if (reader >= 0) {
+            close(reader);
+        }
+        if (writer >= 0) {
+            close(writer);
+        }
+        return io_error;
+    }
+    FILE *spool = fdopen(reader, "rb");
     if (spool == NULL) {
+        close(reader);
+        close(writer);
         return io_error;
-    }
-    int fd = fileno(spool);
-    if (fd < 0) {
-        fclose(spool);
-        return io_error;
-    }
-    if (fd <= STDERR_FILENO) {
-        const int private_fd = duplicate_private(fd);
-        const int closed = fclose(spool);
-        if (private_fd < 0 || closed != 0) {
-            if (private_fd >= 0) {
-                close(private_fd);
-            }
-            return io_error;
-        }
-        spool = fdopen(private_fd, "r+b");
-        if (spool == NULL) {
-            close(private_fd);
-            return io_error;
-        }
-        fd = private_fd;
     }
     *output = (struct output_transaction){
-        .fd = fd, .spool = spool, .retain_candidate = retain_candidate,
+        .fd = writer, .spool = spool, .retain_candidate = retain_candidate,
     };
     return 0;
 }
@@ -251,6 +282,15 @@ static int write_output(int fd, const unsigned char *data, size_t count) {
     return 0;
 }
 
+static int close_writer(struct output_transaction *output, int status) {
+    const int fd = output->fd;
+    output->fd = -1;
+    if (fd >= 0 && close(fd) != 0 && status == 0) {
+        return io_error;
+    }
+    return status;
+}
+
 struct scoped_artifact {
     struct output_transaction output;
     uint64_t length;
@@ -288,18 +328,24 @@ void mizume_artifact_append(struct scoped_artifact *artifact, const unsigned cha
     }
 }
 
-int32_t mizume_artifact_finish(const struct scoped_artifact *artifact, uint64_t *length,
+int32_t mizume_artifact_finish(struct scoped_artifact *artifact, uint64_t *length,
                               int32_t *status) {
+    artifact->status = close_writer(&artifact->output, artifact->status);
+    const int reader = fileno(artifact->output.spool);
+    if (reader < 0 && artifact->status == 0) {
+        artifact->status = io_error;
+    }
     *status = artifact->status;
     if (*status != 0) {
         return -1;
     }
     *length = artifact->length;
-    return artifact->output.fd;
+    return reader;
 }
 
 void mizume_artifact_drop(struct scoped_artifact *artifact) {
     if (artifact != NULL) {
+        close_writer(&artifact->output, artifact->status);
         fclose(artifact->output.spool);
         free(artifact);
     }
@@ -379,10 +425,12 @@ static int retain_candidate(FILE *spool, uint64_t length) {
 }
 
 static int finish_output(struct output_transaction *output, int status) {
+    status = close_writer(output, status);
     if (output->spool != NULL) {
+        const int reader = fileno(output->spool);
         if (status == 0 && output->retain_candidate) {
             struct stat snapshot;
-            if (fstat(output->fd, &snapshot) != 0 || snapshot.st_size < 0) {
+            if (fstat(reader, &snapshot) != 0 || snapshot.st_size < 0) {
                 status = io_error;
             } else {
                 status = retain_candidate(output->spool, (uint64_t)snapshot.st_size);
@@ -391,15 +439,12 @@ static int finish_output(struct output_transaction *output, int status) {
                 }
             }
         } else if (status == 0) {
-            status = copy_spool(output->fd, STDOUT_FILENO);
+            status = copy_spool(reader, STDOUT_FILENO);
         }
         if (fclose(output->spool) != 0 && status == 0) {
             status = io_error;
         }
         return status;
-    }
-    if (close(output->fd) != 0 && status == 0) {
-        status = io_error;
     }
     if (status == 0 && deferred_output.path != NULL) {
         /* Keep the latest successful write and its checks until publication. */
@@ -3015,7 +3060,7 @@ void mizume_artifact_submit(const struct scoped_artifact *artifact) {
     }
     // The read block can keep using the source after submission and can
     // replace the selected candidate. Each owner needs its own descriptor.
-    const int fd = duplicate_private(artifact->output.fd);
+    const int fd = duplicate_private(fileno(artifact->output.spool));
     if (fd < 0) {
         mizume_abort(io_error);
     }
