@@ -3,8 +3,12 @@ mod order;
 
 use super::fold_state_type;
 use crate::{
-    model::{Graph, Id, Node, PairedLineInput, PairedLineOrder, PairedLineProjection, Type},
-    native::lower::{FieldLayout, FileFoldCode, Function, LINE_REJECTED, llvm_type},
+    model::{
+        Graph, Id, LinePart, Node, PairedLineInput, PairedLineOrder, PairedLineProjection, Type,
+    },
+    native::lower::{
+        FieldLayout, FileFoldCode, Function, LINE_DATA_ERROR, LINE_REJECTED, llvm_type,
+    },
 };
 use order::OrderContext;
 use std::{borrow::Cow, collections::BTreeMap, fmt::Write};
@@ -183,7 +187,7 @@ pub(in crate::native::lower) fn emit(
     let state_type = llvm_type(fold_state_type(graph, *state));
     let view_type = llvm_type(Type::ByteView);
     let mut signature = format!("{state_type} %param_{state}");
-    let mut arguments = format!("{state_type} %previous");
+    let mut arguments = String::new();
     let mut bind_rows = String::new();
     for (index, (label, input)) in [("left", left), ("right", right)].into_iter().enumerate() {
         let binding = input.binding;
@@ -260,7 +264,7 @@ pub(in crate::native::lower) fn emit(
         let rejection = if output.rejected_state.is_some() {
             LINE_REJECTED
         } else {
-            65
+            LINE_DATA_ERROR
         };
         writeln!(advancing.body,
             "  br i1 {reject}, label %reject, label %advance_rows\nreject:\n  ret i32 {rejection}\nadvance_rows:").unwrap();
@@ -268,8 +272,34 @@ pub(in crate::native::lower) fn emit(
     if let Some(until) = until {
         let stop = advancing.expression(*until);
         writeln!(advancing.body,
-            "  br i1 {stop}, label %stopped, label %advance_inputs\nstopped:\n  ret i32 {STOP}\nadvance_inputs:").unwrap();
+            "  br i1 {stop}, label %stopped, label %advance_inputs\nstopped:\n  store i32 {STOP}, ptr %next_inputs\n  ret i32 0\nadvance_inputs:").unwrap();
     }
+    if let Some(output) = output
+        && let Some(render) = &output.render
+    {
+        let mut parts = Cow::Borrowed(render.parts.as_slice());
+        if output.ensure_lf {
+            parts.to_mut().push(LinePart::Literal {
+                bytes: vec![b'\n'],
+                when: None,
+            });
+        }
+        let mut renderer = Function::new(graph, fields, None, FileFoldCode::default());
+        let when = renderer.expression(render.when);
+        super::lines::emit_parts(&mut renderer, id, Some(&when), &parts, 0);
+        module.push_str(&renderer.constants);
+        writeln!(
+            module,
+            "define internal i32 @mizume.line_pair.render.{id}({signature}, ptr %output) {{\nentry:\n{}{}\n}}",
+            renderer.allocas,
+            renderer.body
+        ).unwrap();
+        writeln!(
+            advancing.body,
+            "  %render_status = call i32 @mizume.line_pair.render.{id}({state_type} %param_{state}{arguments}, ptr %output)\n  %rendered = icmp eq i32 %render_status, 0\n  br i1 %rendered, label %render_done, label %render_failed\nrender_failed:\n  ret i32 %render_status\nrender_done:"
+        ).unwrap();
+    }
+
     let decisions = if let Some(order) = &context.order {
         order.selected().map(|binding| format!("%param_{binding}"))
     } else {
@@ -309,10 +339,10 @@ pub(in crate::native::lower) fn emit(
     let [keep_left, keep_right] = keep;
     writeln!(module,
         r#"
-define internal i32 @mizume.line_pair.step.{id}(ptr %state, ptr %left, i64 %left_length, i32 %left_flags, ptr %right, i64 %right_length, i32 %right_flags, ptr %history, i32 %advanced) {{
+define internal i32 @mizume.line_pair.step.{id}(ptr %state, ptr %left, i64 %left_length, i32 %left_flags, ptr %right, i64 %right_length, i32 %right_flags, ptr %history, i32 %left_advanced, i32 %right_advanced, ptr %output, ptr %next_inputs) {{
 entry:
   %previous = load {state_type}, ptr %state
-{bind_rows}  %param_{state} = call {state_type} @mizume.line_pair.update.{id}({arguments})
+{bind_rows}  %param_{state} = call {state_type} @mizume.line_pair.update.{id}({state_type} %previous{arguments})
   store {state_type} %param_{state}, ptr %state
 {}  %left_advance = zext i1 {left_advance} to i32
   %right_advance = select i1 {right_advance}, i32 2, i32 0
@@ -321,7 +351,8 @@ entry:
   %keep_right = select i1 {keep_right}, i32 8, i32 0
   %keep = or i32 %keep_left, %keep_right
   %decision = or i32 %advance, %keep
-  ret i32 %decision
+  store i32 %decision, ptr %next_inputs
+  ret i32 0
 }}"#,
         advancing.body,
     ).unwrap();

@@ -2529,7 +2529,8 @@ int32_t mizume_file_count_line_keys(const char *path, struct read_budget *budget
 }
 
 typedef int32_t (*line_pair_step)(void *, const unsigned char *, size_t, int32_t,
-                                 const unsigned char *, size_t, int32_t, const struct line_view *, int32_t);
+                                 const unsigned char *, size_t, int32_t, const struct line_view *,
+                                 int32_t, int32_t, struct output_window *, int32_t *);
 
 enum { line_pair_stop = 16 };
 
@@ -2574,11 +2575,13 @@ static int process_line_pair(struct line_cursor cursors[2], void *state, line_pa
         if (present == 0) {
             return 0;
         }
-        int32_t decision = step(state, rows[0].data, rows[0].length, rows[0].flags,
-                                rows[1].data, rows[1].length, rows[1].flags,
-                                options.history != 0 ? previous : NULL, advance);
-        if (decision < 0 || decision == bad_data) {
-            return decision;
+        int32_t decision = 0;
+        const int32_t status = step(state, rows[0].data, rows[0].length, rows[0].flags,
+                                    rows[1].data, rows[1].length, rows[1].flags,
+                                    options.history != 0 ? previous : NULL,
+                                    (advance & 1) != 0, (advance & 2) != 0, output, &decision);
+        if (status != 0) {
+            return status;
         }
         if (decision == line_pair_stop && output == NULL) {
             return 0;

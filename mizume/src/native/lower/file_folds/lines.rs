@@ -744,7 +744,7 @@ fn emit_fallback(code: &mut Function<'_>, fallback: &LineFallback) {
     .unwrap();
 }
 
-fn emit_parts(
+pub(super) fn emit_parts(
     code: &mut Function<'_>,
     fold: Id,
     keep: Option<&str>,

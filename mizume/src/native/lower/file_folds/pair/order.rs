@@ -1,6 +1,6 @@
 use crate::{
     model::{Graph, Id, PairedLineInput, PairedLineOrder, Type},
-    native::lower::{FieldLayout, FileFoldCode, Function, llvm_type, sums},
+    native::lower::{FieldLayout, FileFoldCode, Function, LINE_DATA_ERROR, llvm_type, sums},
 };
 use std::{collections::BTreeMap, fmt::Write};
 
@@ -25,6 +25,11 @@ impl<'a> OrderContext<'a> {
 
     fn slot_type(&self) -> String {
         format!("{{ i1, {} }}", llvm_type(self.key))
+    }
+
+    fn key_address(&self, name: &str, slot: &str) -> String {
+        let ty = self.slot_type();
+        format!("  %{name} = getelementptr inbounds {ty}, ptr %{slot}, i32 0, i32 1")
     }
 
     fn comparison(&self) -> char {
@@ -64,6 +69,7 @@ impl<'a> OrderContext<'a> {
         let row = self.order.row;
         let comparison = self.comparison();
         let slot = self.slot_type();
+        let key_address = self.key_address("key_address", "slot");
         module.push_str(&code.constants);
         writeln!(
             module,
@@ -71,7 +77,7 @@ impl<'a> OrderContext<'a> {
 define internal i1 @mizume.line_pair.key.{fold}(ptr %slot, {view} %param_{row}) {{
 entry:
 {}{}  %seen_address = getelementptr inbounds {slot}, ptr %slot, i32 0, i32 0
-  %key_address = getelementptr inbounds {slot}, ptr %slot, i32 0, i32 1
+{key_address}
   %seen = load i1, ptr %seen_address
   %previous_key = load {key}, ptr %key_address
   %first = xor i1 %seen, true
@@ -101,23 +107,22 @@ reject:
         let key = llvm_type(self.key);
         let view = llvm_type(Type::ByteView);
         let index = self.index;
-        let slot = self.slot_type();
         for (side, (label, input)) in ["left", "right"].into_iter().zip(inputs).enumerate() {
-            let mask = 1 << side;
+            let key_address =
+                self.key_address(&format!("{label}_key_address"), &format!("{label}_slot"));
             let row = input.binding;
             let present = input.present;
             writeln!(
                 body,
                 r#"  %{label}_slot = getelementptr inbounds {storage}, ptr %state, i32 0, i32 {index}, i32 {side}
-  %{label}_fresh_bits = and i32 %advanced, {mask}
-  %{label}_fresh = icmp ne i32 %{label}_fresh_bits, 0
+  %{label}_fresh = icmp ne i32 %{label}_advanced, 0
   %{label}_parse = and i1 %param_{present}, %{label}_fresh
   br i1 %{label}_parse, label %{label}_parse_key, label %{label}_key_ready
 {label}_parse_key:
   %{label}_key_valid = call i1 @mizume.line_pair.key.{fold}(ptr %{label}_slot, {view} %param_{row})
   br i1 %{label}_key_valid, label %{label}_key_ready, label %invalid_ordered_key
 {label}_key_ready:
-  %{label}_key_address = getelementptr inbounds {slot}, ptr %{label}_slot, i32 0, i32 1
+{key_address}
   %{label}_key = load {key}, ptr %{label}_key_address"#
             )
             .unwrap();
@@ -131,7 +136,7 @@ reject:
             body,
             r#"  br label %align_keys
 invalid_ordered_key:
-  ret i32 65
+  ret i32 {LINE_DATA_ERROR}
 align_keys:
   %left_at_least_as_early = icmp {comparison}le {key} %left_key, %right_key
   %right_at_least_as_early = icmp {comparison}le {key} %right_key, %left_key

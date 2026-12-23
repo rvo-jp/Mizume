@@ -1,14 +1,8 @@
 use super::{Session, initialize, native_process_guard, sha256, tool};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::{fs, process::Command};
 
-#[test]
-fn one_signed_key_orders_both_inputs_and_protects_the_previous_output() {
-    let _native = native_process_guard();
-    let temp = tempfile::tempdir().unwrap();
-    let root = temp.path();
-    let library = include_bytes!("../../../stdlib/numeric.spg.json");
-    fs::write(root.join("numeric.spg.json"), library).unwrap();
+fn ordered_pair(library: &[u8]) -> Value {
     let mut component = json!({"format":1,"entry":40,"nodes":{
         "1":{"kind":"parameter","name":"left","ty":"path"},
         "2":{"kind":"parameter","name":"right","ty":"path"},
@@ -33,13 +27,7 @@ fn one_signed_key_orders_both_inputs_and_protects_the_previous_output() {
         "21":{"kind":"i32","value":1},
         "22":{"kind":"binary","op":"add","left":20,"right":21},
         "23":{"kind":"read","binding":13},
-        "24":{"kind":"if_value","condition":19,"when_true":22,"when_false":23,"returns":"i32"},
-        "25":{"kind":"read","binding":12},
-        "26":{"kind":"bool","value":false},
-        "27":{"kind":"if_value","condition":25,"when_true":26,"when_false":46,"returns":"bool"},
-        "28":{"kind":"read","binding":11},
-        "29":{"kind":"bool","value":false},
-        "30":{"kind":"if_value","condition":28,"when_true":29,"when_false":47,"returns":"bool"}
+        "24":{"kind":"if_value","condition":19,"when_true":22,"when_false":23,"returns":"i32"}
     },"dependencies":[{"module":"decimal","source":{
         "snapshot":"numeric.spg.json","sha256":sha256(library)
     },"bindings":{
@@ -52,7 +40,7 @@ fn one_signed_key_orders_both_inputs_and_protects_the_previous_output() {
             "left":{"path":4,"binding":7,"present":9},"right":{"path":5,"binding":8,"present":10},
             "order":{"row":60,"key":62,"sum":102,"success":101,"left_selected":11,"right_selected":12},
             "initial":16,"state":13,"update":24,"status":15,"max_buffer_bytes":8,"max_line_bytes":32,
-            "output":{"path":6,"max_bytes":2048,"keep_left":27,"keep_right":30,"ensure_lf":true}},
+            "output":{"path":6,"max_bytes":2048}},
         "32":{"kind":"let","name":"matched_count","ty":"i32","value":31},
         "33":{"kind":"byte_buffer","name":"report"},
         "34":{"kind":"read","binding":32},
@@ -67,8 +55,6 @@ fn one_signed_key_orders_both_inputs_and_protects_the_previous_output() {
         "43":{"kind":"binary","op":"equal","left":41,"right":42},
         "44":{"kind":"block","statements":[]},
         "45":{"kind":"if","condition":43,"then_block":37,"else_block":44},
-        "46":{"kind":"bool","value":true},
-        "47":{"kind":"bool","value":true},
         "60":{"kind":"parameter","name":"shared_row","ty":"byte_view"},
         "61":{"kind":"read","binding":60},
         "62":{"kind":"call","function":100,"args":[61]}
@@ -77,12 +63,33 @@ fn one_signed_key_orders_both_inputs_and_protects_the_previous_output() {
         .as_object_mut()
         .unwrap()
         .extend(execution.as_object().unwrap().clone());
+    component
+}
+
+#[test]
+fn one_signed_key_orders_both_inputs_and_protects_the_previous_output() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let library = include_bytes!("../../../stdlib/numeric.spg.json");
+    fs::write(root.join("numeric.spg.json"), library).unwrap();
+    let mut component = ordered_pair(library);
+    component["nodes"]["31"]["output"]["keep_left"] = json!(25);
+    component["nodes"]["31"]["output"]["keep_right"] = json!(26);
+    component["nodes"]["31"]["output"]["ensure_lf"] = json!(true);
+    // The left keep condition is true even while that row is parked.
+    component["nodes"]["25"] = json!({"kind":"read","binding":9});
+    component["nodes"]["26"] =
+        json!({"kind":"if_value","condition":27,"when_true":28,"when_false":29,"returns":"bool"});
+    component["nodes"]["27"] = json!({"kind":"read","binding":11});
+    component["nodes"]["28"] = json!({"kind":"bool","value":false});
+    component["nodes"]["29"] = json!({"kind":"bool","value":true});
     let cases = [
         (
             "-9223372036854775808\n-4\n+1\n9223372036854775807",
             "-10\n-4\n01\n2\n",
             0,
-            "-9223372036854775808\n-10\n2\n9223372036854775807\n",
+            "-9223372036854775808\n-10\n-4\n+1\n2\n9223372036854775807\n",
             "2",
         ),
         ("", "-9\n0\n2", 0, "-9\n0\n2\n", "0"),
@@ -125,4 +132,80 @@ fn one_signed_key_orders_both_inputs_and_protects_the_previous_output() {
         .unwrap();
     assert_eq!(wide.status.code(), Some(65));
     assert!(!root.join("unpublished.txt").exists());
+}
+
+#[test]
+fn paired_output_can_render_one_record_from_two_borrowed_rows() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let library = include_bytes!("../../../stdlib/numeric.spg.json");
+    fs::write(root.join("numeric.spg.json"), library).unwrap();
+    let mut component = ordered_pair(library);
+    component["dependencies"][0]["bindings"]["100"]["name"] = json!("parse_unsigned_checked");
+    for id in ["101", "102"] {
+        component["dependencies"][0]["bindings"][id]["function"] = json!("parse_unsigned_checked");
+    }
+    component["nodes"]["31"]["output"] = json!({"path":6,"max_bytes":56,"ensure_lf":true,
+        "render":{"when":25,"parts":[
+            {"kind":"view","value":28},
+            {"kind":"literal","bytes":[9]},
+            {"kind":"view","value":29}
+        ]}
+    });
+    let nodes = json!({
+        "25":{"kind":"binary","op":"and","left":26,"right":27},
+        "26":{"kind":"read","binding":11},
+        "27":{"kind":"read","binding":12},
+        "28":{"kind":"read","binding":7},
+        "29":{"kind":"read","binding":8}
+    });
+    component["nodes"]
+        .as_object_mut()
+        .unwrap()
+        .extend(nodes.as_object().unwrap().clone());
+    let cases = [
+        (
+            "001\n9223372036854775808\n9223372036854775810",
+            "1\n2\n9223372036854775808\n",
+            0,
+            "001\t1\n9223372036854775808\t9223372036854775808\n",
+            "2",
+        ),
+        ("0\n01\n5", "2\n9\n", 0, "", "0"),
+        (
+            "9223372036854775808\n18446744073709551615\n",
+            "9223372036854775808\n18446744073709551615\n",
+            65,
+            "prior\n",
+            "",
+        ),
+        ("0\n01\n5", "1\n1\n", 65, "prior\n", ""),
+    ];
+    for (index, (left, right, status, output, stdout)) in cases.iter().enumerate() {
+        component["nodes"][(50 + index).to_string()] = json!({"kind":"requirement",
+            "statement":"Compose the current matching rows without publishing a partial report",
+            "targets":[40],"retained":true,"argv":["left","right","joined"],"exit_code":status,
+            "files":{"setup":{"left":left,"right":right,"joined":"prior\n"},"expect":{"joined":output}},
+            "streams":{"stdout":stdout,"stderr":""}});
+    }
+    fs::write(
+        root.join("join.component.json"),
+        serde_json::to_vec(&component).unwrap(),
+    )
+    .unwrap();
+    let mut session = Session::open_as("mcp", &root.join("project.spg.json"));
+    initialize(&mut session, "2025-11-25");
+    let (failed, result) = tool(
+        &mut session,
+        "deliver",
+        json!({"revision":0,"output":"join",
+        "edits":[{"op":"assemble_component","component":"join.component.json"}]}),
+    );
+    assert!(!failed, "{result}");
+    assert_eq!(
+        result["verified_requirements"].as_array().unwrap().len(),
+        cases.len()
+    );
+    session.close();
 }

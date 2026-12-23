@@ -3720,7 +3720,14 @@ impl Checker<'_> {
             "invalid_paired_line_key",
             &mut key_scope,
         );
-        self.check_output_value(order.key, Type::Sum(order.sum), &key_scope);
+        self.expect(order.key, Type::Sum(order.sum), &key_scope);
+        if let Some(witness) = fold::unsupported(self.graph, order.key) {
+            self.analysis.error(
+                "invalid_paired_line_key",
+                witness,
+                "a key expression must terminate without external effects",
+            );
+        }
         for binding in [order.left_selected, order.right_selected] {
             self.check_read_parameter(binding, Type::Bool, "invalid_paired_line_selection", scope);
         }
@@ -4902,9 +4909,17 @@ impl Checker<'_> {
                         output.rejected_state,
                         scope,
                     );
-                    if output.keep_left.is_none() && output.keep_right.is_none() {
-                        self.analysis
-                            .error("invalid_line_output", id, "select which rows to emit");
+                    let selects_raw = output.keep_left.is_some() || output.keep_right.is_some();
+                    if selects_raw == output.render.is_some() {
+                        self.analysis.error(
+                            "invalid_line_output",
+                            id,
+                            "select the original rows to emit or specify one composed output record",
+                        );
+                    }
+                    if let Some(render) = &output.render {
+                        self.check_output_value(render.when, Type::Bool, &row);
+                        self.check_line_parts(id, &render.parts, false, &row);
                     }
                     if let Some(observed) = output.rejected_state
                         && (output.reject_when.is_none()

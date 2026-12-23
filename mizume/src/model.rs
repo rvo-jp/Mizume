@@ -1184,11 +1184,21 @@ pub struct PairedLineOutput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep_right: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub render: Option<PairedLineRender>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reject_when: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rejected_state: Option<Id>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ensure_lf: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PairedLineRender {
+    pub when: Id,
+    #[schemars(length(max = LINE_PART_LIMIT))]
+    pub parts: Vec<LinePart>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -2797,6 +2807,25 @@ macro_rules! permission_reference {
     };
 }
 
+macro_rules! line_part_edges {
+    ($parts:expr, $child:ident) => {
+        for part in $parts {
+            let (value, when) = match part {
+                LinePart::View { value, when } | LinePart::Decimal { value, when } => {
+                    (Some(value), when)
+                }
+                LinePart::Literal { when, .. } => (None, when),
+            };
+            if let Some(condition) = when {
+                $child!(condition, Expression);
+            }
+            if let Some(value) = value {
+                $child!(value, Expression);
+            }
+        }
+    };
+}
+
 macro_rules! node_edges {
     ($node:expr, $child:ident, $reference:ident, $permissions:ident, $literal:ident, $borrow:ident) => {
         macro_rules! relative_source_edges {
@@ -3420,22 +3449,11 @@ macro_rules! node_edges {
                             parts
                         },
                     );
-                    for part in IntoIterator::into_iter(line_parts)
-                        .chain(grouped_parts.into_iter().flatten())
-                    {
-                        let (value, when) = match part {
-                            LinePart::View { value, when } | LinePart::Decimal { value, when } => {
-                                (Some(value), when)
-                            }
-                            LinePart::Literal { when, .. } => (None, when),
-                        };
-                        if let Some(condition) = when {
-                            $child!(condition, Expression);
-                        }
-                        if let Some(value) = value {
-                            $child!(value, Expression);
-                        }
-                    }
+                    line_part_edges!(
+                        IntoIterator::into_iter(line_parts)
+                            .chain(grouped_parts.into_iter().flatten()),
+                        $child
+                    );
                     if let Some(LineSplice { range, when, .. }) = line_splice {
                         if let Some(condition) = when {
                             $child!(condition, Expression);
@@ -3560,6 +3578,7 @@ macro_rules! node_edges {
                     stdout_used,
                     keep_left,
                     keep_right,
+                    render,
                     reject_when,
                     rejected_state,
                     ..
@@ -3571,6 +3590,10 @@ macro_rules! node_edges {
                     }
                     for condition in [keep_left, keep_right, reject_when].into_iter().flatten() {
                         $child!(condition, Expression);
+                    }
+                    if let Some(PairedLineRender { when, parts }) = render {
+                        $child!(when, Expression);
+                        line_part_edges!(parts, $child);
                     }
                     if let Some(rejected) = rejected_state {
                         $reference!(rejected, Binding);

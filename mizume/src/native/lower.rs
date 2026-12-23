@@ -26,6 +26,7 @@ use std::{
 
 // This callback code crosses the private line runner ABI and is normalized to 65.
 const LINE_REJECTED: i32 = -1;
+const LINE_DATA_ERROR: i32 = 65;
 // The bytes_limit result of mizume_file_bytes in file_runtime.c.
 const FILE_BYTES_LIMIT_EXCEEDED: i32 = 3;
 
@@ -270,6 +271,7 @@ pub(crate) fn functions<'a>(
     let mut uses_blocks = false;
     let mut uses_dash_paths = false;
     let mut pairs_lines = false;
+    let mut renders_pairs = false;
     let mut selects_lines = false;
     let mut choice_writers = BTreeSet::new();
     for (id, node) in nodes {
@@ -345,8 +347,19 @@ pub(crate) fn functions<'a>(
             uses_lines |= line.is_some() && output.is_none();
             selects_lines |= line.is_some() && output.is_some();
         }
-        if let Node::FoldLinePair { left, right, .. } = node {
-            uses_dash_paths |= left.stdin_max_bytes.is_some() || right.stdin_max_bytes.is_some();
+        if let Node::FoldLinePair {
+            left,
+            right,
+            output,
+            ..
+        } = node
+        {
+            uses_dash_paths |= left.stdin_max_bytes.is_some()
+                || right.stdin_max_bytes.is_some()
+                || output.as_ref().is_some_and(|output| output.stdout_on_dash);
+            renders_pairs |= output
+                .as_ref()
+                .is_some_and(|output| output.render.is_some());
             file_folds::emit_line_pair(graph, &fields, *id, node, module);
             pairs_lines = true;
         }
@@ -442,8 +455,12 @@ pub(crate) fn functions<'a>(
         module.push_str(concat!(
             "declare i32 @mizume_file_select_lines(ptr, ptr, ptr, i32, i32, ptr, ptr, ptr, ptr, i32, i32, i32)\n",
             "declare i32 @mizume_file_count_line_keys(ptr, ptr, ptr, i32, i32, ptr, ptr, ptr, ptr, i32, i32, i32, i32)\n",
-            "declare i32 @mizume_line_append_bytes(ptr, ptr, i64)\n",
             "declare i32 @mizume_line_fallback(ptr, i32)\n",
+        ));
+    }
+    if selects_lines || renders_pairs {
+        module.push_str(concat!(
+            "declare i32 @mizume_line_append_bytes(ptr, ptr, i64)\n",
             "declare i32 @mizume_line_append_size(ptr, i64)\n",
         ));
     }
@@ -2384,7 +2401,7 @@ c_done_{id}:
             ).unwrap();
             let public_status = if let Some(observed) = observed {
                 writeln!(self.body,
-                    "  %rejected_{id} = icmp eq i32 %file_status_{id}, {LINE_REJECTED}\n  %public_status_{id} = select i1 %rejected_{id}, i32 65, i32 %file_status_{id}\n  br i1 %rejected_{id}, label %save_rejection_{id}, label %rejection_done_{id}\nsave_rejection_{id}:\n  store {ty} %fold_result_{id}, ptr %slot_{observed}\n  br label %rejection_done_{id}\nrejection_done_{id}:"
+                    "  %rejected_{id} = icmp eq i32 %file_status_{id}, {LINE_REJECTED}\n  %public_status_{id} = select i1 %rejected_{id}, i32 {LINE_DATA_ERROR}, i32 %file_status_{id}\n  br i1 %rejected_{id}, label %save_rejection_{id}, label %rejection_done_{id}\nsave_rejection_{id}:\n  store {ty} %fold_result_{id}, ptr %slot_{observed}\n  br label %rejection_done_{id}\nrejection_done_{id}:"
                 ).unwrap();
                 format!("%public_status_{id}")
             } else {
