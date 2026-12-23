@@ -2360,6 +2360,7 @@ enum Binding {
     SealedBytes,
     FileInput,
     ArtifactWriter,
+    ArtifactReader,
     DirectoryInput,
     LineIndex(LineIndexKind),
 }
@@ -2840,7 +2841,10 @@ impl Checker<'_> {
                         self.expect(*expected, Type::ByteView, scope);
                     }
                     if let Some(range) = range {
-                        if !matches!(scope.bindings.get(&range.input), Some(Binding::FileInput)) {
+                        if !matches!(
+                            scope.bindings.get(&range.input),
+                            Some(Binding::FileInput | Binding::ArtifactReader)
+                        ) {
                             self.out_of_scope(statement, range.input);
                         }
                         self.expect(range.offset, Type::Size, scope);
@@ -2944,6 +2948,15 @@ impl Checker<'_> {
                         );
                     }
                     self.expect(*view, Type::ByteView, scope);
+                }
+                Node::SubmitArtifact { artifact } => {
+                    if !matches!(scope.bindings.get(artifact), Some(Binding::ArtifactReader)) {
+                        self.analysis.error(
+                            "invalid_artifact_submission",
+                            statement,
+                            "submit a private artifact from its successful read block",
+                        );
+                    }
                 }
                 Node::AppendSize { buffer, value } => {
                     self.expect_mutable_buffer(statement, *buffer, scope);
@@ -3116,7 +3129,7 @@ impl Checker<'_> {
                     }
                     scope.bindings.insert(statement, Binding::ArtifactWriter);
                     self.nested_block(*build, scope);
-                    scope.bindings.insert(statement, Binding::FileInput);
+                    scope.bindings.insert(statement, Binding::ArtifactReader);
                     self.check_read_parameter(
                         *extent,
                         Type::Size,

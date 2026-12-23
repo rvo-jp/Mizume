@@ -521,6 +521,7 @@ pub(crate) fn functions<'a>(
             "declare void @mizume_artifact_append(ptr, ptr, i64)\n",
             "declare i32 @mizume_artifact_finish(ptr, ptr, ptr)\n",
             "declare void @mizume_artifact_drop(ptr)\n",
+            "declare void @mizume_artifact_submit(ptr)\n",
         ));
     }
     if uses_directory_input {
@@ -985,6 +986,13 @@ store_done_{id}:"#
                     .unwrap();
                 }
                 Node::AppendArtifact { artifact, view } => self.append_artifact(id, artifact, view),
+                Node::SubmitArtifact { artifact } => {
+                    writeln!(
+                        self.body,
+                        "  call void @mizume_artifact_submit(ptr %artifact_{artifact})"
+                    )
+                    .unwrap();
+                }
                 Node::AppendSize { buffer, value } => {
                     let value = self.expression(value);
                     self.load_buffer(id, buffer);

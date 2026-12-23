@@ -704,7 +704,8 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
         _ => (&[][..], None),
     };
     let candidate = matches!(node, Node::FoldFile { output: Some(output), .. } if output.candidate)
-        || matches!(node, Node::FoldLinePair { output: Some(output), .. } if output.candidate);
+        || matches!(node, Node::FoldLinePair { output: Some(output), .. } if output.candidate)
+        || matches!(node, Node::SubmitArtifact { .. });
     let checked = !protected.is_empty() || regular_destination.is_some();
     let checked_contents = matches!(
         node,

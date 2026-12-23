@@ -2330,6 +2330,9 @@ pub(crate) enum Node {
         artifact: Id,
         view: Id,
     },
+    SubmitArtifact {
+        artifact: Id,
+    },
     AppendRepeatedByte {
         buffer: Id,
         value: Id,
@@ -3906,6 +3909,9 @@ macro_rules! node_edges {
                 $reference!(artifact, Binding);
                 $child!(view, Expression);
             }
+            Node::SubmitArtifact { artifact } => {
+                $reference!(artifact, Binding, read);
+            }
             Node::WithDirectoryInput {
                 path,
                 max_read_bytes,
@@ -4664,6 +4670,7 @@ impl Node {
             | Self::AppendByte { .. }
             | Self::AppendView { .. }
             | Self::AppendArtifact { .. }
+            | Self::SubmitArtifact { .. }
             | Self::AppendRepeatedByte { .. }
             | Self::AppendI32 { .. }
             | Self::AppendSize { .. }

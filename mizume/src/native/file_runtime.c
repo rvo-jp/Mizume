@@ -366,19 +366,29 @@ static int check_output_path(const char *path, const char *const *inputs,
 }
 #endif
 
+/* Ownership of spool passes to the publication only on success. */
+static int retain_candidate(FILE *spool, uint64_t length) {
+    FILE *previous = deferred_output.candidate;
+    deferred_output.candidate = NULL;
+    if (previous != NULL && fclose(previous) != 0) {
+        return io_error;
+    }
+    deferred_output.candidate = spool;
+    deferred_output.candidate_size = length;
+    return 0;
+}
+
 static int finish_output(struct output_transaction *output, int status) {
     if (output->spool != NULL) {
         if (status == 0 && output->retain_candidate) {
             struct stat snapshot;
             if (fstat(output->fd, &snapshot) != 0 || snapshot.st_size < 0) {
                 status = io_error;
-            } else if (deferred_output.candidate != NULL && fclose(deferred_output.candidate) != 0) {
-                deferred_output.candidate = NULL;
-                status = io_error;
             } else {
-                deferred_output.candidate = output->spool;
-                deferred_output.candidate_size = (uint64_t)snapshot.st_size;
-                return 0;
+                status = retain_candidate(output->spool, (uint64_t)snapshot.st_size);
+                if (status == 0) {
+                    return 0;
+                }
             }
         } else if (status == 0) {
             status = copy_spool(output->fd, STDOUT_FILENO);
@@ -2995,6 +3005,28 @@ static void require_published(int status) {
     }
 #endif
     if (status != 0) {
+        mizume_abort(status);
+    }
+}
+
+void mizume_artifact_submit(const struct scoped_artifact *artifact) {
+    if (!deferred_output.require_candidate || artifact->status != 0) {
+        mizume_abort(bad_data);
+    }
+    // The read block can keep using the source after submission and can
+    // replace the selected candidate. Each owner needs its own descriptor.
+    const int fd = duplicate_private(artifact->output.fd);
+    if (fd < 0) {
+        mizume_abort(io_error);
+    }
+    FILE *spool = fdopen(fd, "rb");
+    if (spool == NULL) {
+        close(fd);
+        mizume_abort(io_error);
+    }
+    const int status = retain_candidate(spool, artifact->length);
+    if (status != 0) {
+        fclose(spool);
         mizume_abort(status);
     }
 }

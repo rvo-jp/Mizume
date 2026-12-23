@@ -109,13 +109,41 @@ fn scoped_artifacts_stage_large_content_and_deny_reads_after_a_failed_build() {
 
     session.ok(json!({"op":"begin","revision":2}));
     let offset = session.insert(json!({"kind":"size","value":0}));
-    let length = session.insert(json!({"kind":"size","value":0}));
+    let range_length = session.insert(json!({"kind":"size","value":0}));
     let premature = session.insert(json!({"kind":"byte_buffer","name":"premature","range":{
-        "input":placeholder,"offset":offset,"length":length}}));
+        "input":placeholder,"offset":offset,"length":range_length}}));
     session.ok(json!({"op":"replace","id":build,"node":{"kind":"block",
         "statements":[premature,bytes,write_fill,repeat,write_tail,last_append,trace,built,last_step]}}));
     let rejected = session.ask(json!({"op":"commit"}));
     assert!(diagnostic(&rejected, "binding_out_of_scope"), "{rejected}");
     session.ok(json!({"op":"rollback"}));
+
+    session.ok(json!({"op":"begin","revision":2}));
+    session.ok(json!({"op":"replace","id":placeholder,"node":artifact(length)}));
+    let submitted = session.insert(json!({"kind":"submit_artifact","artifact":placeholder}));
+    let again = session.insert(json!({"kind":"submit_artifact","artifact":placeholder}));
+    session.ok(json!({"op":"replace","id":read,"node":{"kind":"block",
+        "statements":[submitted,again,final_bytes,first_byte,print_first,print_last]}}));
+    let output = session.insert(json!({"kind":"parameter","name":"output","ty":"path"}));
+    session.insert(json!({"kind":"command_line","entry":entry,"output":output,
+        "help":"Usage: materialize OUTPUT\n"}));
+    session.insert(
+        json!({"kind":"requirement","retained":true,"targets":[entry],
+        "statement":"Publish only the completed artifact",
+        "publish_output_on_success":{"destination":output,"regular_destination":true}}),
+    );
+    session.ok(json!({"op":"commit"}));
+    let binary = temp.path().join("publish");
+    let saved = temp.path().join("product.bin");
+    session.ok(json!({"op":"compile","output":binary}));
+    let outcome = Command::new(binary).arg(&saved).output().unwrap();
+    assert_eq!(outcome.status.code(), Some(0), "{outcome:?}");
+    assert_eq!(outcome.stdout, b"qxyz");
+    assert_eq!(outcome.stderr, b"built");
+    let payload = std::fs::read(saved).unwrap();
+    assert_eq!(payload.len(), length);
+    let (body, tail) = payload.split_at(length - 3);
+    assert!(body.iter().all(|&byte| byte == b'q'));
+    assert_eq!(tail, b"xyz");
     session.close();
 }
