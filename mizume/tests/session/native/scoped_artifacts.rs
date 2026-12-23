@@ -628,8 +628,8 @@ fn a_failed_artifact_build_is_a_recoverable_outcome() {
         "9":{"kind":"build_artifact","max_bytes":3,"build":8,"outcome":1},
         "10":{"kind":"byte_view_literal","bytes":[112,255,0]},
         "11":{"kind":"append_artifact","artifact":13,"view":10},
-        "12":{"kind":"block","statements":[11]},
-        "13":{"kind":"build_artifact","max_bytes":2,"build":12,"outcome":1},
+        "12":{"kind":"block","statements":[11,86]},
+        "13":{"kind":"build_artifact","max_bytes":2,"build":12,"outcome":1,"finish_status":87},
         "14":{"kind":"if_value","condition":5,"when_true":9,"when_false":13,"returns":{"sum":1}},
         "15":{"kind":"function","name":"try_stage","params":[4],"body":16,"result":14,"returns":{"sum":1}},
         "16":{"kind":"block","statements":[]},
@@ -702,7 +702,10 @@ fn a_failed_artifact_build_is_a_recoverable_outcome() {
             {"variant":2,"alternatives":[3],"result":80}]},
         "82":{"kind":"discard","value":81},
         "83":{"kind":"for_range","index":77,"start":75,"end":76,"body":84},
-        "84":{"kind":"block","statements":[82]}
+        "84":{"kind":"block","statements":[82]},
+        "85":{"kind":"i32","value":92},
+        "86":{"kind":"let","name":"completion","ty":"i32","value":85},
+        "87":{"kind":"read","binding":86}
     }}"#).unwrap();
     fs::write(
         root.join("outcome.component.json"),
@@ -715,7 +718,7 @@ fn a_failed_artifact_build_is_a_recoverable_outcome() {
         &mut session,
         "deliver",
         json!({"revision":0,"output":"show-result",
-        "edits":[{"op":"assemble_component","component":"outcome.component.json","symbols":[1,2,3,48,49,74]}]}),
+        "edits":[{"op":"assemble_component","component":"outcome.component.json","symbols":[1,2,3,13,48,49,74]}]}),
     );
     assert!(!failed, "{result}");
     assert_eq!(result["verified_requirements"].as_array().unwrap().len(), 2);
@@ -744,18 +747,29 @@ fn a_failed_artifact_build_is_a_recoverable_outcome() {
         "{rejected}"
     );
 
+    let saved: serde_json::Value =
+        serde_json::from_slice(&fs::read(root.join("project.spg.json")).unwrap()).unwrap();
+    let mut enough_storage = saved["nodes"][ids["13"].as_u64().unwrap().to_string()].clone();
+    enough_storage["max_bytes"] = json!(3);
     let (failed, prepared) = tool(
         &mut session,
         "apply",
         json!({"revision":1,"edits":[
             {"op":"set_requirement_retained","id":ids["48"],"retained":false},
             {"op":"set_requirement_retained","id":ids["49"],"retained":false},
-            {"op":"remove","id":ids["48"]},{"op":"remove","id":ids["49"]}
+            {"op":"remove","id":ids["48"]},{"op":"remove","id":ids["49"]},
+        {"op":"replace","id":ids["13"],"node":enough_storage}
         ]}),
     );
     assert!(!failed, "{prepared}");
     let (failed, original) = tool(&mut session, "build", json!({"output":"original-result"}));
     assert!(!failed, "{original}");
+    let refused = Command::new(root.join("original-result"))
+        .arg("false")
+        .output()
+        .unwrap();
+    assert!(refused.status.success(), "{refused:?}");
+    assert_eq!(refused.stdout, b"92|92");
     let (failed, changed) = tool(
         &mut session,
         "apply",

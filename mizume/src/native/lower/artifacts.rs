@@ -4,7 +4,7 @@ use super::{
     llvm_type,
     sums::{emit_payload_check, emit_variant, payload_position},
 };
-use crate::model::{ArtifactFailure, ArtifactOutcome, Id, Node, Type};
+use crate::model::{ArtifactFailure, Id, Node, Type};
 use std::fmt::Write;
 
 pub(super) const VALUE_TYPE: &str = "{ ptr, i32, i64 }";
@@ -73,20 +73,44 @@ artifact_failure_{id}:
         .unwrap();
     }
 
-    pub(super) fn build_artifact(
-        &mut self,
-        id: Id,
-        max_bytes: u64,
-        build: Id,
-        outcome: Option<ArtifactOutcome>,
-    ) {
+    pub(super) fn build_artifact(&mut self, id: Id) {
+        let Node::BuildArtifact {
+            max_bytes,
+            build,
+            outcome,
+            finish_status,
+        } = self.graph.nodes[&id]
+        else {
+            unreachable!("only artifact builds produce owned files");
+        };
+        let outcome = outcome.map(|sum| {
+            self.graph
+                .artifact_outcome(sum)
+                .expect("checked artifact outcome")
+        });
         self.open_artifact(id, max_bytes);
-        self.block(build);
+        let inherited = self.arrays.scope();
+        self.emit_statements(build, None);
+        let completion = finish_status.map(|status| self.expression(status));
+        self.arrays.leave_scope(inherited);
         self.seal_artifact(id);
-        writeln!(self.body, r#"  br i1 %artifact_available_{id}, label %artifact_value_{id}, label %artifact_failure_{id}
+        let mut accepted = format!("%artifact_available_{id}");
+        if let Some(status) = completion {
+            writeln!(self.body, r#"  %artifact_reported_success_{id} = icmp eq i32 {status}, 0
+  %artifact_accepted_{id} = and i1 {accepted}, %artifact_reported_success_{id}
+  %artifact_storage_status_{id} = load i32, ptr %artifact_status_{id}
+  %artifact_completion_status_{id} = select i1 {accepted}, i32 {status}, i32 %artifact_storage_status_{id}
+  store i32 %artifact_completion_status_{id}, ptr %artifact_status_{id}"#).unwrap();
+            accepted = format!("%artifact_accepted_{id}");
+        }
+        writeln!(
+            self.body,
+            r#"  br i1 {accepted}, label %artifact_value_{id}, label %artifact_failure_{id}
 artifact_failure_{id}:
   call void @mizume_artifact_drop(ptr %artifact_{id})
-  %artifact_failure_code_{id} = load i32, ptr %artifact_status_{id}"#).unwrap();
+  %artifact_failure_code_{id} = load i32, ptr %artifact_status_{id}"#
+        )
+        .unwrap();
         if let Some(outcome) = outcome {
             emit_variant(
                 self.graph,

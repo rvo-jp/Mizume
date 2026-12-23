@@ -4684,6 +4684,7 @@ impl Checker<'_> {
                 max_bytes,
                 build,
                 outcome,
+                finish_status,
             } => {
                 self.check_artifact_limit(id, *max_bytes);
                 let ty = if let Some(sum) = outcome {
@@ -4698,7 +4699,17 @@ impl Checker<'_> {
                 self.check_owned_use(id, ty);
                 let mut scope = scope.clone();
                 scope.bindings.insert(id, Binding::ArtifactWriter);
-                self.nested_block(*build, &mut scope);
+                self.block(*build, &mut scope);
+                if let Some(status) = finish_status {
+                    if outcome.is_none() {
+                        self.analysis.error(
+                            "invalid_artifact_completion",
+                            id,
+                            "choose an artifact outcome to preserve the application status",
+                        );
+                    }
+                    self.expect(*status, Type::I32, &scope);
+                }
                 Some(ty)
             }
             Node::SealBytes { buffer } => {

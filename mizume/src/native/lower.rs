@@ -2640,18 +2640,7 @@ load_done_{id}:
                 )
                 .unwrap();
             }
-            Node::BuildArtifact {
-                max_bytes,
-                build,
-                outcome,
-            } => {
-                let outcome = outcome.map(|sum| {
-                    self.graph
-                        .artifact_outcome(sum)
-                        .expect("checked artifact outcome")
-                });
-                self.build_artifact(id, *max_bytes, *build, outcome);
-            }
+            Node::BuildArtifact { .. } => self.build_artifact(id),
             Node::SealBytes { buffer } => {
                 self.load_buffer(id, *buffer);
                 // The caller now owns these bytes. The callee still drops its other buffers.

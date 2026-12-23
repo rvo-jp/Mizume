@@ -2595,6 +2595,8 @@ pub(crate) enum Node {
         build: Id,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         outcome: Option<Id>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        finish_status: Option<Id>,
     },
     WithArtifactValue {
         value: Id,
@@ -4229,8 +4231,16 @@ macro_rules! node_edges {
                 $child!(status, Parameter);
                 $child!(on_failure, Block);
             }
-            Node::BuildArtifact { build, outcome, .. } => {
+            Node::BuildArtifact {
+                build,
+                outcome,
+                finish_status,
+                ..
+            } => {
                 $child!(build, Block);
+                if let Some(finish_status) = finish_status {
+                    $child!(finish_status, Expression);
+                }
                 if let Some(sum) = outcome {
                     $reference!(sum, Type);
                 }
