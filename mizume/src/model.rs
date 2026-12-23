@@ -14,8 +14,10 @@ mod record_projection;
 mod signed64;
 mod stream_check;
 
-pub use binary_layout::{BinaryField, BinaryObservation, BinaryReadOutcome, ByteOrder};
-pub(crate) use binary_layout::{BinaryLayout, BinaryPlacement};
+pub use binary_layout::{
+    BinaryField, BinaryLayoutMember, BinaryObservation, BinaryReadOutcome, ByteOrder,
+};
+pub(crate) use binary_layout::{BinaryLayout, BinaryLayouts, BinaryPlacement};
 pub use binary64::Binary64;
 pub(crate) use command_line::{
     BoundArgument, BoundArgumentValue, BoundArguments, CliArgumentParser, CliChoice,
@@ -2259,6 +2261,11 @@ pub(crate) enum Node {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         observations: Vec<BinaryObservation>,
     },
+    BinaryLayoutFamily {
+        name: String,
+        #[schemars(length(min = 1))]
+        members: Vec<BinaryLayoutMember>,
+    },
     RecordField {
         name: String,
         ty: Type,
@@ -2872,6 +2879,7 @@ pub enum Role {
     RecordType,
     RecordProjection,
     BinaryRecordLayout,
+    BinaryLayoutFamily,
     RecordField,
     SumType,
     SumVariant,
@@ -3108,6 +3116,11 @@ macro_rules! node_edges {
                 {
                     $reference!(projection);
                     $reference!(field, Field);
+                }
+            }
+            Node::BinaryLayoutFamily { members, .. } => {
+                for BinaryLayoutMember { layout, .. } in members {
+                    $reference!(layout);
                 }
             }
             Node::ChoiceType { variants, .. } => {
@@ -4723,6 +4736,7 @@ impl Node {
             Self::RecordType { .. } => Role::RecordType,
             Self::RecordProjection { .. } => Role::RecordProjection,
             Self::BinaryRecordLayout { .. } => Role::BinaryRecordLayout,
+            Self::BinaryLayoutFamily { .. } => Role::BinaryLayoutFamily,
             Self::RecordField { .. } => Role::RecordField,
             Self::SumType { .. } => Role::SumType,
             Self::SumVariant { .. } => Role::SumVariant,

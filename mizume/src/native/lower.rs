@@ -2420,7 +2420,7 @@ c_done_{id}:
                 offset,
                 outcome,
             } => {
-                self.read_binary_record(id, *layout, *source, *offset, *outcome);
+                return self.read_binary_record(id, *layout, *source, *offset, *outcome);
             }
             Node::PatchBinaryRecord {
                 layout,
@@ -2428,7 +2428,7 @@ c_done_{id}:
                 offset,
                 value,
             } => {
-                self.patch_binary_record(id, *layout, *output, *offset, *value);
+                return self.patch_binary_record(id, *layout, *output, *offset, *value);
             }
             Node::Size { value } => return value.to_string(),
             Node::F64 { value } => {

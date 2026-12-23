@@ -30,6 +30,14 @@ pub struct BinaryObservation {
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct BinaryLayoutMember {
+    pub layout: Id,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub writable: bool,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct BinaryReadOutcome {
     pub sum: Id,
     pub decoded: Id,
@@ -64,6 +72,50 @@ pub(crate) struct BinaryLayout {
     pub(crate) fields: Vec<(Id, BinaryPlacement)>,
     pub(crate) defaults: Vec<(Id, Literal)>,
     pub(crate) observations: Vec<StoredObservation>,
+}
+
+pub(crate) struct BinaryLayouts {
+    pub(crate) record: Id,
+    members: Vec<(BinaryLayout, bool)>,
+}
+
+impl BinaryLayouts {
+    pub(crate) fn resolve(graph: &Graph, id: Id) -> Result<Self, &'static str> {
+        let Some(Node::BinaryLayoutFamily { members, .. }) = graph.nodes.get(&id) else {
+            let layout = BinaryLayout::resolve(graph, id)?;
+            return Ok(Self {
+                record: layout.record,
+                members: vec![(layout, true)],
+            });
+        };
+        let (first, others) = members
+            .split_first()
+            .ok_or("declare at least one physical layout")?;
+        let first_layout = BinaryLayout::resolve(graph, first.layout)?;
+        let record = first_layout.record;
+        let mut stamps = BTreeSet::from([first_layout.stamp]);
+        let mut layouts = vec![(first_layout, first.writable)];
+        for member in others {
+            let layout = BinaryLayout::resolve(graph, member.layout)?;
+            if record != layout.record {
+                return Err("use the same nominal record for every physical layout");
+            }
+            if !stamps.insert(layout.stamp) {
+                return Err("assign each family member a distinct four-byte stamp");
+            }
+            layouts.push((layout, member.writable));
+        }
+        Ok(Self {
+            record,
+            members: layouts,
+        })
+    }
+
+    pub(crate) fn selected(&self, write: bool) -> impl Iterator<Item = &BinaryLayout> {
+        self.members
+            .iter()
+            .filter_map(move |(layout, writable)| (!write || *writable).then_some(layout))
+    }
 }
 
 impl BinaryLayout {

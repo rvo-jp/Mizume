@@ -19,7 +19,7 @@ use crate::effects::{
     self, EffectIndex, PendingFileEffects, check_requirements as check_file_effect_requirements,
 };
 use crate::model::{
-    ApprovedPostcondition, ArchivePin, ArrayRepeat, BYTE_LIMIT, BinaryLayout, CAbiType, CArgument,
+    ApprovedPostcondition, ArchivePin, ArrayRepeat, BYTE_LIMIT, BinaryLayouts, CAbiType, CArgument,
     CBufferResult, CLengthEncoding, CResourceBorrow, CSignature, CSignatureRef, Delegation, FORMAT,
     FileEffect, FileEffectPolicy, FilePermission, FileReadLimit, Graph, Id, Input, LineIndexKind,
     Literal, MAX_PROTECTED_INPUTS, Membership, Node, PairedLineOrder, PairedLineOutcome,
@@ -1405,10 +1405,10 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     analysis.error("invalid_record_projection", id, message);
                 }
             }
-            Node::BinaryRecordLayout { name, .. } => {
+            Node::BinaryRecordLayout { name, .. } | Node::BinaryLayoutFamily { name, .. } => {
                 pending.push((id, 1));
                 check_display_name(analysis, id, name);
-                if let Err(message) = BinaryLayout::resolve(graph, id) {
+                if let Err(message) = BinaryLayouts::resolve(graph, id) {
                     analysis.error("invalid_binary_record_layout", id, message);
                 }
             }
@@ -3548,12 +3548,20 @@ impl Checker<'_> {
         }
     }
 
-    fn binary_layout(&mut self, id: Id, layout: Id, scope: &Scope) -> Option<BinaryLayout> {
-        match BinaryLayout::resolve(self.graph, layout) {
+    fn binary_layout(
+        &mut self,
+        id: Id,
+        layout: Id,
+        scope: &Scope,
+        write: bool,
+    ) -> Option<BinaryLayouts> {
+        match BinaryLayouts::resolve(self.graph, layout) {
             Ok(layout) => {
                 self.can_access_record(id, layout.record, scope);
-                let views: BTreeSet<_> =
-                    layout.observations.iter().map(|field| field.view).collect();
+                let views: BTreeSet<_> = layout
+                    .selected(write)
+                    .flat_map(|layout| layout.observations.iter().map(|field| field.view))
+                    .collect();
                 for view in views {
                     self.can_access_record(id, view, scope);
                 }
@@ -4344,7 +4352,7 @@ impl Checker<'_> {
                 offset,
                 outcome,
             } => {
-                let layout = self.binary_layout(id, *layout, scope)?;
+                let layout = self.binary_layout(id, *layout, scope, false)?;
                 self.expect(*source, Type::ByteView, scope);
                 self.expect(*offset, Type::Size, scope);
                 if !self.graph.has_value_or_empty_outcome(
@@ -4368,7 +4376,7 @@ impl Checker<'_> {
                 offset,
                 value,
             } => {
-                let layout = self.binary_layout(id, *layout, scope)?;
+                let layout = self.binary_layout(id, *layout, scope, true)?;
                 self.expect(*output, Type::ByteOutput, scope);
                 self.expect(*offset, Type::Size, scope);
                 self.expect(*value, Type::Record(layout.record), scope);

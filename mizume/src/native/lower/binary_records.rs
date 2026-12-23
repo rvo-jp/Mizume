@@ -1,12 +1,29 @@
 use super::words::{UnalignedWord, span_fits};
 use super::{Function, llvm_type, scalar_literal, sums::emit_variant};
-use crate::model::{BinaryLayout, BinaryPlacement, BinaryReadOutcome, ByteOrder, Id, Type};
+use crate::model::{
+    BinaryLayout, BinaryLayouts, BinaryPlacement, BinaryReadOutcome, ByteOrder, Id, Type,
+};
 use std::fmt::Write;
 
 struct BinaryFrame {
     address: String,
     record: String,
     valid: String,
+}
+
+#[derive(Clone, Copy)]
+enum BinaryAccess<'a> {
+    Read(BinaryReadOutcome),
+    Patch(&'a str),
+}
+
+impl BinaryAccess<'_> {
+    fn result(self) -> Type {
+        match self {
+            Self::Read(outcome) => Type::Sum(outcome.sum),
+            Self::Patch(_) => Type::Bool,
+        }
+    }
 }
 
 impl Function<'_> {
@@ -17,14 +34,37 @@ impl Function<'_> {
         source: Id,
         offset: Id,
         outcome: BinaryReadOutcome,
-    ) {
-        let layout =
-            BinaryLayout::resolve(self.graph, layout).expect("checked binary record layout");
+    ) -> String {
         let source = self.expression(source);
         let offset = self.expression(offset);
-        let frame = self.inspect_binary_frame(id, &layout, &source, &offset);
-        let decoded = format!("%binary_{id}_decoded");
-        let invalid = format!("%binary_{id}_invalid");
+        self.access_binary_layout(id, layout, &source, &offset, BinaryAccess::Read(outcome))
+    }
+
+    pub(super) fn patch_binary_record(
+        &mut self,
+        id: Id,
+        layout: Id,
+        output: Id,
+        offset: Id,
+        value: Id,
+    ) -> String {
+        let output = self.expression(output);
+        let offset = self.expression(offset);
+        let value = self.expression(value);
+        self.access_binary_layout(id, layout, &output, &offset, BinaryAccess::Patch(&value))
+    }
+
+    fn read_binary_frame(
+        &mut self,
+        name: &str,
+        layout: &BinaryLayout,
+        source: &str,
+        offset: &str,
+        outcome: BinaryReadOutcome,
+    ) -> String {
+        let frame = self.inspect_binary_frame(name, layout, source, offset);
+        let decoded = format!("%{name}_decoded");
+        let invalid = self.invalid_binary_access(name, BinaryAccess::Read(outcome));
         emit_variant(
             self.graph,
             &mut self.body,
@@ -33,54 +73,147 @@ impl Function<'_> {
             Some(&frame.record),
             &decoded,
         );
-        emit_variant(
-            self.graph,
-            &mut self.body,
-            outcome.sum,
-            outcome.invalid,
-            None,
-            &invalid,
-        );
         let ty = llvm_type(Type::Sum(outcome.sum));
+        let result = format!("%{name}_result");
         writeln!(
             self.body,
-            "  %v_{id} = select i1 {}, {ty} {decoded}, {ty} {invalid}",
+            "  {result} = select i1 {}, {ty} {decoded}, {ty} {invalid}",
             frame.valid
         )
         .unwrap();
+        result
     }
 
-    fn inspect_binary_frame(
+    fn access_binary_layout(
         &mut self,
         id: Id,
-        layout: &BinaryLayout,
+        layout: Id,
         source: &str,
         offset: &str,
-    ) -> BinaryFrame {
-        let stamp = u32::from_le_bytes(layout.stamp);
-        let address = format!("%binary_{id}_address");
-        let length = format!("%binary_{id}_length");
+        access: BinaryAccess<'_>,
+    ) -> String {
+        let layouts =
+            BinaryLayouts::resolve(self.graph, layout).expect("checked binary record layout");
+        let selected: Vec<_> = layouts
+            .selected(matches!(access, BinaryAccess::Patch(_)))
+            .collect();
+        let name = format!("binary_{id}");
+        match selected.as_slice() {
+            [] => return self.invalid_binary_access(&name, access),
+            [layout] => return self.access_binary_frame(&name, layout, source, offset, access),
+            _ => {}
+        }
+        let length = format!("%{name}_family_length");
         writeln!(
             self.body,
             "  {length} = extractvalue {{ ptr, i64 }} {source}, 1"
         )
         .unwrap();
-        let fits = span_fits(
-            &mut self.body,
-            &format!("binary_{id}"),
-            &length,
-            offset,
-            layout.width.into(),
-        );
+        let fits = span_fits(&mut self.body, &format!("{name}_stamp"), &length, offset, 4);
+        writeln!(self.body,"  br i1 {fits}, label %{name}_select, label %{name}_absent\n{name}_select:\n  %{name}_base = extractvalue {{ ptr, i64 }} {source}, 0").unwrap();
+        let stamp = format!("%{name}_selected_stamp");
+        UnalignedWord {
+            bits: 32,
+            big_endian: false,
+        }
+        .load(&mut self.body, &stamp, &format!("%{name}_base"), offset);
+        writeln!(self.body, "  switch i32 {stamp}, label %{name}_absent [").unwrap();
+        for (index, plan) in selected.iter().enumerate() {
+            writeln!(
+                self.body,
+                "    i32 {}, label %{name}_case_{index}",
+                u32::from_le_bytes(plan.stamp)
+            )
+            .unwrap();
+        }
+        writeln!(self.body, "  ]").unwrap();
+        let mut inputs = Vec::new();
+        for (index, plan) in selected.iter().enumerate() {
+            let label = format!("{name}_case_{index}");
+            let edge = format!("{name}_edge_{index}");
+            writeln!(self.body, "{label}:").unwrap();
+            let result = self.access_binary_frame(&label, plan, source, offset, access);
+            writeln!(
+                self.body,
+                "  br label %{edge}\n{edge}:\n  br label %{name}_done"
+            )
+            .unwrap();
+            inputs.push(format!("[ {result}, %{edge} ]"));
+        }
+        writeln!(self.body, "{name}_absent:").unwrap();
+        let result = self.invalid_binary_access(&name, access);
+        inputs.push(format!("[ {result}, %{name}_absent ]"));
+        let ty = llvm_type(access.result());
         writeln!(
             self.body,
-            r#"  br i1 {fits}, label %binary_{id}_load, label %binary_{id}_short
-binary_{id}_load:
-  %binary_{id}_data = extractvalue {{ ptr, i64 }} {source}, 0
-  {address} = getelementptr i8, ptr %binary_{id}_data, i64 {offset}"#
+            "  br label %{name}_done\n{name}_done:\n  %{name}_result = phi {ty} {}",
+            inputs.join(", ")
         )
         .unwrap();
-        let actual_stamp = format!("%binary_{id}_stamp");
+        format!("%{name}_result")
+    }
+
+    fn access_binary_frame(
+        &mut self,
+        name: &str,
+        layout: &BinaryLayout,
+        source: &str,
+        offset: &str,
+        access: BinaryAccess<'_>,
+    ) -> String {
+        match access {
+            BinaryAccess::Read(outcome) => {
+                self.read_binary_frame(name, layout, source, offset, outcome)
+            }
+            BinaryAccess::Patch(value) => {
+                self.patch_binary_frame(name, layout, source, offset, value)
+            }
+        }
+    }
+
+    fn invalid_binary_access(&mut self, name: &str, access: BinaryAccess<'_>) -> String {
+        match access {
+            BinaryAccess::Read(outcome) => {
+                let invalid = format!("%{name}_invalid");
+                emit_variant(
+                    self.graph,
+                    &mut self.body,
+                    outcome.sum,
+                    outcome.invalid,
+                    None,
+                    &invalid,
+                );
+                invalid
+            }
+            BinaryAccess::Patch(_) => "false".to_owned(),
+        }
+    }
+
+    fn inspect_binary_frame(
+        &mut self,
+        name: &str,
+        layout: &BinaryLayout,
+        source: &str,
+        offset: &str,
+    ) -> BinaryFrame {
+        let stamp = u32::from_le_bytes(layout.stamp);
+        let address = format!("%{name}_address");
+        let length = format!("%{name}_length");
+        writeln!(
+            self.body,
+            "  {length} = extractvalue {{ ptr, i64 }} {source}, 1"
+        )
+        .unwrap();
+        let fits = span_fits(&mut self.body, name, &length, offset, layout.width.into());
+        writeln!(
+            self.body,
+            r#"  br i1 {fits}, label %{name}_load, label %{name}_short
+{name}_load:
+  %{name}_data = extractvalue {{ ptr, i64 }} {source}, 0
+  {address} = getelementptr i8, ptr %{name}_data, i64 {offset}"#
+        )
+        .unwrap();
+        let actual_stamp = format!("%{name}_stamp");
         UnalignedWord {
             bits: 32,
             big_endian: false,
@@ -88,47 +221,51 @@ binary_{id}_load:
         .load(&mut self.body, &actual_stamp, &address, 0);
         writeln!(
             self.body,
-            "  %binary_{id}_stamped = icmp eq i32 {actual_stamp}, {stamp}"
+            "  %{name}_stamped = icmp eq i32 {actual_stamp}, {stamp}"
         )
         .unwrap();
         let mut record = String::from("zeroinitializer");
         let record_type = Type::Record(layout.record);
         for &(field, placement) in &layout.fields {
-            let name = format!("binary_{id}_field_{field}");
+            let name = format!("{name}_field_{field}");
             let value = self.load_binary_word(&name, &address, placement);
             let next = format!("%{name}_record");
             self.insert_field(record_type, &record, field, &value, &next);
             record = next;
         }
         for &(field, default) in &layout.defaults {
-            let next = format!("%binary_{id}_default_{field}");
+            let next = format!("%{name}_default_{field}");
             let value = scalar_literal(self.graph, default);
             self.insert_field(record_type, &record, field, &value, &next);
             record = next;
         }
-        let name = format!("binary_{id}_old");
-        let (values, mut checks) = self.binary_observations(&name, layout, &record);
-        checks.push(format!("%binary_{id}_stamped"));
+        let old = format!("{name}_old");
+        let (values, mut checks) = self.binary_observations(&old, layout, &record);
+        checks.push(format!("%{name}_stamped"));
         for (index, (placement, value)) in values.iter().enumerate() {
             let word =
-                self.load_binary_word(&format!("{name}_stored_{index}"), &address, *placement);
-            let checked = format!("%{name}_observed_{index}");
+                self.load_binary_word(&format!("{old}_stored_{index}"), &address, *placement);
+            let checked = format!("%{old}_observed_{index}");
             writeln!(self.body, "  {checked} = icmp eq i64 {word}, {value}").unwrap();
             checks.push(checked);
         }
-        let accepted = self.binary_conditions(&name, &checks);
+        let accepted = self.binary_conditions(&old, &checks);
         let ty = llvm_type(record_type);
-        writeln!(self.body,r#"  br label %binary_{id}_inspect
-binary_{id}_short:
-  br label %binary_{id}_inspect
-binary_{id}_inspect:
-  %binary_{id}_frame = phi ptr [ {address}, %binary_{id}_load ], [ null, %binary_{id}_short ]
-  %binary_{id}_record = phi {ty} [ {record}, %binary_{id}_load ], [ zeroinitializer, %binary_{id}_short ]
-  %binary_{id}_valid = phi i1 [ {accepted}, %binary_{id}_load ], [ false, %binary_{id}_short ]"#).unwrap();
+        writeln!(
+            self.body,
+            r#"  br label %{name}_inspect
+{name}_short:
+  br label %{name}_inspect
+{name}_inspect:
+  %{name}_frame = phi ptr [ {address}, %{name}_load ], [ null, %{name}_short ]
+  %{name}_record = phi {ty} [ {record}, %{name}_load ], [ zeroinitializer, %{name}_short ]
+  %{name}_valid = phi i1 [ {accepted}, %{name}_load ], [ false, %{name}_short ]"#
+        )
+        .unwrap();
         BinaryFrame {
-            address: format!("%binary_{id}_frame"),
-            record: format!("%binary_{id}_record"),
-            valid: format!("%binary_{id}_valid"),
+            address: format!("%{name}_frame"),
+            record: format!("%{name}_record"),
+            valid: format!("%{name}_valid"),
         }
     }
 
@@ -172,22 +309,17 @@ binary_{id}_inspect:
         valid
     }
 
-    pub(super) fn patch_binary_record(
+    fn patch_binary_frame(
         &mut self,
-        id: Id,
-        layout: Id,
-        output: Id,
-        offset: Id,
-        value: Id,
-    ) {
-        let layout =
-            BinaryLayout::resolve(self.graph, layout).expect("checked binary record layout");
-        let output = self.expression(output);
-        let offset = self.expression(offset);
-        let value = self.expression(value);
-        let frame = self.inspect_binary_frame(id, &layout, &output, &offset);
-        let name = format!("binary_{id}_proposed");
-        let (observations, mut checks) = self.binary_observations(&name, &layout, &value);
+        label: &str,
+        layout: &BinaryLayout,
+        output: &str,
+        offset: &str,
+        value: &str,
+    ) -> String {
+        let frame = self.inspect_binary_frame(label, layout, output, offset);
+        let name = format!("{label}_proposed");
+        let (observations, mut checks) = self.binary_observations(&name, layout, value);
         let record = llvm_type(Type::Record(layout.record));
         for &(field, default) in &layout.defaults {
             let position = self.fields[&field].index;
@@ -200,14 +332,14 @@ binary_{id}_inspect:
         let accepted = self.binary_conditions(&name, &checks);
         writeln!(
             self.body,
-            r#"  %v_{id} = and i1 {}, {accepted}
-  br i1 %v_{id}, label %binary_{id}_patch, label %binary_{id}_done
-binary_{id}_patch:"#,
+            r#"  %{label}_result = and i1 {}, {accepted}
+  br i1 %{label}_result, label %{label}_patch, label %{label}_done
+{label}_patch:"#,
             frame.valid
         )
         .unwrap();
         for &(field, placement) in &layout.fields {
-            let name = format!("binary_{id}_write_{field}");
+            let name = format!("{label}_write_{field}");
             let index = self.fields[&field].index;
             let field_value = format!("%{name}_value");
             writeln!(
@@ -219,13 +351,14 @@ binary_{id}_patch:"#,
         }
         for (index, (placement, value)) in observations.iter().enumerate() {
             self.store_binary_word(
-                &format!("binary_{id}_store_observation_{index}"),
+                &format!("{label}_store_observation_{index}"),
                 &frame.address,
                 *placement,
                 value,
             );
         }
-        writeln!(self.body, "  br label %binary_{id}_done\nbinary_{id}_done:").unwrap();
+        writeln!(self.body, "  br label %{label}_done\n{label}_done:").unwrap();
+        format!("%{label}_result")
     }
 
     fn store_binary_word(&mut self, name: &str, base: &str, slot: BinaryPlacement, value: &str) {

@@ -103,6 +103,8 @@ fn binary_layouts_rebuild_derived_slots_and_preserve_other_bytes() {
         77, 90, 76, 1, 5, 0, 0, 0, 0, 0, 0, 15, 119, 33, 254, 17, 10, 0, 0, 0, 0, 0, 0, 0,
     ];
     let original_bin = temp.path().join("original");
+    let legacy_bytes = before;
+    let legacy_patched = after;
     session.ok(json!({"op":"compile","output":original_bin}));
     check(&original_bin, &before, "15", Some(&after));
     check(&original_bin, &before, "4", None);
@@ -206,5 +208,60 @@ fn binary_layouts_rebuild_derived_slots_and_preserve_other_bytes() {
         .unwrap();
     assert_eq!(rejected.status.code(), Some(65), "{rejected:?}");
     assert_eq!(fs::read(&output).unwrap(), before);
+
+    session.ok(json!({"op":"begin","revision":4}));
+    let legacy = session.insert(layout(1, 8, "big"));
+    let family_node = |writable| {
+        json!({"kind":"binary_layout_family","name":"interval_history",
+        "members":[{"layout":legacy,"writable":writable},{"layout":format,"writable":true}]})
+    };
+    let family = session.insert(family_node(false));
+    session.ok(json!({"op":"replace","id":position,"node":{"kind":"size","value":0}}));
+    session.ok(
+        json!({"op":"replace","id":attempt,"node":{"kind":"patch_binary_record","layout":family,
+        "output":view,"offset":position,"value":proposed}}),
+    );
+    session.ok(json!({"op":"commit"}));
+    let patch_family = |session: &mut Session, name: &str, update_legacy| {
+        let binary = temp.path().join(name);
+        session.ok(json!({"op":"compile","output":binary}));
+        for (original, changed, accepted) in [
+            (legacy_bytes, legacy_patched, update_legacy),
+            (before, after, true),
+        ] {
+            fs::write(&input, original).unwrap();
+            let outcome = Command::new(&binary)
+                .arg(&input)
+                .arg(&output)
+                .args(["15", "1"])
+                .output()
+                .unwrap();
+            assert_eq!(
+                outcome.status.code(),
+                Some(if accepted { 0 } else { 65 }),
+                "{outcome:?}"
+            );
+            assert_eq!(
+                fs::read(&output).unwrap(),
+                if accepted { changed } else { original }
+            );
+        }
+    };
+    patch_family(&mut session, "legacy_read_only", false);
+    session.ok(json!({"op":"begin","revision":5}));
+    session.ok(json!({"op":"replace","id":family,"node":family_node(true)}));
+    session.ok(json!({"op":"commit"}));
+    patch_family(&mut session, "legacy_write_authorized", true);
+
+    session.ok(json!({"op":"begin","revision":6}));
+    let conflict = session.insert(layout(1, 12, "little"));
+    session.ok(json!({"op":"replace","id":family,"node":{"kind":"binary_layout_family","name":"interval_history",
+        "members":[{"layout":legacy},{"layout":conflict}]}}));
+    let rejected = session.ask(json!({"op":"commit"}));
+    assert!(
+        diagnostic(&rejected, "invalid_binary_record_layout"),
+        "{rejected}"
+    );
+    session.ok(json!({"op":"rollback"}));
     session.close();
 }
