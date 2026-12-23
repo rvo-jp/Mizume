@@ -5,6 +5,7 @@ pub(super) mod sums;
 mod view_bounds;
 mod view_fold;
 mod view_scan;
+use arrays::ArrayStorage;
 use file_folds::{
     LineContext, emit_file_fold, emit_fold_schedules, fold_state_type, validation_layout,
 };
@@ -411,7 +412,7 @@ pub(crate) fn functions<'a>(
         if let Some(plan) = acceleration {
             sha256::emit(plan, module);
         }
-        uses_arrays |= !function.arrays.is_empty();
+        uses_arrays |= function.arrays.has_heap_slots();
         checks_array_bounds |= function.checks_bounds;
     }
     for choice in choice_writers {
@@ -558,7 +559,7 @@ pub(crate) fn fixture_comparison(graph: &Graph, id: Id) -> String {
     );
     assert!(
         function.constants.is_empty()
-            && function.arrays.is_empty()
+            && !function.arrays.has_heap_slots()
             && function.buffers.is_empty()
             && !function.checks_bounds,
         "the bundled fixture comparison must lower without program-local runtime definitions",
@@ -751,7 +752,7 @@ struct Function<'a> {
     constants: String,
     allocas: String,
     body: String,
-    arrays: Vec<Id>,
+    arrays: ArrayStorage,
     buffers: Vec<Id>,
     checks_bounds: bool,
     view_bounds: Option<view_bounds::Loop>,
@@ -799,7 +800,7 @@ impl<'a> Function<'a> {
             constants: String::new(),
             allocas: String::new(),
             body: String::new(),
-            arrays: Vec::new(),
+            arrays: ArrayStorage::default(),
             buffers: Vec::new(),
             checks_bounds: false,
             view_bounds: None,
@@ -857,6 +858,7 @@ impl<'a> Function<'a> {
         let Node::Block { statements } = &self.graph.nodes[&id] else {
             unreachable!("containment was validated")
         };
+        let inherited_arrays = self.arrays.scope();
         for &id in statements {
             match self.graph.nodes[&id] {
                 Node::Let { ty, value, .. } => {
@@ -1171,6 +1173,7 @@ range_body_{id}:"#
                 _ => unreachable!("containment was validated"),
             }
         }
+        self.arrays.leave_scope(inherited_arrays);
     }
 
     fn append_json_line(&mut self, id: Id, buffer: Id, fields: &[JsonField]) {
@@ -1579,16 +1582,10 @@ relative_file_done_{id}:"#
         for buffer in &self.buffers {
             writeln!(self.body, "  %drop_bytes_{buffer} = load ptr, ptr %buffer_{buffer}\n  call void @mizume_bytes_drop(ptr %drop_bytes_{buffer})").unwrap();
         }
-        for array in &self.arrays {
-            writeln!(
-                self.body,
-                "  %release_{array} = load ptr, ptr %array_{array}\n  call void @free(ptr %release_{array})"
-            )
-            .unwrap();
-        }
+        self.release_array_storage();
         writeln!(self.body, "  ret {} {result}", llvm_type(returns)).unwrap();
         let abort = self.file_fold.abort_function();
-        if !self.arrays.is_empty() {
+        if self.arrays.has_heap_slots() {
             writeln!(
                 self.body,
                 "allocation_failure:\n  call void @{abort}(i32 66)\n  unreachable"

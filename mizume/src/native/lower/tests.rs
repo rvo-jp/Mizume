@@ -119,10 +119,10 @@ int main(void) {
 }
 
 #[test]
-fn owned_array_reuses_its_allocation_and_releases_it_on_return() {
+fn owned_arrays_reuse_disjoint_scopes_and_keep_live_storage() {
     let graph: Graph = serde_json::from_str(
         r#"{
-          "format":1,"revision":1,"next_id":28,"entry":27,"nodes":{
+          "format":1,"revision":1,"next_id":63,"entry":27,"nodes":{
             "1":{"kind":"parameter","name":"repeats","ty":"i32"},
             "2":{"kind":"i32","value":0},
             "3":{"kind":"let","name":"i","ty":"i32","value":2},
@@ -132,7 +132,7 @@ fn owned_array_reuses_its_allocation_and_releases_it_on_return() {
             "7":{"kind":"read","binding":1},
             "8":{"kind":"binary","op":"less_than","left":6,"right":7},
             "9":{"kind":"i32","value":3},
-            "10":{"kind":"array","name":"scratch","ty":"i32","elements":[9]},
+            "10":{"kind":"array","name":"outer","ty":"i32","elements":[9],"repeat":2},
             "11":{"kind":"read","binding":5},
             "12":{"kind":"i32","value":0},
             "13":{"kind":"load_element","array":10,"index":12},
@@ -145,11 +145,46 @@ fn owned_array_reuses_its_allocation_and_releases_it_on_return() {
             "20":{"kind":"i32","value":1},
             "21":{"kind":"binary","op":"add","left":19,"right":20},
             "22":{"kind":"set","binding":3,"value":21},
-            "23":{"kind":"block","statements":[10,15,18,22]},
+            "23":{"kind":"block","statements":[10,49,62,15,18,22]},
             "24":{"kind":"while","condition":8,"body":23},
             "25":{"kind":"block","statements":[3,5,24]},
             "26":{"kind":"read","binding":5},
-            "27":{"kind":"function","name":"entry","params":[1],"body":25,"returns":"i32","result":26}
+            "27":{"kind":"function","name":"entry","params":[1],"body":25,"returns":"i32","result":26},
+            "28":{"kind":"read","binding":3},
+            "29":{"kind":"i32","value":0},
+            "30":{"kind":"binary","op":"equal","left":28,"right":29},
+            "31":{"kind":"i32","value":2},
+            "32":{"kind":"read","binding":3},
+            "33":{"kind":"i32","value":1},
+            "34":{"kind":"binary","op":"equal","left":32,"right":33},
+            "35":{"kind":"i32","value":4},
+            "36":{"kind":"i32","value":1},
+            "37":{"kind":"if_value","condition":34,"when_true":35,"when_false":36,"returns":"i32"},
+            "38":{"kind":"if_value","condition":30,"when_true":31,"when_false":37,"returns":"i32"},
+            "39":{"kind":"i32","value":4},
+            "40":{"kind":"array","name":"first_inner","ty":"i32","elements":[39],"repeat":{"length":38,"max":4}},
+            "41":{"kind":"read","binding":5},
+            "42":{"kind":"i32","value":0},
+            "43":{"kind":"load_element","array":40,"index":42},
+            "44":{"kind":"binary","op":"add","left":41,"right":43},
+            "45":{"kind":"set","binding":5,"value":44},
+            "46":{"kind":"block","statements":[40,45]},
+            "47":{"kind":"block","statements":[]},
+            "48":{"kind":"bool","value":true},
+            "49":{"kind":"if","condition":48,"then_block":46,"else_block":47},
+            "50":{"kind":"i64","value":5},
+            "51":{"kind":"array","name":"second_inner","ty":"i64","elements":[50]},
+            "52":{"kind":"read","binding":5},
+            "53":{"kind":"i32","value":0},
+            "54":{"kind":"load_element","array":51,"index":53},
+            "55":{"kind":"size_from_i64_bits","value":54},
+            "56":{"kind":"size_low_i32","value":55},
+            "57":{"kind":"binary","op":"add","left":52,"right":56},
+            "58":{"kind":"set","binding":5,"value":57},
+            "59":{"kind":"block","statements":[51,58]},
+            "60":{"kind":"block","statements":[]},
+            "61":{"kind":"bool","value":true},
+            "62":{"kind":"if","condition":61,"then_block":59,"else_block":60}
           }
         }"#,
     )
@@ -177,8 +212,11 @@ static int allocated;
 static int released;
 
 void *mizume_test_malloc(size_t bytes) {
-    if (getenv("MIZUME_TEST_OOM")) return NULL;
-    if (bytes != sizeof(int32_t)) _Exit(68);
+    // Two slots at 8 bytes, then one grows to 16 after releasing its old allocation.
+    const size_t sizes[] = {8, 8, 16};
+    if (allocated >= 3 || bytes != sizes[allocated] || allocated - released >= 2) _Exit(68);
+    const char *fail_at = getenv("MIZUME_TEST_OOM_AT");
+    if (fail_at && allocated + 1 == atoi(fail_at)) return NULL;
     ++allocated;
     return malloc(bytes);
 }
@@ -209,11 +247,11 @@ __attribute__((destructor)) static void check_allocations(void) {
         String::from_utf8_lossy(&output.stderr)
     );
 
-    for (repeats, count, status) in [("0", "0", 0), ("3", "1", 9), ("3", "0", 67)] {
+    for (repeats, count, status) in [("0", "0", 0), ("3", "3", 36), ("3", "0", 67)] {
         assert_eq!(
             Command::new(&binary)
                 .arg(repeats)
-                .env_remove("MIZUME_TEST_OOM")
+                .env_remove("MIZUME_TEST_OOM_AT")
                 .env("MIZUME_TEST_ALLOCATION_COUNT", count)
                 .status()
                 .unwrap()
@@ -221,16 +259,17 @@ __attribute__((destructor)) static void check_allocations(void) {
             Some(status)
         );
     }
-    assert_eq!(
-        Command::new(&binary)
-            .arg("3")
-            .env("MIZUME_TEST_OOM", "1")
-            .env("MIZUME_TEST_ALLOCATION_COUNT", "0")
-            .status()
-            .unwrap()
-            .code(),
-        Some(66)
-    );
+    for attempt in ["1", "3"] {
+        assert_eq!(
+            Command::new(&binary)
+                .arg("3")
+                .env("MIZUME_TEST_OOM_AT", attempt)
+                .status()
+                .unwrap()
+                .code(),
+            Some(66)
+        );
+    }
 }
 
 #[test]

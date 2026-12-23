@@ -3,6 +3,36 @@ use super::{Function, llvm_type};
 use crate::model::{ArrayRepeat, Graph, Id, Node};
 use std::{borrow::Cow, fmt::Write};
 
+#[derive(Default)]
+pub(super) struct ArrayStorage {
+    live: usize,
+    allocated: usize,
+}
+
+impl ArrayStorage {
+    pub(super) fn scope(&self) -> usize {
+        self.live
+    }
+
+    pub(super) fn leave_scope(&mut self, inherited: usize) {
+        self.live = inherited;
+    }
+
+    pub(super) fn has_heap_slots(&self) -> bool {
+        self.allocated != 0
+    }
+
+    fn next_slot(&mut self) -> (usize, bool) {
+        let slot = self.live;
+        self.live += 1;
+        let new_slot = slot == self.allocated;
+        if new_slot {
+            self.allocated += 1;
+        }
+        (slot, new_slot)
+    }
+}
+
 struct Layout {
     element: Cow<'static, str>,
     capacity: usize,
@@ -99,60 +129,56 @@ fill_done_{id}:"#
     }
 
     fn reserve_array(&mut self, id: Id, layout: &Layout) {
-        self.arrays.push(id);
-        // Storage belongs to this activation, including across redeclarations in a loop.
-        writeln!(
-            self.allocas,
-            "  %array_{id} = alloca ptr\n  store ptr null, ptr %array_{id}"
-        )
-        .unwrap();
-        let ty = &layout.element;
-        writeln!(self.body, "  %old_array_{id} = load ptr, ptr %array_{id}").unwrap();
-        let (capacity, retire, remember) = if layout.dynamic {
+        // An array binding never escapes its block or exposes its address.
+        // Sibling blocks can keep their spare space in the same per-call slot.
+        let (slot, new_slot) = self.arrays.next_slot();
+        if new_slot {
             writeln!(
                 self.allocas,
-                "  %array_capacity_{id} = alloca i32\n  store i32 0, ptr %array_capacity_{id}"
+                r#"  %array_slot_{slot} = alloca ptr
+  %array_capacity_{slot} = alloca i64
+  store ptr null, ptr %array_slot_{slot}
+  store i64 0, ptr %array_capacity_{slot}"#
             )
             .unwrap();
-            writeln!(
-                self.body,
-                "  %old_capacity_{id} = load i32, ptr %array_capacity_{id}\n  %need_array_{id} = icmp ugt i32 %length_{id}, %old_capacity_{id}"
-            ).unwrap();
-            (
-                format!("%length_{id}"),
-                format!(
-                    "  call void @free(ptr %old_array_{id})\n  store ptr null, ptr %array_{id}\n"
-                ),
-                format!("  store i32 %length_{id}, ptr %array_capacity_{id}\n"),
-            )
+        }
+        let ty = &layout.element;
+        let length = if layout.dynamic {
+            layout.length(id)
         } else {
-            writeln!(
-                self.body,
-                "  %need_array_{id} = icmp eq ptr %old_array_{id}, null"
-            )
-            .unwrap();
-            (
-                layout.capacity.max(1).to_string(),
-                String::new(),
-                String::new(),
-            )
+            layout.capacity.max(1).to_string()
         };
         writeln!(
             self.body,
-            r#"  br i1 %need_array_{id}, label %allocate_{id}, label %initialize_{id}
-allocate_{id}:
-{retire}  %extent_{id} = getelementptr {ty}, ptr null, i32 {capacity}
+            r#"  %extent_{id} = getelementptr {ty}, ptr null, i32 {length}
   %bytes_{id} = ptrtoint ptr %extent_{id} to i64
+  %capacity_{id} = load i64, ptr %array_capacity_{slot}
+  %need_array_{id} = icmp ugt i64 %bytes_{id}, %capacity_{id}
+  br i1 %need_array_{id}, label %allocate_{id}, label %initialize_{id}
+allocate_{id}:
+  %old_array_{id} = load ptr, ptr %array_slot_{slot}
+  call void @free(ptr %old_array_{id})
+  store ptr null, ptr %array_slot_{slot}
   %allocation_{id} = call ptr @malloc(i64 %bytes_{id})
   %allocated_{id} = icmp ne ptr %allocation_{id}, null
   br i1 %allocated_{id}, label %remember_{id}, label %allocation_failure
 remember_{id}:
-  store ptr %allocation_{id}, ptr %array_{id}
-{remember}  br label %initialize_{id}
+  store ptr %allocation_{id}, ptr %array_slot_{slot}
+  store i64 %bytes_{id}, ptr %array_capacity_{slot}
+  br label %initialize_{id}
 initialize_{id}:
-  %data_{id} = load ptr, ptr %array_{id}"#
+  %data_{id} = load ptr, ptr %array_slot_{slot}"#
         )
         .unwrap();
+    }
+
+    pub(super) fn release_array_storage(&mut self) {
+        for slot in 0..self.arrays.allocated {
+            writeln!(
+                self.body,
+                "  %release_array_{slot} = load ptr, ptr %array_slot_{slot}\n  call void @free(ptr %release_array_{slot})"
+            ).unwrap();
+        }
     }
 
     pub(super) fn array_length(&self, id: Id) -> String {
@@ -178,16 +204,10 @@ initialize_{id}:
 index_{id}:"#
         )
         .unwrap();
-        let base = if layout.inline {
-            format!("%data_{array}")
-        } else {
-            writeln!(self.body, "  %base_{id} = load ptr, ptr %array_{array}").unwrap();
-            format!("%base_{id}")
-        };
         let ty = layout.element;
         writeln!(
             self.body,
-            "  %element_{id} = getelementptr inbounds {ty}, ptr {base}, i32 {index}"
+            "  %element_{id} = getelementptr inbounds {ty}, ptr %data_{array}, i32 {index}"
         )
         .unwrap();
         ty
