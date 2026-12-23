@@ -751,11 +751,16 @@ pub(super) fn emit_parts(
                 writeln!(code.body,
                     "  %part_data_{index} = extractvalue {{ ptr, i64 }} {result}, 0\n  %part_length_{index} = extractvalue {{ ptr, i64 }} {result}, 1\n  {status} = call i32 @mizume_line_append_bytes(ptr %output, ptr %part_data_{index}, i64 %part_length_{index})").unwrap();
             }
-            LinePart::Decimal { value, .. } => {
+            LinePart::Decimal { value, .. } | LinePart::SignedDecimal { value, .. } => {
                 let result = code.expression(*value);
+                let append = if matches!(part, LinePart::SignedDecimal { .. }) {
+                    "mizume_line_append_i64"
+                } else {
+                    "mizume_line_append_size"
+                };
                 writeln!(
                     code.body,
-                    "  {status} = call i32 @mizume_line_append_size(ptr %output, i64 {result})"
+                    "  {status} = call i32 @{append}(ptr %output, i64 {result})"
                 )
                 .unwrap();
             }

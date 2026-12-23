@@ -3918,6 +3918,9 @@ impl Checker<'_> {
                 LinePart::Decimal { value, .. } => {
                     self.check_output_value(value, Type::Size, scope)
                 }
+                LinePart::SignedDecimal { value, .. } => {
+                    self.check_output_value(value, Type::I64, scope)
+                }
                 LinePart::Literal { ref bytes, .. } => {
                     literal_bytes = literal_bytes.saturating_add(bytes.len())
                 }

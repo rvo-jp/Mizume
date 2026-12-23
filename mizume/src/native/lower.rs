@@ -462,6 +462,7 @@ pub(crate) fn functions<'a>(
         module.push_str(concat!(
             "declare i32 @mizume_line_append_bytes(ptr, ptr, i64)\n",
             "declare i32 @mizume_line_append_size(ptr, i64)\n",
+            "declare i32 @mizume_line_append_i64(ptr, i64)\n",
         ));
     }
     if let Some(plan) = fold_code.parallel {

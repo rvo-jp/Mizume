@@ -9,7 +9,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include <errno.h>
 #include <fcntl.h>
-#include <inttypes.h>
 #if defined(MIZUME_HANDLE_SIGPIPE) || defined(MIZUME_HANDLE_SIGXFSZ) || defined(MIZUME_CHECKED_INPUT_DIAGNOSTICS)
 #include <signal.h>
 #endif
@@ -1849,10 +1848,27 @@ static unsigned char *format_size(unsigned char *end, uint64_t value) {
     return end;
 }
 
+static unsigned char *format_i64(unsigned char *end, int64_t value) {
+    if (value >= 0) {
+        return format_size(end, (uint64_t)value);
+    }
+    // Compute the magnitude in unsigned arithmetic, including INT64_MIN.
+    unsigned char *start = format_size(end, 0 - (uint64_t)value);
+    *--start = '-';
+    return start;
+}
+
 int32_t mizume_line_append_size(struct output_window *output, uint64_t value) {
     unsigned char digits[max_size_digits];
     unsigned char *end = digits + sizeof digits;
     const unsigned char *data = format_size(end, value);
+    return mizume_line_append_bytes(output, data, (size_t)(end - data));
+}
+
+int32_t mizume_line_append_i64(struct output_window *output, int64_t value) {
+    unsigned char digits[max_size_digits];
+    unsigned char *end = digits + sizeof digits;
+    const unsigned char *data = format_i64(end, value);
     return mizume_line_append_bytes(output, data, (size_t)(end - data));
 }
 
@@ -2830,22 +2846,15 @@ void mizume_bytes_append_view(struct bytes *buffer, const unsigned char *data, s
     buffer->len += length;
 }
 
-void mizume_bytes_append_i32(struct bytes *buffer, int32_t value) {
-    char decimal[12];
-    int length = snprintf(decimal, sizeof decimal, "%" PRId32, value);
-    if (length < 0 || (size_t)length >= sizeof decimal) {
-        mizume_abort(io_error);
-    }
-    mizume_bytes_append_text(buffer, decimal, (size_t)length);
+void mizume_bytes_append_i64(struct bytes *buffer, int64_t value) {
+    unsigned char digits[max_size_digits];
+    unsigned char *end = digits + sizeof digits;
+    const unsigned char *data = format_i64(end, value);
+    mizume_bytes_append_text(buffer, (const char *)data, (size_t)(end - data));
 }
 
-void mizume_bytes_append_i64(struct bytes *buffer, int64_t value) {
-    char decimal[21];
-    int length = snprintf(decimal, sizeof decimal, "%" PRId64, value);
-    if (length < 0 || (size_t)length >= sizeof decimal) {
-        mizume_abort(io_error);
-    }
-    mizume_bytes_append_text(buffer, decimal, (size_t)length);
+void mizume_bytes_append_i32(struct bytes *buffer, int32_t value) {
+    mizume_bytes_append_i64(buffer, value);
 }
 
 void mizume_bytes_append_size(struct bytes *buffer, uint64_t value) {

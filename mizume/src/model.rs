@@ -944,6 +944,11 @@ pub enum LinePart {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         when: Option<Id>,
     },
+    SignedDecimal {
+        value: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        when: Option<Id>,
+    },
     Literal {
         #[schemars(length(max = LINE_REPLACEMENT_LIMIT))]
         bytes: Vec<u8>,
@@ -955,9 +960,10 @@ pub enum LinePart {
 impl LinePart {
     pub(crate) fn condition(&self) -> Option<Id> {
         match self {
-            Self::View { when, .. } | Self::Decimal { when, .. } | Self::Literal { when, .. } => {
-                *when
-            }
+            Self::View { when, .. }
+            | Self::Decimal { when, .. }
+            | Self::SignedDecimal { when, .. }
+            | Self::Literal { when, .. } => *when,
         }
     }
 }
@@ -2815,9 +2821,9 @@ macro_rules! line_part_edges {
     ($parts:expr, $child:ident) => {
         for part in $parts {
             let (value, when) = match part {
-                LinePart::View { value, when } | LinePart::Decimal { value, when } => {
-                    (Some(value), when)
-                }
+                LinePart::View { value, when }
+                | LinePart::Decimal { value, when }
+                | LinePart::SignedDecimal { value, when } => (Some(value), when),
                 LinePart::Literal { when, .. } => (None, when),
             };
             if let Some(condition) = when {

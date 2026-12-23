@@ -238,3 +238,67 @@ fn paired_output_can_render_one_record_from_two_borrowed_rows() {
     );
     session.close();
 }
+
+#[test]
+fn paired_output_can_reuse_the_signed_key_without_reparsing_rows() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let library = include_bytes!("../../../stdlib/numeric.spg.json");
+    fs::write(root.join("numeric.spg.json"), library).unwrap();
+    let mut component = ordered_pair(library);
+    component["nodes"]["31"]["order"]["selected_key"] = json!(70);
+    component["nodes"]["31"]["output"] = json!({
+        "path":6,"max_bytes":45,"ensure_lf":true,
+        "render":{"when":71,"parts":[{"kind":"signed_decimal","value":72}]}
+    });
+    let nodes = json!({
+        "70":{"kind":"parameter","name":"selected_key","ty":"i64"},
+        "71":{"kind":"bool","value":true},
+        "72":{"kind":"read","binding":70}
+    });
+    component["nodes"]
+        .as_object_mut()
+        .unwrap()
+        .extend(nodes.as_object().unwrap().clone());
+    for (id, left, right, code, output, count) in [
+        (
+            50,
+            "-9223372036854775808\n+01",
+            "-0\n1\n9223372036854775807",
+            0,
+            "-9223372036854775808\n0\n1\n9223372036854775807\n",
+            "1",
+        ),
+        (
+            51,
+            "-9223372036854775808\n-09",
+            "-1\n1\n9223372036854775807",
+            65,
+            "prior\n",
+            "",
+        ),
+    ] {
+        component["nodes"][id.to_string()] = json!({"kind":"requirement",
+            "statement":"Emit signed aligned keys in canonical decimal form within the output budget",
+            "targets":[40],"retained":true,"argv":["left","right","keys"],"exit_code":code,
+            "files":{"setup":{"left":left,"right":right,"keys":"prior\n"},"expect":{"keys":output}},
+            "streams":{"stdout":count,"stderr":""}});
+    }
+    fs::write(
+        root.join("keys.component.json"),
+        serde_json::to_vec(&component).unwrap(),
+    )
+    .unwrap();
+    let mut session = Session::open_as("mcp", &root.join("project.spg.json"));
+    initialize(&mut session, "2025-11-25");
+    let (failed, result) = tool(
+        &mut session,
+        "deliver",
+        json!({"revision":0,"output":"keys",
+        "edits":[{"op":"assemble_component","component":"keys.component.json"}]}),
+    );
+    assert!(!failed, "{result}");
+    assert_eq!(result["verified_requirements"].as_array().unwrap().len(), 2);
+    session.close();
+}
