@@ -33,11 +33,11 @@ pub enum Count {
 }
 
 impl Count {
-    pub fn meaning(self) -> u16 {
+    pub const fn meaning(self) -> u16 {
         match self {
             Self::Legacy(Legacy(value))
             | Self::Encoded(Encoded::Decimal(value))
-            | Self::Published(Published(value)) => u16::from(value),
+            | Self::Published(Published(value)) => value as u16,
             Self::Encoded(Encoded::Offset(value)) => value.get() - 1,
         }
     }
@@ -79,15 +79,18 @@ representation!(Legacy);
 representation!(Encoded);
 representation!(Published);
 
-pub fn decimal(input: Legacy) -> Option<Encoded> {
+pub const fn decimal(input: Legacy) -> Option<Encoded> {
     Some(Encoded::Decimal(input.0))
 }
 
-pub fn offset(input: Legacy) -> Option<Encoded> {
-    NonZeroU16::new(u16::from(input.0) + 1).map(Encoded::Offset)
+pub const fn offset(input: Legacy) -> Option<Encoded> {
+    match NonZeroU16::new(input.0 as u16 + 1) {
+        Some(value) => Some(Encoded::Offset(value)),
+        None => None,
+    }
 }
 
-pub fn offset_revised(input: Legacy) -> Option<Encoded> {
+pub const fn offset_revised(input: Legacy) -> Option<Encoded> {
     if input.0 == u8::MAX {
         decimal(input)
     } else {

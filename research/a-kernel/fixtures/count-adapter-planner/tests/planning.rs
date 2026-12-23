@@ -2,6 +2,7 @@
 mod revalidation;
 
 use std::{
+    cell::Cell,
     convert::Infallible,
     sync::atomic::{AtomicUsize, Ordering},
 };
@@ -82,6 +83,118 @@ fn same_typed_revision_invalidates_only_the_affected_product_domain() {
     let large = catalog.choose(u8::MAX, Some(&previous)).unwrap();
     assert_eq!(large.names(), ["direct"]);
     assert_counts(&large, u8::MAX);
+}
+
+const fn encoding_differences() -> (usize, usize) {
+    let mut meaning_changes = 0;
+    let mut representation_changes = 0;
+    let mut input = 0;
+    while input <= u8::MAX as u16 {
+        let before = offset(Legacy(input as u8)).unwrap();
+        let after = offset_revised(Legacy(input as u8)).unwrap();
+        if Count::Encoded(before).meaning() != Count::Encoded(after).meaning() {
+            meaning_changes += 1;
+        }
+        let same_representation = match (before, after) {
+            (Encoded::Offset(before), Encoded::Offset(after)) => before.get() == after.get(),
+            (Encoded::Decimal(before), Encoded::Decimal(after)) => before == after,
+            _ => false,
+        };
+        if !same_representation {
+            assert!(input == u8::MAX as u16);
+            representation_changes += 1;
+        }
+        input += 1;
+    }
+    (meaning_changes, representation_changes)
+}
+
+const _: () = {
+    let (meaning_changes, representation_changes) = encoding_differences();
+    assert!(meaning_changes == 0);
+    assert!(representation_changes == 1);
+};
+
+const fn return_count(count: u8, _: &Cell<u8>) -> u8 {
+    count
+}
+
+const fn clear_budget_then_return_count(count: u8, remaining: &Cell<u8>) -> u8 {
+    remaining.replace(0);
+    count
+}
+
+const fn operation_differences(budget: u8) -> (usize, usize) {
+    let mut output_changes = 0;
+    let mut budget_changes = 0;
+    let mut count = 0;
+    while count <= u8::MAX as u16 {
+        let before = Cell::new(budget);
+        let after = Cell::new(budget);
+        if return_count(count as u8, &before) != clear_budget_then_return_count(count as u8, &after)
+        {
+            output_changes += 1;
+        }
+        if before.into_inner() != after.into_inner() {
+            budget_changes += 1;
+        }
+        count += 1;
+    }
+    (output_changes, budget_changes)
+}
+
+const _: () = {
+    let (output_changes, budget_changes) = operation_differences(0);
+    assert!(output_changes == 0);
+    assert!(budget_changes == 0);
+    let (output_changes, budget_changes) = operation_differences(1);
+    assert!(output_changes == 0);
+    assert!(budget_changes == 256);
+};
+
+#[test]
+fn a_const_function_can_change_caller_state_without_changing_its_output() {
+    let remaining = Cell::new(1);
+    let count = return_count(20, &remaining);
+    assert_eq!(remaining.get(), 1);
+    assert_eq!(clear_budget_then_return_count(20, &remaining), count);
+    assert_eq!(remaining.get(), 0);
+}
+
+#[test]
+fn a_state_check_needs_the_current_budget_as_a_premise() {
+    use revalidation::{Action, Run};
+
+    for observe_budget in [false, true] {
+        let check = |budget: u8, previous| {
+            let mut run = Run::new(previous);
+            run.observe("count", 20);
+            let prerequisites: &[&str] = if observe_budget {
+                run.observe("budget", budget);
+                &["count", "budget"]
+            } else {
+                &["count"]
+            };
+            let action = run
+                .check("preserves_caller_state", 1, prerequisites, |inputs| {
+                    let remaining = Cell::new(budget);
+                    clear_budget_then_return_count(inputs["count"], &remaining);
+                    Ok::<_, Infallible>(u8::from(remaining.into_inner() == budget))
+                })
+                .unwrap();
+            let preserves = run.get("preserves_caller_state") == Some(&1);
+            (run.finish(), action, preserves)
+        };
+
+        let (before, _, preserves) = check(0, None);
+        assert!(preserves);
+        let (_, action, preserves) = check(1, Some(&before));
+        if observe_budget {
+            assert_eq!((action, preserves), (Action::Rechecked, false));
+        } else {
+            assert_eq!((action, preserves), (Action::Reused, true));
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
