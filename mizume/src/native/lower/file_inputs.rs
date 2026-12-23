@@ -8,17 +8,17 @@ impl Function<'_> {
     pub(super) fn with_named_file_input(&mut self, id: Id, source: Id, extent: Id, body: Id) {
         let path = self.expression(source);
         let ty = llvm_type(Type::Path);
-        let limit = format!("range_default_budget_{id}");
         writeln!(self.allocas, "  %extent_{id} = alloca i64").unwrap();
-        entry::allocate_budget(&mut self.allocas, &limit, false);
-        entry::initialize_budget(&mut self.body, &limit, BYTE_LIMIT as u64, None, "null");
         writeln!(
             self.body,
             r#"  %range_path_{id} = extractvalue {ty} {path}, 0
-  %range_configured_budget_{id} = extractvalue {ty} {path}, 1
-  %range_has_budget_{id} = icmp ne ptr %range_configured_budget_{id}, null
-  %range_budget_{id} = select i1 %range_has_budget_{id}, ptr %range_configured_budget_{id}, ptr %{limit}
-  %range_fd_{id} = call i32 @mizume_range_open(ptr %range_path_{id}, ptr %extent_{id})
+  %range_configured_budget_{id} = extractvalue {ty} {path}, 1"#
+        )
+        .unwrap();
+        self.named_input_budget(id, format_args!("%range_configured_budget_{id}"));
+        writeln!(
+            self.body,
+            r#"  %range_fd_{id} = call i32 @mizume_range_open(ptr %range_path_{id}, ptr %extent_{id})
   %param_{extent} = load i64, ptr %extent_{id}"#
         )
         .unwrap();
@@ -26,6 +26,18 @@ impl Function<'_> {
         writeln!(
             self.body,
             "  call void @mizume_range_close(i32 %range_fd_{id})"
+        )
+        .unwrap();
+    }
+
+    fn named_input_budget(&mut self, id: Id, configured: Arguments<'_>) {
+        let limit = format!("range_default_budget_{id}");
+        entry::allocate_budget(&mut self.allocas, &limit, false);
+        entry::initialize_budget(&mut self.body, &limit, BYTE_LIMIT as u64, None, "null");
+        writeln!(
+            self.body,
+            r#"  %range_has_budget_{id} = icmp ne ptr {configured}, null
+  %range_budget_{id} = select i1 %range_has_budget_{id}, ptr {configured}, ptr %{limit}"#
         )
         .unwrap();
     }
@@ -88,10 +100,10 @@ impl Function<'_> {
   %range_available_{id} = icmp sge i32 %range_fd_{id}, 0
   br i1 %range_available_{id}, label %relative_file_body_{id}, label %relative_file_done_{id}
 relative_file_body_{id}:
-  %range_budget_{id} = getelementptr i8, ptr %directory_budget_{directory}, i64 0
   %param_{extent} = add i64 {length}, 0"#
         )
         .unwrap();
+        self.named_input_budget(id, format_args!("%directory_budget_{directory}"));
         self.block(body);
         writeln!(
             self.body,

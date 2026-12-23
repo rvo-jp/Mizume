@@ -1372,7 +1372,8 @@ fn a_report_can_use_only_the_input_bytes_it_checked() {
 fn a_borrowed_file_keeps_identity_and_budget_across_module_calls() {
     let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();
-    let mut session = Session::open(&temp.path().join("loan.spg.json"));
+    let project = temp.path().join("loan.spg.json");
+    let mut session = Session::open(&project);
     session.ok(json!({"op":"begin","revision":0}));
     let source = session.insert(json!({"kind":"parameter","name":"input","ty":"file_view"}));
     let view = session.insert(json!({"kind":"read","binding":source}));
@@ -1448,6 +1449,27 @@ fn a_borrowed_file_keeps_identity_and_budget_across_module_calls() {
     };
     run(&mut session, "identity", b"old", i32::from(b'o'));
     session.ok(json!({"op":"begin","revision":1}));
+    let reused = session.insert(json!({"kind":"read","binding":source}));
+    let alias =
+        session.insert(json!({"kind":"let","name":"alias","ty":"file_view","value":reused}));
+    session.ok(
+        json!({"op":"replace","id":reader_body,"node":{"kind":"block",
+        "statements":[alias,total,hold]}}),
+    );
+    let refused = session.ask(json!({"op":"commit"}));
+    assert!(diagnostic(&refused, "escaping_file_view"), "{refused}");
+    session.ok(json!({"op":"rollback"}));
+
+    session.ok(json!({"op":"begin","revision":1}));
+    session.ok(
+        json!({"op":"replace","id":hold,"node":{"kind":"with_file_input","artifact":view,
+        "extent":extent,"body":consume}}),
+    );
+    let refused = session.ask(json!({"op":"commit"}));
+    assert!(diagnostic(&refused, "type_mismatch"), "{refused}");
+    session.ok(json!({"op":"rollback"}));
+
+    session.ok(json!({"op":"begin","revision":1}));
     let budget = session.insert(
         json!({"kind":"requirement","retained":true,"targets":[entry],
         "statement":"Both loans share the original one-byte budget",
@@ -1463,5 +1485,54 @@ fn a_borrowed_file_keeps_identity_and_budget_across_module_calls() {
     session.ok(json!({"op":"replace","id":length,"node":{"kind":"size","value":OVERSIZE}}));
     session.ok(json!({"op":"commit"}));
     run(&mut session, "default_limit", &vec![0; OVERSIZE], 65);
+
+    session.ok(json!({"op":"begin","revision":3}));
+    let child_name = session.insert(json!({"kind":"byte_view_literal","bytes":b"relative.bin"}));
+    let expected_length = session.insert(json!({"kind":"size","value":OVERSIZE}));
+    let relative = session.insert(json!({"kind":"block","statements":[opened]}));
+    let unavailable = session.insert(json!({"kind":"block","statements":[]}));
+    let root = session.insert(json!({"kind":"with_directory_input","path":name,
+        "body":relative,"on_unavailable":unavailable}));
+    session.ok(
+        json!({"op":"replace","id":opened,"node":{"kind":"with_file_input",
+        "relative":{"directory":root,"name":child_name,"length":expected_length,"status":status},
+        "extent":measure,"body":inside}}),
+    );
+    session
+        .ok(json!({"op":"replace","id":inside,"node":{"kind":"block","statements":[first,save]}}));
+    session
+        .ok(json!({"op":"replace","id":body,"node":{"kind":"block","statements":[status,root]}}));
+    for detached in [replacement, fill, replace_name, replace] {
+        session.ok(json!({"op":"remove","id":detached}));
+    }
+    session.ok(json!({"op":"commit"}));
+    let directory = temp.path().join("root");
+    fs::create_dir(&directory).unwrap();
+    fs::File::create(directory.join("relative.bin"))
+        .unwrap()
+        .set_len(OVERSIZE as u64)
+        .unwrap();
+    let binary = temp.path().join("relative_limit");
+    session.ok(json!({"op":"compile","output":binary}));
+    let output = Command::new(binary).arg(directory).output().unwrap();
+    assert_eq!(output.status.code(), Some(65), "{output:?}");
     session.close();
+    let mut mcp = Session::open_as("mcp", &project);
+    initialize(&mut mcp, "2025-11-25");
+    let (failed, contract) = tool(
+        &mut mcp,
+        "overview",
+        json!({"view":"entry_contract",
+        "include_file_effects":true}),
+    );
+    assert!(!failed, "{contract}");
+    assert_eq!(
+        contract["file_effects"]["file_view_read"]["function"],
+        reader
+    );
+    assert!(
+        contract["file_effects"].get("candidate_read").is_none(),
+        "{contract}"
+    );
+    mcp.close();
 }

@@ -1324,6 +1324,15 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 "lend an artifact writer through a function parameter",
             );
         }
+        if node.declared_type() == Some(Type::FileView)
+            && !matches!(node, Node::Parameter { .. } | Node::Hole { .. })
+        {
+            analysis.error(
+                "escaping_file_view",
+                id,
+                "lend an open file through a function parameter without storing it",
+            );
+        }
         if let Some(Type::Sum(sum)) = node.declared_type() {
             if graph.sum_variants(sum).is_none() {
                 analysis.error(
@@ -2548,9 +2557,6 @@ impl Checker<'_> {
         match (ty, source) {
             (Type::ArtifactView, _) => self.analysis.error(
                 "escaping_artifact_view", function, "use an artifact view without returning it",
-            ),
-            (Type::FileView, _) => self.analysis.error(
-                "escaping_file_view", function, "use a borrowed file without returning it",
             ),
             (Type::LineIndexView(_), _) => self.analysis.error(
                 "escaping_line_index",
