@@ -39,6 +39,12 @@
 
 対照では通常計算の関数をインターフェースの非公開フィールドとコンストラクタで固定し、詳細だけを供給側から渡した。配布するプラグインが当初と同じ通常計算を持つ構築経路を使うなら、その契約は各ホストに書き直さずに済む。ABI の記録からは、実際に使われたコンストラクタや計算結果までは決まらない。Kernel が引き受け得るのは、各ホストの要求する形と機能、実際に配布するプラグインの配置と構築条件を照合し、成立する更新順を求める仕事である。動的な配置照合と能力の照会は既存の Rust ライブラリで行える。対照環境は arm64 macOS で、読み込み済みのプロセス内での差替えは扱っていない。
 
+### 合格した ABI 照合をつなげられる条件
+
+条件付きフィールドの比較では、`#[sabi(accessible_if = …)]` で一方から利用できない場合、そのフィールドの型を全面的には比較しない。[対照](fixtures/abi-prefix/api/tests/conditional_compatibility.rs) では、同じ位置・サイズ・アラインメントの `sample` を、旧版で利用可能な `u16`、中間版で利用不可の `u16`、新版で利用可能な `i16` にした。各版の組を独立に判定するため、実際の `abi_stable` の比較関数へ毎回新しい照合状態を渡した。旧ホストの形と中間版の形、中間ホストの形と新版の形はそれぞれ合格した。旧ホストの形と新版の形を直接比べると `sample` の型で拒否された。 [条件付きフィールドの比較規則](https://docs.rs/abi_stable/latest/abi_stable/derive.StableAbi.html#sabiaccessible_if--expression)
+
+すべての配布先が中間版を経由しても、利用不可として照合した組の合格から、旧版を保持したホストと新しい供給側の適合性は導けない。独立した検査の結果を使い回すなら、比較した実際の型と利用条件を記録し、旧ホストが残る間はその要求へ適用できる証拠を使う。旧版の配置記述が残っていれば、新版の配置に直接照合できる。最初から同じ型の能力照会を維持する構成では、利用可否にかかわらず物理 ABI の型が揃い、別版へ運ぶ条件が減る。
+
 ## 再現
 
 リポジトリのルートで、ホスト側のビルドと照合を再現できる。
@@ -60,4 +66,13 @@ research/a-kernel/replay-linked-registry.sh x86_64-unknown-linux-musl
 
 ```sh
 sh research/a-kernel/fixtures/abi-prefix/replay.sh 1.96.1 1.98.1
+```
+
+条件付きフィールドの独立照合は次で実行する。
+
+```sh
+scratch=$(mktemp -d)
+trap 'rm -r -- "$scratch"' EXIT
+cargo test --locked --manifest-path research/a-kernel/fixtures/abi-prefix/Cargo.toml \
+    -p report-api --test conditional_compatibility --target-dir "$scratch"
 ```
