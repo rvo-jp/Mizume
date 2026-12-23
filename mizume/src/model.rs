@@ -944,10 +944,54 @@ pub struct FileTransform {
 }
 
 impl FileTransform {
+    pub(crate) fn destination(&self) -> Option<FoldDestination> {
+        FoldDestination::select(
+            self.path,
+            self.artifact,
+            self.candidate,
+            self.stdout,
+            self.stdout_on_dash,
+        )
+    }
+
     pub(crate) fn line_extent(&self) -> Option<&LineRange> {
         self.line_range
             .as_ref()
             .or_else(|| self.line_splice.as_ref().map(|splice| &splice.range))
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum FoldDestination {
+    Path {
+        expression: Id,
+        stdout_on_dash: bool,
+    },
+    Artifact(Id),
+    Candidate,
+    Stdout,
+}
+
+impl FoldDestination {
+    fn select(
+        path: Option<Id>,
+        artifact: Option<Id>,
+        candidate: bool,
+        stdout: bool,
+        stdout_on_dash: bool,
+    ) -> Option<Self> {
+        match (path, artifact, candidate, stdout) {
+            (Some(expression), None, false, false) => Some(Self::Path {
+                expression,
+                stdout_on_dash,
+            }),
+            (None, Some(artifact), false, false) if !stdout_on_dash => {
+                Some(Self::Artifact(artifact))
+            }
+            (None, None, true, false) if !stdout_on_dash => Some(Self::Candidate),
+            (None, None, false, true) if !stdout_on_dash => Some(Self::Stdout),
+            _ => None,
+        }
     }
 }
 
@@ -1296,6 +1340,8 @@ impl PairedKeyError {
 pub struct PairedLineOutput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact: Option<Id>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub candidate: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1317,6 +1363,18 @@ pub struct PairedLineOutput {
     pub rejected_state: Option<Id>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ensure_lf: bool,
+}
+
+impl PairedLineOutput {
+    pub(crate) fn destination(&self) -> Option<FoldDestination> {
+        FoldDestination::select(
+            self.path,
+            self.artifact,
+            self.candidate,
+            false,
+            self.stdout_on_dash,
+        )
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
@@ -4004,6 +4062,7 @@ macro_rules! node_edges {
                 }
                 if let Some(PairedLineOutput {
                     path,
+                    artifact,
                     stdout_used,
                     keep_left,
                     keep_right,
@@ -4015,6 +4074,9 @@ macro_rules! node_edges {
                 {
                     if let Some(path) = path {
                         $child!(path, Expression);
+                    }
+                    if let Some(artifact) = artifact {
+                        $reference!(artifact, Binding);
                     }
                     if let Some(binding) = stdout_used {
                         $reference!(binding, Binding);

@@ -485,3 +485,85 @@ fn a_paired_candidate_keeps_publication_and_input_ownership_at_the_cli() {
         fs::remove_file(root.join("alias")).unwrap();
     }
 }
+
+#[test]
+fn a_paired_append_can_recover_from_late_rejection_without_leaking_rows() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let library = include_bytes!("../../../stdlib/numeric.spg.json");
+    fs::write(root.join("numeric.spg.json"), library).unwrap();
+    let mut component = ordered_pair(library);
+    let nodes = component["nodes"].as_object_mut().unwrap();
+    for node in [6, 32, 33, 34, 35, 36, 37, 38, 41, 42, 43, 44, 45] {
+        nodes.remove(&node.to_string());
+    }
+    nodes.get_mut("31").unwrap()["max_buffer_bytes"] = json!(512);
+    nodes.get_mut("31").unwrap()["output"] = json!({
+        "artifact":80,"max_bytes":65536,"keep_left":70,"keep_right":71,"ensure_lf":true
+    });
+    nodes.get_mut("40").unwrap()["params"] = json!([1, 2]);
+    nodes.get_mut("40").unwrap()["result"] = json!(95);
+    nodes.get_mut("39").unwrap()["statements"] = json!([80]);
+    nodes.extend(json!({
+        "70":{"kind":"read","binding":11},
+        "71":{"kind":"read","binding":12},
+        "72":{"kind":"discard","value":31},
+        "76":{"kind":"command_line","entry":40,"output":3,"help":"Usage: reconcile LEFT RIGHT OUTPUT"},
+        "77":{"kind":"requirement","statement":"Publish only a complete staged reconciliation report",
+            "targets":[40],"retained":true,"publish_output_on_success":{
+                "destination":3,"protect_inputs":[1,2],"regular_destination":true
+            }},
+        "80":{"kind":"with_artifact","max_bytes":65536,"build":81,"extent":82,"body":83,"status":84,"on_failure":85},
+        "81":{"kind":"block","statements":[15,87,72,91]},
+        "82":{"kind":"parameter","name":"length","ty":"size"},
+        "83":{"kind":"block","statements":[86]},
+        "84":{"kind":"parameter","name":"failure","ty":"i32"},
+        "85":{"kind":"block","statements":[]},
+        "86":{"kind":"submit_artifact","artifact":80},
+        "87":{"kind":"append_artifact","artifact":80,"view":88},
+        "88":{"kind":"byte_view_literal","bytes":b"Report\n"},
+        "89":{"kind":"read","binding":15},
+        "90":{"kind":"i32","value":0},
+        "91":{"kind":"if","condition":92,"then_block":93,"else_block":94},
+        "92":{"kind":"binary","op":"equal","left":89,"right":90},
+        "93":{"kind":"block","statements":[]},
+        "94":{"kind":"block","statements":[96]},
+        "95":{"kind":"i32","value":0},
+        "96":{"kind":"append_artifact","artifact":80,"view":97},
+        "97":{"kind":"byte_view_literal","bytes":b"Input refused\n"},
+        "98":{"kind":"requirement","statement":"A complete pair appends after the report header",
+            "targets":[40],"retained":true,"argv":["left","right","report"],"exit_code":0,
+            "files":{"setup":{"left":"1\n","right":"2\n"},"expect":{"report":"Report\n1\n2\n"}}}
+    }).as_object().unwrap().clone());
+    fs::write(
+        root.join("report.component.json"),
+        serde_json::to_vec(&component).unwrap(),
+    )
+    .unwrap();
+    let mut session = Session::open_as("mcp", &root.join("project.spg.json"));
+    initialize(&mut session, "2025-11-25");
+    let (failed, result) = tool(
+        &mut session,
+        "deliver",
+        json!({"revision":0,"output":"reconcile",
+        "edits":[{"op":"assemble_component","component":"report.component.json"}]}),
+    );
+    assert!(!failed, "{result}");
+    session.close();
+
+    let range = (0..6000).map(|n| format!("{n}\n")).collect::<String>();
+    let run = |right: &str| {
+        fs::write(root.join("left"), &range).unwrap();
+        fs::write(root.join("right"), right).unwrap();
+        let result = Command::new(root.join("reconcile"))
+            .current_dir(root)
+            .args(["left", "right", "report"])
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
+        fs::read_to_string(root.join("report")).unwrap()
+    };
+    assert_eq!(run("6000\n"), format!("Report\n{range}6000\n"));
+    assert_eq!(run("6000\n5999\n"), "Report\nInput refused\n");
+}

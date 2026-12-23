@@ -22,8 +22,8 @@ use crate::{
     effects::fold_path_decision,
     model::{
         BinaryLayouts, BlockShape, CAbiType, CArgument, CLengthEncoding, CResourceBorrow,
-        CSignatureRef, FieldValue, FileInputRange, FileValidation, Graph, Id, JsonField,
-        LineCounts, Literal, Node, Operator, RelativeFileRead, Type, WordFormat,
+        CSignatureRef, FieldValue, FileInputRange, FileValidation, FoldDestination, Graph, Id,
+        JsonField, LineCounts, Literal, Node, Operator, RelativeFileRead, Type, WordFormat,
     },
 };
 use std::{
@@ -433,7 +433,7 @@ pub(crate) fn functions<'a>(
     }
     if uses_transform {
         module.push_str(
-            "declare i32 @mizume_file_transform(ptr, ptr, ptr, ptr, i32, ptr, ptr, ptr, i32)\n",
+            "declare i32 @mizume_file_transform(ptr, ptr, ptr, ptr, i32, ptr, ptr, i32)\n",
         );
     }
     if uses_dash_paths {
@@ -457,18 +457,18 @@ pub(crate) fn functions<'a>(
     }
     if uses_blocks {
         module.push_str(
-            "declare i32 @mizume_file_blocks(ptr, ptr, ptr, ptr, ptr, i32, i32, i32, i32, ptr, ptr, ptr, ptr, ptr, ptr, ptr)\n",
+            "declare i32 @mizume_file_blocks(ptr, ptr, ptr, ptr, ptr, i32, i32, i32, i32, ptr, ptr, ptr, ptr, ptr, ptr)\n",
         );
     }
     if pairs_lines {
         module.push_str(
-            "declare i32 @mizume_file_line_pair(ptr, ptr, ptr, ptr, ptr, ptr, i32, i32, i32, ptr, i64, i32, i32, i32, i32)\n",
+            "declare i32 @mizume_file_line_pair(ptr, ptr, ptr, ptr, ptr, ptr, i32, i32, i32, ptr, i32, i32)\n",
         );
     }
     if selects_lines {
         module.push_str(concat!(
-            "declare i32 @mizume_file_select_lines(ptr, ptr, ptr, ptr, i32, i32, ptr, ptr, ptr, ptr, ptr, i32, i32, i32)\n",
-            "declare i32 @mizume_file_count_line_keys(ptr, ptr, ptr, ptr, i32, i32, ptr, ptr, ptr, ptr, ptr, i32, i32, i32, i32)\n",
+            "declare i32 @mizume_file_select_lines(ptr, ptr, ptr, ptr, i32, i32, ptr, ptr, ptr, ptr, i32, i32, i32)\n",
+            "declare i32 @mizume_file_count_line_keys(ptr, ptr, ptr, ptr, i32, i32, ptr, ptr, ptr, ptr, i32, i32, i32, i32)\n",
             "declare i32 @mizume_line_fallback(ptr, i32)\n",
         ));
     }
@@ -2174,6 +2174,29 @@ c_done_{id}:
         (format!("%{label}_source"), format!("%{label}_limit"))
     }
 
+    fn fold_destination(&mut self, id: Id, destination: FoldDestination, max_bytes: u64) -> String {
+        let (path, artifact, candidate) = match destination {
+            FoldDestination::Path {
+                expression,
+                stdout_on_dash,
+            } => (
+                self.output_path(id, expression, stdout_on_dash),
+                "null".to_owned(),
+                0,
+            ),
+            FoldDestination::Artifact(id) => ("null".to_owned(), self.artifact_writer(id), 0),
+            FoldDestination::Candidate => ("null".to_owned(), "null".to_owned(), 1),
+            FoldDestination::Stdout => ("null".to_owned(), "null".to_owned(), 0),
+        };
+        let address = format!("%destination_{id}");
+        let ty = "{ ptr, ptr, i64, i32 }";
+        writeln!(self.allocas, "  {address} = alloca {ty}").unwrap();
+        writeln!(self.body, r#"  %sink_path_{id} = insertvalue {ty} {{ ptr null, ptr null, i64 {max_bytes}, i32 {candidate} }}, ptr {path}, 0
+  %sink_{id} = insertvalue {ty} %sink_path_{id}, ptr {artifact}, 1
+  store {ty} %sink_{id}, ptr {address}"#).unwrap();
+        address
+    }
+
     fn output_path(&mut self, id: Id, path: Id, stdout_on_dash: bool) -> String {
         let path_ty = llvm_type(Type::Path);
         let destination = self.expression(path);
@@ -2739,16 +2762,18 @@ load_done_{id}:
                 } else {
                     "null".to_owned()
                 };
-                let artifact = output
-                    .as_ref()
-                    .and_then(|output| output.artifact)
-                    .map_or_else(|| "null".into(), |target| self.artifact_writer(target));
+                let sink = output.as_ref().map_or_else(
+                    || "null".to_owned(),
+                    |output| {
+                        self.fold_destination(
+                            id,
+                            output.destination().expect("checked fold destination"),
+                            output.max_bytes,
+                        )
+                    },
+                );
                 let (operation, operands) = if let Some(block) = block {
-                    let (sink, plan, before, after) = if let Some(output) = output {
-                        let sink = output.path.map_or_else(
-                            || "null".into(),
-                            |path| self.output_path(id, path, false),
-                        );
+                    let (plan, before, after) = if let Some(output) = output {
                         let [before, after] = [
                             ("before", output.copy_prefix),
                             ("after", output.copy_suffix),
@@ -2762,9 +2787,9 @@ load_done_{id}:
                                 .unwrap();
                             address
                         });
-                        (sink, format!("@mizume.block.output.{id}"), before, after)
+                        (format!("@mizume.block.output.{id}"), before, after)
                     } else {
-                        ("null".into(), "null".into(), "null".into(), "null".into())
+                        ("null".into(), "null".into(), "null".into())
                     };
                     let (width, prefix, request, frame) =
                         match block.shape().expect("checked block shape") {
@@ -2785,19 +2810,15 @@ load_done_{id}:
                             }
                         };
                     let args = format!(
-                        "{reader}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, i32 {width}, i32 {prefix}, i32 {}, ptr {sink}, ptr {artifact}, ptr {plan}, ptr {request}, ptr {frame}, ptr {before}, ptr {after}",
+                        "{reader}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, i32 {width}, i32 {prefix}, i32 {}, ptr {sink}, ptr {plan}, ptr {request}, ptr {frame}, ptr {before}, ptr {after}",
                         u8::from(status.is_none()),
                     );
                     ("mizume_file_blocks", args)
                 } else if let Some(output) = output {
-                    let sink = output.path.map_or_else(
-                        || "null".into(),
-                        |path| self.output_path(id, path, output.stdout_on_dash),
-                    );
                     let exit_on_failure = u8::from(status.is_none());
                     if let Some(line) = line {
                         let reader = format!(
-                            "{reader}, ptr %fold_state_{id}, i32 {max_buffer_bytes}, i32 {}, ptr {sink}, ptr {artifact}, ptr @mizume.select.plan.{id}",
+                            "{reader}, ptr %fold_state_{id}, i32 {max_buffer_bytes}, i32 {}, ptr {sink}, ptr @mizume.select.plan.{id}",
                             line.max_bytes,
                         );
                         let history = u8::from(line.previous.is_some());
@@ -2831,7 +2852,7 @@ load_done_{id}:
                             format!("@mizume.transform.plan.{id}")
                         };
                         let arguments = format!(
-                            "{reader}, ptr %fold_state_{id}, i32 {max_buffer_bytes}, ptr {sink}, ptr {artifact}, ptr {plan}, i32 {exit_on_failure}",
+                            "{reader}, ptr %fold_state_{id}, i32 {max_buffer_bytes}, ptr {sink}, ptr {plan}, i32 {exit_on_failure}",
                         );
                         ("mizume_file_transform", arguments)
                     }

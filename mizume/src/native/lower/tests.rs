@@ -427,15 +427,16 @@ static void check_failed_append(void) {
         assert(spool != NULL);
         struct scoped_artifact owner = {.output = {.fd = fd, .spool = spool}, .max_bytes = 16};
         mizume_artifact_append(&owner, (const unsigned char *)"H", 1);
+        const struct fold_destination destination = {.artifact = &owner, .max_output = 8};
         const struct transform_plan plan = {
-            .transform = copy_and_count, .max_output = 8, .bytes_per_step = 1,
+            .transform = copy_and_count, .bytes_per_step = 1,
             .finish = rollback_fails ? reject_append : NULL,
         };
         size_t count = 0;
         write_calls = 0;
         short_write = fail_after_short_write = !rollback_fails;
         fail_truncate = rollback_fails;
-        assert(mizume_file_transform("input", NULL, NULL, &count, 4, NULL, &owner, &plan, 0)
+        assert(mizume_file_transform("input", NULL, NULL, &count, 4, &destination, &plan, 0)
             == (rollback_fails ? bad_data : io_error));
         struct stat info;
         assert(fstat(fd, &info) == 0 && info.st_size == (rollback_fails ? 9 : 1));
@@ -505,10 +506,11 @@ int main(int argc, char **argv) {
     }
     if (range_reader || failed_append || strcmp(argv[1], "validated_transform") == 0) {
         size_t count = 0;
-        struct transform_plan plan = {
-            .transform = copy_and_count, .max_output = 8, .bytes_per_step = 1,
+        const struct fold_destination destination = {.path = "output", .max_output = 8};
+        const struct transform_plan plan = {
+            .transform = copy_and_count, .bytes_per_step = 1,
         };
-        assert(mizume_file_transform("input", NULL, NULL, &count, 4, "output", NULL, &plan, 0) == 0);
+        assert(mizume_file_transform("input", NULL, NULL, &count, 4, &destination, &plan, 0) == 0);
         assert(count == 8 && descriptors == 0 && read_calls == 3);
         return 0;
     }

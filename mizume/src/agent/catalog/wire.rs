@@ -84,11 +84,16 @@ pub(super) fn edits() -> &'static Value {
         fold["oneOf"] = json!([supplied("path"), supplied("range")]);
         fold["not"] = json!({"allOf":[supplied("range"),supplied("stdin_max_bytes")]});
         let enabled = |field: &str| json!({"required":[field],"properties":{field:{"const":true}}});
-        schema["$defs"]["FileTransform"]["oneOf"] = json!([
-            supplied("path"), supplied("artifact"), enabled("stdout"), enabled("candidate")
-        ]);
-        schema["$defs"]["FileTransform"]["if"] = enabled("stdout_on_dash");
-        schema["$defs"]["FileTransform"]["then"] = supplied("path");
+        for name in ["FileTransform", "PairedLineOutput"] {
+            let mut destinations = vec![supplied("path"), supplied("artifact"), enabled("candidate")];
+            if name == "FileTransform" {
+                destinations.push(enabled("stdout"));
+            }
+            let output = &mut schema["$defs"][name];
+            output["oneOf"] = json!(destinations);
+            output["if"] = enabled("stdout_on_dash");
+            output["then"] = supplied("path");
+        }
         schema["$defs"]["FileReadLimit"]["properties"]["scope"]["default"] =
             json!(ReadLimitScope::default());
         schema["$defs"]["FileReadLimit"]["not"] =

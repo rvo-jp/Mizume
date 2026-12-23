@@ -554,6 +554,20 @@ fn mcp_describes_accepted_node_and_edit_fields() {
             .any(|option| { option["required"] == json!(["artifact"]) })
     );
     assert_eq!(destinations["then"]["required"], json!(["path"]));
+    let (failed, pair) = tool(&mut session, "describe", json!({"kind":"fold_line_pair"}));
+    assert!(!failed, "{pair}");
+    let destinations = &pair["inputSchema"]["$defs"]["PairedLineOutput"];
+    let available: Vec<_> = destinations["oneOf"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|option| &option["required"][0])
+        .collect();
+    assert_eq!(
+        available,
+        [&json!("path"), &json!("artifact"), &json!("candidate")]
+    );
+    assert_eq!(destinations["then"]["required"], json!(["path"]));
     for selection in [
         json!({"kind":"policy_path"}),
         json!({"edit":"bind_file_paths"}),

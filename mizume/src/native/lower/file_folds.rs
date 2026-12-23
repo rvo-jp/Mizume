@@ -228,8 +228,8 @@ entry:
         for (name, callback, finish) in plans.into_iter().chain(checked) {
             writeln!(
                 module,
-                "@mizume.transform.{name}.{id} = private constant {{ ptr, ptr, i64, i32, i32, i32 }} {{ ptr {callback}, ptr {finish}, i64 {}, i32 {}, i32 {}, i32 {} }}",
-                output.max_bytes, output.on_byte.len(), output.on_end.len(), u8::from(output.candidate),
+                "@mizume.transform.{name}.{id} = private constant {{ ptr, ptr, i32, i32 }} {{ ptr {callback}, ptr {finish}, i32 {}, i32 {} }}",
+                output.on_byte.len(), output.on_end.len(),
             ).unwrap();
         }
     }
@@ -535,8 +535,8 @@ invalid_output:
     };
     writeln!(
         module,
-        "@mizume.block.output.{id} = private constant {{ ptr, ptr, i64, i32, i32, i32, i32, i32, i32 }} {{ ptr {accept}, ptr {finalize}, i64 {}, i32 {prefix_window}, i32 {}, i32 {}, i32 {}, i32 {}, i32 {encoded_width} }}",
-        output.max_bytes, u8::from(patches_suffix), output.on_end.len(), u8::from(output.rejected_state.is_some()), u8::from(output.candidate),
+        "@mizume.block.output.{id} = private constant {{ ptr, ptr, i32, i32, i32, i32, i32 }} {{ ptr {accept}, ptr {finalize}, i32 {prefix_window}, i32 {}, i32 {}, i32 {}, i32 {encoded_width} }}",
+        u8::from(patches_suffix), output.on_end.len(), u8::from(output.rejected_state.is_some()),
     )
     .unwrap();
 }

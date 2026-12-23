@@ -16,8 +16,8 @@ pub(crate) use read_budgets::ReadBudgets;
 use crate::{
     diagnostic::{Diagnostic, FileEffectEvidence},
     model::{
-        FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, PublicationSource,
-        StandardStream,
+        FileEffect, FileEffectPolicy, FilePermission, FoldDestination, Graph, Id, Node,
+        PublicationSource, StandardStream,
     },
 };
 use paths::{FileUse, Operation, PathIndex};
@@ -696,8 +696,18 @@ fn classify(graph: &Graph, node: &Node) -> impl Iterator<Item = (Signal, Option<
         ),
         _ => (&[][..], None),
     };
-    let candidate = matches!(node, Node::FoldFile { output: Some(output), .. } if output.candidate)
-        || matches!(node, Node::FoldLinePair { output: Some(output), .. } if output.candidate)
+    let destination = match node {
+        Node::FoldFile {
+            output: Some(output),
+            ..
+        } => output.destination(),
+        Node::FoldLinePair {
+            output: Some(output),
+            ..
+        } => output.destination(),
+        _ => None,
+    };
+    let candidate = matches!(destination, Some(FoldDestination::Candidate))
         || matches!(node, Node::SubmitArtifact { .. });
     let checked = !protected.is_empty() || regular_destination.is_some();
     let checked_contents = matches!(
@@ -713,28 +723,13 @@ fn classify(graph: &Graph, node: &Node) -> impl Iterator<Item = (Signal, Option<
         Node::FoldFile {
             path,
             stdin_max_bytes,
-            output,
             ..
-        } => fold_signals(
-            *path,
-            None,
-            stdin_max_bytes.is_some(),
-            output
-                .as_ref()
-                .map(|output| (output.path, output.stdout || output.stdout_on_dash)),
-        ),
-        Node::FoldLinePair {
-            left,
-            right,
-            output,
-            ..
-        } => fold_signals(
+        } => fold_signals(*path, None, stdin_max_bytes.is_some(), destination),
+        Node::FoldLinePair { left, right, .. } => fold_signals(
             Some(left.path),
             Some(right.path),
             left.stdin_max_bytes.is_some() || right.stdin_max_bytes.is_some(),
-            output
-                .as_ref()
-                .map(|output| (output.path, output.stdout_on_dash)),
+            destination,
         ),
         node => [
             match node {
@@ -821,24 +816,33 @@ fn classify(graph: &Graph, node: &Node) -> impl Iterator<Item = (Signal, Option<
                 Node::WithArtifact { .. }
                     | Node::AppendArtifact { .. }
                     | Node::AppendArtifactRange { .. }
-            ) || matches!(node, Node::FoldFile { output: Some(output), .. } if output.artifact.is_some()))
-                .then_some((Signal::Observed(Effect::ArtifactWrite), None)),
+            ) || matches!(destination, Some(FoldDestination::Artifact(_))))
+            .then_some((Signal::Observed(Effect::ArtifactWrite), None)),
         )
         .chain(checked.then_some((Signal::CheckedSave, None)))
-        .chain((checked || checked_contents).then_some((Signal::Observed(Effect::StreamWrite), None)))
+        .chain(
+            (checked || checked_contents).then_some((Signal::Observed(Effect::StreamWrite), None)),
+        )
 }
 
 fn fold_signals(
     source: Option<Id>,
     second_source: Option<Id>,
     stdin: bool,
-    output: Option<(Option<Id>, bool)>,
+    destination: Option<FoldDestination>,
 ) -> [Option<(Signal, Option<Id>)>; 6] {
-    let stdout = output.is_some_and(|(_, stream)| stream);
+    let (path, stdout) = match destination {
+        Some(FoldDestination::Path {
+            expression,
+            stdout_on_dash,
+        }) => (Some(expression), stdout_on_dash),
+        Some(FoldDestination::Stdout) => (None, true),
+        _ => (None, false),
+    };
     [
         source.map(|id| (Signal::file(FileEffect::Read), Some(id))),
         second_source.map(|path| (Signal::file(FileEffect::Read), Some(path))),
-        output.and_then(|(path, _)| path.map(|path| (Signal::file(FileEffect::Write), Some(path)))),
+        path.map(|path| (Signal::file(FileEffect::Write), Some(path))),
         stdin.then_some((Signal::Observed(Effect::StreamRead), None)),
         stdout.then_some((Signal::Observed(Effect::StreamWrite), None)),
         stdout.then_some((Signal::FoldStdout, None)),

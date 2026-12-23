@@ -146,7 +146,7 @@ pub(super) fn emit(
     if let Some(output) = output
         && let Some(literals) = ordinal_output(graph, line, output, *state, *initial, *update)
     {
-        emit_ordinal_output(module, id, output, literals);
+        emit_ordinal_output(module, id, literals);
         return;
     }
     let state = *state;
@@ -444,12 +444,7 @@ fn ordinal_output(
     (group == 2).then_some(literals)
 }
 
-fn emit_ordinal_output(
-    module: &mut String,
-    id: Id,
-    output: &FileTransform,
-    literals: [Vec<u8>; 3],
-) {
+fn emit_ordinal_output(module: &mut String, id: Id, literals: [Vec<u8>; 3]) {
     let mut fragments = Vec::with_capacity(literals.len());
     for (index, bytes) in literals.iter().enumerate() {
         let pointer = if bytes.is_empty() {
@@ -465,8 +460,8 @@ fn emit_ordinal_output(
         ));
     }
     writeln!(module,
-        "@mizume.ordinal.plan.{id} = private constant [3 x {{ ptr, i64 }}] [{}]\n@mizume.select.plan.{id} = private constant {{ ptr, ptr, i64, ptr, i64, i32, ptr, i32, i32 }} {{ ptr null, ptr null, i64 {}, ptr null, i64 0, i32 0, ptr @mizume.ordinal.plan.{id}, i32 0, i32 {} }}",
-        fragments.join(", "), output.max_bytes, u8::from(output.candidate),
+        "@mizume.ordinal.plan.{id} = private constant [3 x {{ ptr, i64 }}] [{}]\n@mizume.select.plan.{id} = private constant {{ ptr, ptr, ptr, i64, i32, ptr, i32 }} {{ ptr null, ptr null, ptr null, i64 0, i32 0, ptr @mizume.ordinal.plan.{id}, i32 0 }}",
+        fragments.join(", "),
     ).unwrap();
 }
 
@@ -689,11 +684,9 @@ skip_line:
     };
     writeln!(
         module,
-        "@mizume.select.plan.{id} = private constant {{ ptr, ptr, i64, ptr, i64, i32, ptr, i32, i32 }} {{ ptr @mizume.fold.{id}, ptr {finish}, i64 {}, ptr {replacement}, i64 {replacement_len}, i32 {}, ptr null, i32 {}, i32 {} }}",
-        output.max_bytes,
+        "@mizume.select.plan.{id} = private constant {{ ptr, ptr, ptr, i64, i32, ptr, i32 }} {{ ptr @mizume.fold.{id}, ptr {finish}, ptr {replacement}, i64 {replacement_len}, i32 {}, ptr null, i32 {} }}",
         u8::from(range.is_some()),
         output.stdout_frame_max_bytes.unwrap_or(0),
-        u8::from(output.candidate),
     )
     .unwrap();
 }

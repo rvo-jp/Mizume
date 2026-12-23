@@ -23,10 +23,10 @@ use crate::model::{
     ApprovedPostcondition, ArchivePin, ArrayRepeat, BYTE_LIMIT, BinaryLayouts, BlockInput,
     BlockShape, CAbiType, CArgument, CBufferResult, CLengthEncoding, CResourceBorrow, CSignature,
     CSignatureRef, Delegation, FORMAT, FileEffect, FileEffectPolicy, FileInputRange,
-    FilePermission, FileReadLimit, Graph, Id, Input, LineIndexKind, Literal, MAX_PROTECTED_INPUTS,
-    Membership, Node, PairedLineOrder, PairedLineOutcome, PredicatePin, PublicationSource,
-    RecordFrame, RecordFrameSource, RecordProjection, ReturnValue, Role, Type, USAGE_EXIT,
-    predicate_arguments, valid_fixture_argument,
+    FilePermission, FileReadLimit, FoldDestination, Graph, Id, Input, LineIndexKind, Literal,
+    MAX_PROTECTED_INPUTS, Membership, Node, PairedLineOrder, PairedLineOutcome, PredicatePin,
+    PublicationSource, RecordFrame, RecordFrameSource, RecordProjection, ReturnValue, Role, Type,
+    USAGE_EXIT, predicate_arguments, valid_fixture_argument,
 };
 use publication::CheckedPublication;
 use serde::Serialize;
@@ -3918,6 +3918,28 @@ impl Checker<'_> {
         }
     }
 
+    fn check_fold_destination(
+        &mut self,
+        id: Id,
+        target: Option<FoldDestination>,
+        code: &'static str,
+        scope: &Scope,
+    ) {
+        match target {
+            Some(FoldDestination::Path { expression, .. }) => {
+                self.expect(expression, Type::Path, scope)
+            }
+            Some(FoldDestination::Artifact(artifact)) => {
+                self.expect_artifact_writer(id, artifact, scope);
+            }
+            Some(FoldDestination::Candidate | FoldDestination::Stdout) => {}
+            None => {
+                self.analysis
+                    .error(code, id, "choose exactly one supported output destination")
+            }
+        }
+    }
+
     fn check_stdout_used(
         &mut self,
         id: Id,
@@ -5182,24 +5204,12 @@ impl Checker<'_> {
                     {
                         self.expect_buffer(id, buffer, scope);
                     }
-                    match (
-                        output.path,
-                        output.artifact,
-                        output.stdout,
-                        output.candidate,
-                    ) {
-                        (None, None, false, true) if !output.stdout_on_dash => {}
-                        (Some(path), None, false, false) => self.expect(path, Type::Path, scope),
-                        (None, Some(artifact), false, false) if !output.stdout_on_dash => {
-                            self.expect_artifact_writer(id, artifact, scope);
-                        }
-                        (None, None, true, false) if !output.stdout_on_dash => {}
-                        _ => self.analysis.error(
-                            "invalid_fold_destination",
-                            id,
-                            "choose a path, stdout, a candidate, or an artifact builder",
-                        ),
-                    }
+                    self.check_fold_destination(
+                        id,
+                        output.destination(),
+                        "invalid_fold_destination",
+                        scope,
+                    );
                     if until.is_some() {
                         self.analysis.error(
                             "invalid_fold_output",
@@ -5463,15 +5473,12 @@ impl Checker<'_> {
                     self.check_output_value(choice, Type::Bool, &row);
                 }
                 if let Some(output) = output {
-                    match output.path {
-                        None if output.candidate && !output.stdout_on_dash => {}
-                        Some(path) if !output.candidate => self.expect(path, Type::Path, scope),
-                        _ => self.analysis.error(
-                            "invalid_output_destination",
-                            id,
-                            "select a path or produce a candidate for the executable's separate output",
-                        ),
-                    }
+                    self.check_fold_destination(
+                        id,
+                        output.destination(),
+                        "invalid_output_destination",
+                        scope,
+                    );
                     self.check_stdout_used(
                         id,
                         output.stdout_on_dash,
