@@ -328,3 +328,123 @@ fn a_matching_local_update_can_revoke_another_reports_permit() {
         Response::Denied
     );
 }
+
+mod sequential_approvals {
+    use std::collections::BTreeSet;
+
+    #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+    enum Edit {
+        Retention,
+        Archive,
+        Preview,
+        Renderer,
+    }
+
+    use Edit::{Archive, Preview, Renderer, Retention};
+
+    #[derive(Clone, Copy)]
+    struct Grant {
+        edit: Edit,
+        owner: &'static str,
+        requires_old: &'static [Edit],
+    }
+
+    const GRANTS: [Grant; 4] = [
+        Grant {
+            edit: Retention,
+            owner: "records",
+            requires_old: &[Archive],
+        },
+        Grant {
+            edit: Archive,
+            owner: "archive",
+            requires_old: &[Retention, Preview],
+        },
+        Grant {
+            edit: Preview,
+            owner: "preview",
+            requires_old: &[Archive, Renderer],
+        },
+        Grant {
+            edit: Renderer,
+            owner: "renderer",
+            requires_old: &[Preview],
+        },
+    ];
+
+    fn can_apply(grant: Grant, applied: &BTreeSet<Edit>) -> bool {
+        grant
+            .requires_old
+            .iter()
+            .all(|edit| !applied.contains(edit))
+    }
+
+    fn has_order(grants: &[Grant], applied: BTreeSet<Edit>) -> bool {
+        applied.len() == grants.len()
+            || grants.iter().copied().any(|grant| {
+                if applied.contains(&grant.edit) || !can_apply(grant, &applied) {
+                    return false;
+                }
+                let mut next = applied.clone();
+                next.insert(grant.edit);
+                has_order(grants, next)
+            })
+    }
+
+    fn after_broader_approvals(grants: [Grant; 4], owners: &[&str]) -> [Grant; 4] {
+        grants.map(|mut grant| {
+            if owners.contains(&grant.owner) {
+                grant.requires_old = &[];
+            }
+            grant
+        })
+    }
+
+    #[test]
+    fn an_independently_approved_edit_can_invalidate_another_grant() {
+        assert!(
+            GRANTS
+                .iter()
+                .all(|&grant| can_apply(grant, &BTreeSet::new()))
+        );
+        assert!(!has_order(&GRANTS[..2], BTreeSet::new()));
+
+        let archive_updated = BTreeSet::from([Archive]);
+        assert!(!can_apply(GRANTS[0], &archive_updated));
+        assert!(!can_apply(GRANTS[2], &archive_updated));
+        assert!(can_apply(GRANTS[3], &archive_updated));
+    }
+
+    #[test]
+    fn one_cyclic_group_can_need_decisions_from_multiple_owners() {
+        for grant in GRANTS {
+            let revised = after_broader_approvals(GRANTS, &[grant.owner]);
+            assert!(!has_order(&revised, BTreeSet::new()), "{}", grant.owner);
+        }
+        let mut feasible_pairs = Vec::new();
+        for (index, first) in GRANTS.iter().enumerate() {
+            for second in &GRANTS[index + 1..] {
+                let owners = [first.owner, second.owner];
+                let revised = after_broader_approvals(GRANTS, &owners);
+                if has_order(&revised, BTreeSet::new()) {
+                    feasible_pairs.push(owners);
+                }
+            }
+        }
+        assert_eq!(
+            feasible_pairs,
+            [
+                ["records", "preview"],
+                ["archive", "preview"],
+                ["archive", "renderer"],
+            ],
+        );
+
+        let mut shared_owner = GRANTS;
+        shared_owner[2].owner = "archive";
+        assert!(has_order(
+            &after_broader_approvals(shared_owner, &["archive"]),
+            BTreeSet::new(),
+        ));
+    }
+}
