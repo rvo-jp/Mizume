@@ -3389,9 +3389,11 @@ impl Checker<'_> {
         if let Node::ArrayBorrow { array, view } = self.graph.nodes[&id] {
             let element = self.array_element_type(id, array, scope, false);
             if let (Some(ty), Type::ArrayView(parameter)) = (element, expected)
-                && view.is_none_or(|explicit| explicit == parameter)
                 && self.graph.array_view_element(parameter) == Some(ty)
             {
+                if let Some(explicit) = view {
+                    self.require_type(id, Type::ArrayView(parameter), Type::ArrayView(explicit));
+                }
                 return;
             }
             self.analysis.error(
@@ -3401,9 +3403,13 @@ impl Checker<'_> {
             );
             return;
         }
-        if let Some(actual) = self.expression(id, scope)
-            && actual != expected
-        {
+        if let Some(actual) = self.expression(id, scope) {
+            self.require_type(id, expected, actual);
+        }
+    }
+
+    fn require_type(&mut self, id: Id, expected: Type, actual: Type) {
+        if actual != expected {
             let mut diagnostic = Diagnostic::new(
                 "type_mismatch",
                 id,

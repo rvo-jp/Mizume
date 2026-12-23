@@ -303,6 +303,16 @@ impl ReadLimitScope {
     }
 }
 
+macro_rules! named_type {
+    ($id:pat) => {
+        Type::Record($id)
+            | Type::BorrowedRecord($id)
+            | Type::Choice($id)
+            | Type::ArrayView($id)
+            | Type::Sum($id)
+    };
+}
+
 #[derive(
     Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, schemars::JsonSchema,
 )]
@@ -370,6 +380,13 @@ impl Type {
     pub(crate) fn record_id(self) -> Option<Id> {
         match self {
             Self::Record(record) | Self::BorrowedRecord(record) => Some(record),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn declaration_id(self) -> Option<Id> {
+        match self {
+            named_type!(id) => Some(id),
             _ => None,
         }
     }
@@ -2839,14 +2856,7 @@ macro_rules! type_reference {
         type_reference!(Some($ty), $reference, optional);
     };
     ($ty:expr, $reference:ident, optional) => {
-        if let Some(
-            Type::Record(record)
-            | Type::BorrowedRecord(record)
-            | Type::Choice(record)
-            | Type::ArrayView(record)
-            | Type::Sum(record),
-        ) = $ty
-        {
+        if let Some(named_type!(record)) = $ty {
             $reference!(record, Type);
         }
     };

@@ -1384,6 +1384,16 @@ fn runtime_array_redeclarations_use_the_current_checked_length() {
     assert!(!archive.exists());
 
     session.ok(json!({"op":"begin","revision":3}));
+    let other =
+        session.insert(json!({"kind":"array_view_type","name":"other_view","element":"i64"}));
+    session.ok(json!({"op":"replace","id":loan,"node":{
+        "kind":"array_borrow","array":values,"view":other
+    }}));
+    let rejected = session.ask(json!({"op":"commit"}));
+    assert!(diagnostic(&rejected, "type_mismatch"), "{rejected}");
+    session.ok(json!({"op":"rollback"}));
+
+    session.ok(json!({"op":"begin","revision":3}));
     let index = session.insert(json!({"kind":"i32","value":0}));
     let value = session.insert(json!({"kind":"i64","value":1}));
     let write = session.insert(json!({"kind":"store_element","array":borrowed,

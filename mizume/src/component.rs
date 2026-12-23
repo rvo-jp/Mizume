@@ -107,7 +107,7 @@ impl Binding {
                 return record_field(graph, module.record(record)?, name);
             }
             Self::RecordFieldType { record, field } => {
-                return type_declaration(record_field_type(graph, module.record(record)?, field)?);
+                return record_field_type(graph, module.record(record)?, field)?.declaration_id();
             }
             Self::RecordFieldVariant {
                 record,
@@ -148,7 +148,7 @@ impl Binding {
                 let Node::Parameter { ty, .. } = graph.nodes.get(params.get(*index)?)? else {
                     return None;
                 };
-                type_declaration(*ty)
+                ty.declaration_id()
             }
             Self::ReturnRecord { .. } => returns.record_id(),
             Self::ReturnSum { .. } => match returns {
@@ -171,13 +171,6 @@ impl Binding {
                 unreachable!("named declarations resolve before signature lookup")
             }
         }
-    }
-}
-
-fn type_declaration(ty: Type) -> Option<Id> {
-    match ty {
-        Type::Choice(id) | Type::Sum(id) | Type::ArrayView(id) => Some(id),
-        ty => ty.record_id(),
     }
 }
 
