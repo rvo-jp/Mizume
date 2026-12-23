@@ -73,6 +73,10 @@ enum Binding {
         function: String,
         key: String,
     },
+    ParameterType {
+        function: String,
+        index: usize,
+    },
     ReturnRecord {
         function: String,
     },
@@ -103,10 +107,7 @@ impl Binding {
                 return record_field(graph, module.record(record)?, name);
             }
             Self::RecordFieldType { record, field } => {
-                return match record_field_type(graph, module.record(record)?, field)? {
-                    Type::Choice(id) | Type::Sum(id) => Some(id),
-                    ty => ty.record_id(),
-                };
+                return type_declaration(record_field_type(graph, module.record(record)?, field)?);
             }
             Self::RecordFieldVariant {
                 record,
@@ -120,6 +121,7 @@ impl Binding {
                 );
             }
             Self::ParameterRole { function, .. }
+            | Self::ParameterType { function, .. }
             | Self::ReturnRecord { function }
             | Self::ReturnSum { function }
             | Self::ReturnField { function, .. }
@@ -142,6 +144,12 @@ impl Binding {
                         .then_some(*role)
                 })
             }
+            Self::ParameterType { index, .. } => {
+                let Node::Parameter { ty, .. } = graph.nodes.get(params.get(*index)?)? else {
+                    return None;
+                };
+                type_declaration(*ty)
+            }
             Self::ReturnRecord { .. } => returns.record_id(),
             Self::ReturnSum { .. } => match returns {
                 Type::Sum(sum) => Some(*sum),
@@ -163,6 +171,13 @@ impl Binding {
                 unreachable!("named declarations resolve before signature lookup")
             }
         }
+    }
+}
+
+fn type_declaration(ty: Type) -> Option<Id> {
+    match ty {
+        Type::Choice(id) | Type::Sum(id) | Type::ArrayView(id) => Some(id),
+        ty => ty.record_id(),
     }
 }
 

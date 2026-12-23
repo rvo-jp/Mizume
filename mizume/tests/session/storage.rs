@@ -225,12 +225,33 @@ fn a_module_update_preserves_the_element_type_of_a_public_array_view() {
     let path = temp.path().join("consumer.spg.json");
     let mut session = Session::open_as("mcp", &path);
     initialize(&mut session, "2025-11-25");
-    let (failed, imported) = tool(
-        &mut session,
-        "apply",
-        json!({"revision":0,"edits":[{"op":"import_module","module":"reader",
-            "snapshot":old["snapshot"],"sha256":old["sha256"]}]}),
+    let component = |index| {
+        json!({"format":1,"entry":null,"dependencies":[{
+            "module":"reader","source":old,"bindings":{
+                "20":{"kind":"function","name":"inspect"},
+                "21":{"kind":"parameter_type","function":"inspect","index":index}
+            }
+        }],"nodes":{
+            "1":{"kind":"parameter","name":"counts","ty":{"array_view":21}},
+            "2":{"kind":"block","statements":[]},
+            "3":{"kind":"read","binding":1},
+            "4":{"kind":"call","function":20,"args":[3]},
+            "5":{"kind":"function","name":"relay","params":[1],"body":2,"result":4,"returns":"i32"}
+        }})
+    };
+    let file = temp.path().join("relay.component.json");
+    let assemble = json!({"revision":0,"edits":[{
+        "op":"assemble_component","component":"relay.component.json"
+    }]});
+    fs::write(&file, component(1).to_string()).unwrap();
+    let (failed, rejected) = tool(&mut session, "apply", assemble.clone());
+    assert!(
+        failed && diagnostic(&rejected, "unresolved_component_binding"),
+        "{rejected}"
     );
+    assert!(!path.exists());
+    fs::write(&file, component(0).to_string()).unwrap();
+    let (failed, imported) = tool(&mut session, "apply", assemble);
     assert!(!failed, "{imported}");
     let (failed, updated) = tool(
         &mut session,

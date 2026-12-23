@@ -53,6 +53,8 @@
 
 依存モジュールの `records` にある型には `{"kind":"record","name":"Profile"}`、そのフィールドには `{"kind":"record_field","record":"Profile","name":"days"}` を使う。名前は指定した依存モジュールの中で解決する。フィールドが別の名前付き型を指す場合は `record_field_type` に `record` と `field` を指定する。列挙型や直和型から種類を束縛する場合は `record_field_variant` にその `name` も指定する。型の提供元に公開関数を用意する必要はない。
 
+公開関数が取る配列ビューなどの名前付き型は、`{"kind":"parameter_type","function":"inspect","index":0}` で仮引数から束縛できる。`index` は固定した版の署名における0始まりの位置。たとえば依存の配列ビューを受け取って公開関数へ渡す部品は、この束縛を自分の仮引数の型に使う。型 ID を持たない `i32` などの仮引数には、その組み込み型を直接指定する。
+
 コンポーネントの ID はファイル内で一意。ローカルのノードと宣言した外部参照だけを指す。取り込み先の割り当てと無関係なので、同じ公開名・型を持つ新版を使う場合は依存の指定を更新すればよい。未解決の参照や束縛があれば、編集途中の SPG も変更せずに診断を返す。通常の確定・発行時に全体の型と保持条件も検証する。 [配布済み実例の定義](https://github.com/rvo-jp/Mizume/blob/82bfa8f60fb7c03767a3d36a8f622ee25c230f87/apps/delimited-check/checker.component.json)
 
 実行入口の仮引数など、組み立て後に一部の ID を使う場合は編集に `"symbols":[10,50]` を加える。`assembled_component.symbols` に指定したコンポーネント ID からその作業版のノード ID への対応を返す。宣言されていない ID は `unresolved_component_symbol`。同じコンポーネントを新しく組み立てるたびに、この対応で利用側の参照を解決できる。 [公開引数の照会と版の照合](AGENT_TOOLS.md#実行入口の公開引数と作用を取得する)
