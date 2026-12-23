@@ -65,7 +65,7 @@
 
 ### 同じ決定を共有する範囲を木で切る
 
-有限個の決定と値を考える。複数の関係を木の頂点に置き、ある決定を参照する全頂点がその木で連結になる構成を使う。各制約は、その対象となる決定を全て含む頂点に置く。一つの頂点に複数モジュールの制約を集めることもできる。木の辺を切ったとき、両側が共有する決定はその辺の両端に含まれる。共有決定が連結なので、一方の側から他方の側へ同じ決定を辿るには必ずその辺を通るからである。 [Dechter ほかによる木分解と制約の消去](https://ics.uci.edu/~dechter/publications/r109.html)・[Wang・Salihoglu『Database Theory in Action: Yannakakis’ Algorithm』](https://drops.dagstuhl.de/storage/00lipics/lipics-vol365-icdt2026/html/LIPIcs.ICDT.2026.25/LIPIcs.ICDT.2026.25.html)
+有限個の決定と値を考える。複数の関係を木の頂点に置き、ある決定を参照する全頂点がその木で連結になる構成を使う。各制約は、その対象となる決定を全て含む頂点に置く。一つの頂点に複数モジュールの制約を集めることもできる。木の辺を切ったとき、両側が共有する決定はその辺の両端に含まれる。共有決定が連結なので、一方の側から他方の側へ同じ決定を辿るには必ずその辺を通るからである。 [Kask ほか『Unifying Cluster-Tree Decompositions for Automated Reasoning』](https://ics.uci.edu/~dechter/publications/r109.html)・[Koutris ほか『Database Theory in Action: Yannakakis’ Algorithm』](https://drops.dagstuhl.de/storage/00lipics/lipics-vol365-icdt2026/html/LIPIcs.ICDT.2026.25/LIPIcs.ICDT.2026.25.html)
 
 各辺で、共有する決定の割当て `s` ごとに、辺の片側で成立する補完において局所条件の連言が取り得る真偽の集合を返す。空なら補完がない。真と偽の両方なら、その割当てでも全ての条件を満たす補完と、どこかで違反する補完がある。頂点では、その局所制約を満たす割当てごとに各子の要約を引き、真偽を局所条件と合わせて連言し、親に共有する割当てが同じものを和集合にまとめる。子の要約が空の場合は、その局所割当てから全体を補完できない。
 
