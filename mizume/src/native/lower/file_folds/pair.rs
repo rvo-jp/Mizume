@@ -1,9 +1,12 @@
 //! Borrow one line from each bounded input and run the pure step on that pair.
+mod order;
+
 use super::fold_state_type;
 use crate::{
-    model::{Graph, Id, Node, PairedLineInput, PairedLineProjection, Type},
+    model::{Graph, Id, Node, PairedLineInput, PairedLineOrder, PairedLineProjection, Type},
     native::lower::{FieldLayout, FileFoldCode, Function, LINE_REJECTED, llvm_type},
 };
+use order::OrderContext;
 use std::{borrow::Cow, collections::BTreeMap, fmt::Write};
 
 // The private runner uses bits 0–3 for advancement and output.
@@ -14,6 +17,7 @@ const STOP: i32 = 16;
 pub(in crate::native::lower) struct PairContext<'a> {
     pub(in crate::native::lower) storage: String,
     slots: Vec<ProjectionSlot<'a>>,
+    order: Option<OrderContext<'a>>,
 }
 
 struct ProjectionSlot<'a> {
@@ -29,6 +33,7 @@ impl<'a> PairContext<'a> {
         state: &str,
         left: &'a PairedLineInput,
         right: &'a PairedLineInput,
+        order: Option<&'a PairedLineOrder>,
     ) -> Self {
         let slots: Vec<_> = [left, right]
             .into_iter()
@@ -41,19 +46,22 @@ impl<'a> PairContext<'a> {
                 projection,
             })
             .collect();
-        let storage = if slots.is_empty() {
+        let order = order.map(|order| OrderContext::new(graph, order, slots.len() + 1));
+        let mut fields: Vec<_> = slots
+            .iter()
+            .map(|slot| format!("{{ i1, {}, {} }}", slot.ty, slot.ty))
+            .collect();
+        fields.extend(order.iter().map(OrderContext::layout));
+        let storage = if fields.is_empty() {
             state.to_owned()
         } else {
-            let cache = slots
-                .iter()
-                .map(|slot| {
-                    let ty = &slot.ty;
-                    format!(", {{ i1, {ty}, {ty} }}")
-                })
-                .collect::<String>();
-            format!("{{ {state}{cache} }}")
+            format!("{{ {state}, {} }}", fields.join(", "))
         };
-        Self { storage, slots }
+        Self {
+            storage,
+            slots,
+            order,
+        }
     }
 
     pub(in crate::native::lower) fn initialize(&self, code: &mut Function<'_>, fold: Id) {
@@ -70,6 +78,9 @@ impl<'a> PairContext<'a> {
   store i1 false, ptr %valid_pair_{binding}
   store {ty} %empty_pair_{binding}, ptr %current_pair_{binding}
   store {ty} %empty_pair_{binding}, ptr %absent_pair_{binding}"#).unwrap();
+        }
+        if let Some(order) = &self.order {
+            order.initialize(code, storage, fold);
         }
     }
 
@@ -161,6 +172,7 @@ pub(in crate::native::lower) fn emit(
         update,
         left,
         right,
+        order,
         output,
         until,
         ..
@@ -210,7 +222,7 @@ pub(in crate::native::lower) fn emit(
         }
     }
 
-    let context = PairContext::new(graph, &state_type, left, right);
+    let context = PairContext::new(graph, &state_type, left, right, order.as_ref());
     context.bind(
         graph,
         fields,
@@ -221,6 +233,15 @@ pub(in crate::native::lower) fn emit(
         &mut bind_rows,
         (&mut signature, &mut arguments),
     );
+
+    if let Some(order) = &context.order {
+        order.emit_key_reader(graph, fields, id, module);
+        order.bind_selection(&context.storage, id, [left, right], &mut bind_rows);
+        for binding in order.selected() {
+            write!(signature, ", i1 %param_{binding}").unwrap();
+            write!(arguments, ", i1 %param_{binding}").unwrap();
+        }
+    }
 
     let mut update_code = Function::new(graph, fields, None, FileFoldCode::default());
     let updated = update_code.expression(*update);
@@ -249,17 +270,37 @@ pub(in crate::native::lower) fn emit(
         writeln!(advancing.body,
             "  br i1 {stop}, label %stopped, label %advance_inputs\nstopped:\n  ret i32 {STOP}\nadvance_inputs:").unwrap();
     }
-    let mut decisions = ["true".to_owned(), "true".to_owned()];
-    for (selected, input) in decisions.iter_mut().zip([left, right]) {
-        if let Some(advance) = input.advance {
-            *selected = advancing.expression(advance);
-        }
-    }
+    let decisions = if let Some(order) = &context.order {
+        order.selected().map(|binding| format!("%param_{binding}"))
+    } else {
+        [left, right].map(|input| {
+            input.advance.map_or_else(
+                || "true".to_owned(),
+                |advance| advancing.expression(advance),
+            )
+        })
+    };
     let mut keep = ["false".to_owned(), "false".to_owned()];
     if let Some(output) = output {
-        for (selected, expression) in keep.iter_mut().zip([output.keep_left, output.keep_right]) {
+        for (index, (selected, expression)) in keep
+            .iter_mut()
+            .zip([output.keep_left, output.keep_right])
+            .enumerate()
+        {
             if let Some(expression) = expression {
-                *selected = advancing.expression(expression);
+                let value = advancing.expression(expression);
+                *selected = if context.order.is_some() {
+                    let kept = format!("%keep_selected_{index}");
+                    writeln!(
+                        advancing.body,
+                        "  {kept} = and i1 {value}, {}",
+                        decisions[index]
+                    )
+                    .unwrap();
+                    kept
+                } else {
+                    value
+                };
             }
         }
     }
@@ -268,7 +309,7 @@ pub(in crate::native::lower) fn emit(
     let [keep_left, keep_right] = keep;
     writeln!(module,
         r#"
-define internal i32 @mizume.line_pair.step.{id}(ptr %state, ptr %left, i64 %left_length, i32 %left_flags, ptr %right, i64 %right_length, i32 %right_flags, ptr %history) {{
+define internal i32 @mizume.line_pair.step.{id}(ptr %state, ptr %left, i64 %left_length, i32 %left_flags, ptr %right, i64 %right_length, i32 %right_flags, ptr %history, i32 %advanced) {{
 entry:
   %previous = load {state_type}, ptr %state
 {bind_rows}  %param_{state} = call {state_type} @mizume.line_pair.update.{id}({arguments})

@@ -42,7 +42,7 @@ pub(crate) fn emit_payload_check(
     let matches = format!("%{payload}_matches");
     writeln!(
         ir,
-        "  %{payload}_tag = extractvalue {sum_type} %{result}, 0\n  {matches} = icmp eq i32 %{payload}_tag, {variant}\n  %{payload} = extractvalue {sum_type} %{result}, {position}"
+        "  %{payload}_tag = extractvalue {sum_type} {result}, 0\n  {matches} = icmp eq i32 %{payload}_tag, {variant}\n  %{payload} = extractvalue {sum_type} {result}, {position}"
     )
     .unwrap();
     matches

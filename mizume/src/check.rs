@@ -22,8 +22,8 @@ use crate::model::{
     ApprovedPostcondition, ArchivePin, BYTE_LIMIT, CAbiType, CArgument, CBufferResult,
     CLengthEncoding, CResourceBorrow, CSignature, CSignatureRef, Delegation, FORMAT, FileEffect,
     FileEffectPolicy, FilePermission, FileReadLimit, Graph, Id, Input, LineIndexKind, Literal,
-    MAX_PROTECTED_INPUTS, Membership, Node, PredicatePin, PublicationSource, RecordFrame,
-    RecordFrameSource, ReturnValue, Role, Type, USAGE_EXIT, predicate_arguments,
+    MAX_PROTECTED_INPUTS, Membership, Node, PairedLineOrder, PredicatePin, PublicationSource,
+    RecordFrame, RecordFrameSource, ReturnValue, Role, Type, USAGE_EXIT, predicate_arguments,
     valid_fixture_argument,
 };
 use publication::CheckedPublication;
@@ -3703,6 +3703,29 @@ impl Checker<'_> {
         self.check_read_parameter(projection.binding, ty, "invalid_line_projection", row);
     }
 
+    fn check_paired_order(&mut self, id: Id, order: &PairedLineOrder, scope: &mut Scope) {
+        if order.key_type(self.graph).is_none()
+            || self.graph.owned_bytes_variant(order.sum).is_some()
+        {
+            self.analysis.error(
+                "invalid_paired_line_key",
+                id,
+                "select a key sum variant with an i32, i64, or size payload and value-only alternatives",
+            );
+        }
+        let mut key_scope = Scope::new(scope.module);
+        self.check_read_parameter(
+            order.row,
+            Type::ByteView,
+            "invalid_paired_line_key",
+            &mut key_scope,
+        );
+        self.check_output_value(order.key, Type::Sum(order.sum), &key_scope);
+        for binding in [order.left_selected, order.right_selected] {
+            self.check_read_parameter(binding, Type::Bool, "invalid_paired_line_selection", scope);
+        }
+    }
+
     fn check_paired_projection(
         &mut self,
         input: &crate::model::PairedLineInput,
@@ -4806,6 +4829,7 @@ impl Checker<'_> {
             Node::FoldLinePair {
                 left,
                 right,
+                order,
                 initial,
                 state,
                 update,
@@ -4854,6 +4878,16 @@ impl Checker<'_> {
                 }
                 for input in [left, right] {
                     self.check_paired_projection(input, *state, &mut row);
+                }
+                if let Some(order) = order {
+                    if left.advance.is_some() || right.advance.is_some() {
+                        self.analysis.error(
+                            "invalid_paired_line_order",
+                            id,
+                            "select either ordered keys or explicit input advancement",
+                        );
+                    }
+                    self.check_paired_order(id, order, &mut row);
                 }
                 self.check_fold_update(id, *update, state_ty, &row);
                 for choice in [left.advance, right.advance].into_iter().flatten() {

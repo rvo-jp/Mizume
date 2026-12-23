@@ -2953,6 +2953,7 @@ index_status_{id}:
             Node::FoldLinePair {
                 left,
                 right,
+                order,
                 initial,
                 state,
                 max_buffer_bytes,
@@ -2974,7 +2975,13 @@ index_status_{id}:
                     .map_or(*max_buffer_bytes, |host| host.min(*max_buffer_bytes));
                 let exits = u8::from(status.is_none());
                 let writing = u8::from(output.is_some());
-                let context = file_folds::PairContext::new(self.graph, &state_type, left, right);
+                let context = file_folds::PairContext::new(
+                    self.graph,
+                    &state_type,
+                    left,
+                    right,
+                    order.as_ref(),
+                );
                 writeln!(
                     self.allocas,
                     "  %fold_state_{id} = alloca {}",

@@ -1149,6 +1149,25 @@ pub struct LinePrevious {
     pub present: Id,
 }
 
+/// Both input streams are strictly increasing under one shared key function.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PairedLineOrder {
+    pub row: Id,
+    pub key: Id,
+    pub sum: Id,
+    pub success: Id,
+    pub left_selected: Id,
+    pub right_selected: Id,
+}
+
+impl PairedLineOrder {
+    pub(crate) fn key_type(&self, graph: &Graph) -> Option<Type> {
+        let key = graph.sum_payload(self.sum, self.success)??;
+        matches!(key, Type::I32 | Type::I64 | Type::Size).then_some(key)
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PairedLineOutput {
@@ -2516,6 +2535,8 @@ pub(crate) enum Node {
     FoldLinePair {
         left: PairedLineInput,
         right: PairedLineInput,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        order: Option<PairedLineOrder>,
         initial: Id,
         state: Id,
         update: Id,
@@ -3461,6 +3482,7 @@ macro_rules! node_edges {
             Node::FoldLinePair {
                 left,
                 right,
+                order,
                 initial,
                 state,
                 update,
@@ -3510,6 +3532,22 @@ macro_rules! node_edges {
                             $child!(previous, Parameter);
                         }
                     }
+                }
+                if let Some(PairedLineOrder {
+                    row,
+                    key,
+                    sum,
+                    success,
+                    left_selected,
+                    right_selected,
+                }) = order
+                {
+                    $child!(row, Parameter);
+                    $child!(key, Expression);
+                    $reference!(sum, Type);
+                    $reference!(success);
+                    $child!(left_selected, Parameter);
+                    $child!(right_selected, Parameter);
                 }
                 $child!(initial, Expression);
                 $child!(state, Parameter);

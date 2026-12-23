@@ -262,7 +262,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
             ir,
             success.sum,
             success.variant,
-            "completion",
+            "%completion",
             "entry_evidence",
         );
         writeln!(ir, "  %exit = select i1 {may_publish}, i32 0, i32 65").unwrap();
@@ -344,7 +344,7 @@ fn emit_returned_artifact(
                 ir,
                 sum,
                 success,
-                "artifact_outcome",
+                "%artifact_outcome",
                 "artifact",
             )
         }
@@ -492,7 +492,7 @@ fn emit_argument_parser(
         ir,
         sum,
         parser.success,
-        &parsed,
+        &format!("%{parsed}"),
         &format!("argument_{index}"),
     );
     writeln!(ir, "  br i1 {accepted}, label %{next}, label %invalid").unwrap();

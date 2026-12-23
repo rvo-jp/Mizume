@@ -7,6 +7,7 @@ use std::{fs, process::Command};
 
 mod file_observation;
 mod input_capture;
+mod ordered_lines;
 mod owned_bytes;
 mod owned_outcomes;
 mod returned_output;
