@@ -491,6 +491,8 @@ pub(super) fn emit_library_functions(
             | Node::ViewEqual { .. }
             | Node::ViewCompare { .. }
             | Node::ViewWriteByte { .. }
+            | Node::ReadBinaryRecord { .. }
+            | Node::PatchBinaryRecord { .. }
             | Node::ViewCopy { .. }
             | Node::SumValue { .. }
             | Node::RecordValue { .. }

@@ -2,6 +2,7 @@ mod call;
 pub(crate) use call::{CallArguments, CallInvocation};
 
 mod binary64;
+mod binary_layout;
 pub(crate) mod c_abi;
 mod command_line;
 mod dependencies;
@@ -13,6 +14,8 @@ mod record_projection;
 mod signed64;
 mod stream_check;
 
+pub use binary_layout::{BinaryField, BinaryObservation, BinaryReadOutcome, ByteOrder};
+pub(crate) use binary_layout::{BinaryLayout, BinaryPlacement};
 pub use binary64::Binary64;
 pub(crate) use command_line::{
     BoundArgument, BoundArgumentValue, BoundArguments, CliArgumentParser, CliChoice,
@@ -2247,6 +2250,15 @@ pub(crate) enum Node {
         axes: [Id; 2],
         rows: [ProjectionRow; 2],
     },
+    BinaryRecordLayout {
+        name: String,
+        record: Id,
+        width: u32,
+        stamp: [u8; 4],
+        fields: Vec<BinaryField>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        observations: Vec<BinaryObservation>,
+    },
     RecordField {
         name: String,
         ty: Type,
@@ -2594,6 +2606,18 @@ pub(crate) enum Node {
         fields: Vec<FieldValue>,
         outcome: ProjectionOutcome,
     },
+    ReadBinaryRecord {
+        layout: Id,
+        source: Id,
+        offset: Id,
+        outcome: BinaryReadOutcome,
+    },
+    PatchBinaryRecord {
+        layout: Id,
+        output: Id,
+        offset: Id,
+        value: Id,
+    },
     I32 {
         value: i32,
     },
@@ -2847,6 +2871,7 @@ pub enum Role {
     CommandLine,
     RecordType,
     RecordProjection,
+    BinaryRecordLayout,
     RecordField,
     SumType,
     SumVariant,
@@ -3067,6 +3092,24 @@ macro_rules! node_edges {
                     $reference!(field, Field);
                 }
             }
+            Node::BinaryRecordLayout {
+                record,
+                fields,
+                observations,
+                ..
+            } => {
+                $reference!(record, Type);
+                for BinaryField { field, .. } in fields {
+                    $reference!(field, Field);
+                }
+                for BinaryObservation {
+                    projection, field, ..
+                } in observations
+                {
+                    $reference!(projection);
+                    $reference!(field, Field);
+                }
+            }
             Node::ChoiceType { variants, .. } => {
                 for variant in variants {
                     $child!(variant, ChoiceVariant);
@@ -3237,6 +3280,35 @@ macro_rules! node_edges {
                 $reference!(sum, Type);
                 $reference!(updated, Reference, read);
                 $reference!(unrepresentable, Reference, read);
+            }
+            Node::ReadBinaryRecord {
+                layout,
+                source,
+                offset,
+                outcome,
+            } => {
+                $reference!(layout);
+                $child!(source, Expression);
+                $child!(offset, Expression);
+                let BinaryReadOutcome {
+                    sum,
+                    decoded,
+                    invalid,
+                } = outcome;
+                $reference!(sum, Type);
+                $reference!(decoded);
+                $reference!(invalid);
+            }
+            Node::PatchBinaryRecord {
+                layout,
+                output,
+                offset,
+                value,
+            } => {
+                $reference!(layout);
+                $child!(output, Expression);
+                $child!(offset, Expression);
+                $child!(value, Expression);
             }
             Node::ViewLen { view } => {
                 $child!(view, Expression);
@@ -4650,6 +4722,7 @@ impl Node {
             Self::CommandLine { .. } => Role::CommandLine,
             Self::RecordType { .. } => Role::RecordType,
             Self::RecordProjection { .. } => Role::RecordProjection,
+            Self::BinaryRecordLayout { .. } => Role::BinaryRecordLayout,
             Self::RecordField { .. } => Role::RecordField,
             Self::SumType { .. } => Role::SumType,
             Self::SumVariant { .. } => Role::SumVariant,
@@ -4713,6 +4786,8 @@ impl Node {
             | Self::RecordGet { .. }
             | Self::ProjectRecord { .. }
             | Self::AmendRecordProjection { .. }
+            | Self::ReadBinaryRecord { .. }
+            | Self::PatchBinaryRecord { .. }
             | Self::RecordUpdate { .. }
             | Self::ByteViewLiteral { .. }
             | Self::ViewLen { .. }
@@ -5211,6 +5286,19 @@ impl Graph {
             Node::SumVariant { payload, .. } => Some(*payload),
             _ => None,
         }
+    }
+
+    pub(crate) fn has_value_or_empty_outcome(
+        &self,
+        sum: Id,
+        value: Id,
+        empty: Id,
+        ty: Type,
+    ) -> bool {
+        self.sum_variants(sum)
+            .is_some_and(|variants| variants.len() == 2)
+            && self.sum_payload(sum, value) == Some(Some(ty))
+            && self.sum_payload(sum, empty) == Some(None)
     }
 
     /// Iterate over the alternatives that declare a payload.

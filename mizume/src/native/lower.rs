@@ -1,5 +1,6 @@
 mod arrays;
 mod artifacts;
+mod binary_records;
 mod file_folds;
 mod record_projection;
 mod sha256;
@@ -257,6 +258,7 @@ pub(crate) fn functions<'a>(
         "declare i64 @llvm.umax.i64(i64, i64)\n",
         "declare i16 @llvm.bswap.i16(i16)\n",
         "declare i32 @llvm.bswap.i32(i32)\n",
+        "declare i64 @llvm.bswap.i64(i64)\n",
         "declare void @llvm.memmove.p0.p0.i64(ptr, ptr, i64, i1 immarg)\n",
     ));
     let fields = emit_owned_types(graph, type_nodes, module);
@@ -2424,6 +2426,22 @@ c_done_{id}:
                 outcome,
             } => {
                 self.amend_record_projection(id, *projection, *source, fields, *outcome);
+            }
+            Node::ReadBinaryRecord {
+                layout,
+                source,
+                offset,
+                outcome,
+            } => {
+                self.read_binary_record(id, *layout, *source, *offset, *outcome);
+            }
+            Node::PatchBinaryRecord {
+                layout,
+                output,
+                offset,
+                value,
+            } => {
+                self.patch_binary_record(id, *layout, *output, *offset, *value);
             }
             Node::Size { value } => return value.to_string(),
             Node::F64 { value } => {

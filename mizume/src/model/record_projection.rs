@@ -28,17 +28,12 @@ pub struct ProjectionOutcome {
 
 impl ProjectionOutcome {
     pub(crate) fn has_variants(self, graph: &Graph, source: Id) -> bool {
-        graph.sum_variants(self.sum).is_some_and(|variants| {
-            variants.len() == 2
-                && self.updated != self.unrepresentable
-                && variants.contains(&self.updated)
-                && variants.contains(&self.unrepresentable)
-        }) && matches!(graph.nodes.get(&self.updated),
-            Some(Node::SumVariant { payload: Some(Type::Record(record)), .. }) if *record == source)
-            && matches!(
-                graph.nodes.get(&self.unrepresentable),
-                Some(Node::SumVariant { payload: None, .. })
-            )
+        graph.has_value_or_empty_outcome(
+            self.sum,
+            self.updated,
+            self.unrepresentable,
+            Type::Record(source),
+        )
     }
 }
 

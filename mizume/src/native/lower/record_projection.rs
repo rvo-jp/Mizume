@@ -25,29 +25,34 @@ impl Function<'_> {
     }
 
     fn projection_rows(&mut self, id: Id, plan: &RecordProjection, source: &str) {
-        let ty = llvm_type(Type::Record(plan.source));
-        let [x, y] = plan.axes;
-        writeln!(
-            self.body,
-            r#"  %projection_{id}_raw_x = extractvalue {ty} {source}, {x}
-  %projection_{id}_raw_y = extractvalue {ty} {source}, {y}
-  %projection_{id}_x = sext i32 %projection_{id}_raw_x to i64
-  %projection_{id}_y = sext i32 %projection_{id}_raw_y to i64"#
-        )
-        .unwrap();
+        let [x, y] =
+            self.affine_record_inputs(&format!("projection_{id}"), plan.source, source, plan.axes);
         for (index, row) in plan.rows.iter().enumerate() {
             self.affine_i64(
                 &format!("projection_{id}_row_{index}"),
                 row.form(),
-                [
-                    &format!("%projection_{id}_x"),
-                    &format!("%projection_{id}_y"),
-                ],
+                [&x, &y],
             );
         }
     }
 
-    fn affine_i64(&mut self, name: &str, form: AffineForm, [left, right]: [&str; 2]) {
+    pub(super) fn affine_record_inputs(
+        &mut self,
+        name: &str,
+        record: Id,
+        source: &str,
+        axes: [usize; 2],
+    ) -> [String; 2] {
+        let ty = llvm_type(Type::Record(record));
+        std::array::from_fn(|index| {
+            let axis = axes[index];
+            let value = format!("%{name}_axis_{index}");
+            writeln!(self.body,"  %{name}_raw_{index} = extractvalue {ty} {source}, {axis}\n  {value} = sext i32 %{name}_raw_{index} to i64").unwrap();
+            value
+        })
+    }
+
+    pub(super) fn affine_i64(&mut self, name: &str, form: AffineForm, [left, right]: [&str; 2]) {
         // AffineForm checks the intervals of these intermediate values in order.
         let [a, b] = form.factors;
         let offset = form.offset;

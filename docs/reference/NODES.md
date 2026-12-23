@@ -24,6 +24,7 @@
 - `sum_type` の各 `sum_variant` は名前と任意の `payload` 型を持つ。`sum_value` は `sum` と `variant` を指定し、宣言に内容があれば `payload` に同じ型の式を指定する。`match_sum` は型を指定する `sum`、対象の `value`、全分岐で共通の `returns`、分岐の配列 `arms` を取る。各分岐に `variant` と `result` を指定し、任意の `alternatives` に同じ分岐を使う追加の種類 ID を列挙する。内容を読む分岐だけに `parameter` ノードを `binding` として置く。その型は分岐を共有するすべての種類の内容型に一致させる。`owned_bytes` を読むときの束縛型は `byte_view`。 [直和型の規則](DESIGN.md#直和型と全分岐の検査)・[所有する結果](DESIGN.md#バイト列を所有する結果を返す)
 - `array` で繰り返し初期化を指定すると、初期化式を一度評価して全要素に同じ値を入れる。`repeat` は定数か `{"length":41,"max":1024}` を取る。後者は式41から長さを求め、上限内で作る。`load_element` の `otherwise` と `store_element` の `status` で範囲外を値として受け取れる。 [要素型・長さ・資源の規則](DESIGN.md#局所配列とランタイム境界)
 - `record_projection` にレコードを読む二つの式を宣言する。`project_record` はその観測値を返し、`amend_record_projection` は観測値を一つか二つ変更したレコードを導く。 [書き戻しの規則](DESIGN.md#レコードの読み取りから書き戻しを導く)
+- `binary_record_layout` にバイト上の印、フィールドと派生値の配置を宣言する。`read_binary_record` は宣言を照合して名義レコードを読み、`patch_binary_record` は同じ配置と派生則に従って指定範囲を更新する。 [版を持つバイナリレコード](DESIGN.md#版を持つバイナリレコードを読む更新する)
 - `array_borrow` は、`array_view_type` で宣言した型に沿って呼び出し中の配列を読み取り専用で貸す。受け手は仮引数のIDから `array_len` と `load_element` を使う。 [貸出の規則](DESIGN.md#局所配列とランタイム境界)
 
 `discard` は `value` に指定した式を一度評価し、値を局所変数へ保存せずに捨てる。

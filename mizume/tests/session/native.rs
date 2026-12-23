@@ -5,6 +5,7 @@ use super::{
 use serde_json::{Value, json};
 use std::{fs, process::Command};
 
+mod binary_layouts;
 mod file_observation;
 mod input_capture;
 mod ordered_lines;

@@ -763,9 +763,9 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
                 Node::SaveBytes { path, .. } => {
                     Some((Signal::Effect(FileEffect::Write), Some(*path)))
                 }
-                Node::ViewWriteByte { .. } | Node::ViewCopy { .. } => {
-                    Some((Signal::OutputWrite, None))
-                }
+                Node::ViewWriteByte { .. }
+                | Node::ViewCopy { .. }
+                | Node::PatchBinaryRecord { .. } => Some((Signal::OutputWrite, None)),
                 Node::WriteStream { .. } => Some((Signal::StreamWrite, None)),
                 Node::UnsafeCCall { .. } | Node::WithCResource { .. } => {
                     Some((Signal::ExternalCall, None))
