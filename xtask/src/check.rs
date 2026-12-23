@@ -60,18 +60,35 @@ fn smoke(source: &Path, binary: &Path) -> Result<()> {
         .context("invalid CLI version")?;
     let request = json!({"jsonrpc":"2.0", "id":1, "method":"initialize","params":{
         "protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"xtask","version":"1"}}});
+    let initialized = json!({"jsonrpc":"2.0", "method":"notifications/initialized"});
+    let list = json!({"jsonrpc":"2.0", "id":2, "method":"tools/list"});
     let mcp = succeeded(
         capture(
             Command::new(binary).arg("mcp").arg(&graph),
-            format!("{request}\n").as_bytes(),
+            format!("{request}\n{initialized}\n{list}\n").as_bytes(),
             TIMEOUT,
         )?,
-        "MCP initialization",
+        "MCP initialization and tool discovery",
     )?;
-    let mcp: Value = serde_json::from_slice(&mcp)?;
+    let mut responses = serde_json::Deserializer::from_slice(&mcp).into_iter::<Value>();
+    let initialization = responses
+        .next()
+        .context("MCP initialization response missing")??;
     ensure!(
-        mcp["id"] == 1 && mcp["result"]["serverInfo"] == json!({"name":"mizume","version":version}),
+        initialization["id"] == 1
+            && initialization["result"]["serverInfo"] == json!({"name":"mizume","version":version}),
         "CLI and MCP report different identities"
+    );
+    let catalog = responses
+        .next()
+        .context("MCP tool discovery response missing")??;
+    ensure!(
+        catalog["id"] == 2
+            && catalog["result"]["tools"]
+                .as_array()
+                .is_some_and(|tools| { tools.iter().any(|tool| tool["name"] == "describe") })
+            && responses.next().is_none(),
+        "MCP did not list the describe tool after initialization"
     );
 
     Ok(())
