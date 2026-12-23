@@ -48,26 +48,20 @@ impl<'a> PairContext<'a> {
             .filter_map(|input| Some((input, input.projection.as_ref()?)))
             .enumerate()
             .map(|(offset, (input, projection))| ProjectionSlot {
-                index: captures.len() + offset + 1,
+                index: captures.next_field() + offset,
                 ty: llvm_type(fold_state_type(graph, projection.binding)),
                 input,
                 projection,
             })
             .collect();
         let order =
-            order.map(|order| OrderContext::new(graph, order, captures.len() + slots.len() + 1));
-        let mut fields: Vec<_> = captures.types().map(str::to_owned).collect();
-        fields.extend(
-            slots
-                .iter()
-                .map(|slot| format!("{{ i1, {}, {} }}", slot.ty, slot.ty)),
-        );
-        fields.extend(order.iter().map(OrderContext::layout));
-        let storage = if fields.is_empty() {
-            state.to_owned()
-        } else {
-            format!("{{ {state}, {} }}", fields.join(", "))
-        };
+            order.map(|order| OrderContext::new(graph, order, captures.next_field() + slots.len()));
+        let fields: Vec<_> = slots
+            .iter()
+            .map(|slot| format!("{{ i1, {}, {} }}", slot.ty, slot.ty))
+            .chain(order.iter().map(OrderContext::layout))
+            .collect();
+        let storage = captures.storage(state, fields.iter().map(String::as_str));
         Self {
             storage,
             captures,

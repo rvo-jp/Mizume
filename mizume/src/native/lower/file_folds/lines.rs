@@ -30,17 +30,12 @@ impl LineContext {
             .as_ref()
             .map(|capture| (capture.binding, capture.from));
         let collection = line.collect_index.is_some();
-        let fields = captures
-            .types()
-            .chain(boundary.iter().map(|(_, ty)| ty.as_ref()))
+        let fields = boundary
+            .iter()
+            .map(|(_, ty)| ty.as_ref())
             .chain(index_capture.is_some().then_some("ptr"))
-            .chain(collection.then_some("ptr"))
-            .collect::<Vec<_>>();
-        let storage = if fields.is_empty() {
-            state.to_owned()
-        } else {
-            format!("{{ {state}, {} }}", fields.join(", "))
-        };
+            .chain(collection.then_some("ptr"));
+        let storage = captures.storage(state, fields);
         Self {
             storage,
             captures,
@@ -53,7 +48,7 @@ impl LineContext {
     pub(in crate::native::lower) fn store(&self, code: &mut Function<'_>, fold: Id) {
         self.captures.store(code, &self.storage, fold);
         if let Some((initial, ty)) = &self.boundary {
-            let field = self.captures.len() + 1;
+            let field = self.captures.next_field();
             let initial = code.expression(*initial);
             writeln!(
                 code.body,
@@ -63,7 +58,7 @@ impl LineContext {
             .unwrap();
         }
 
-        let index = self.captures.len() + usize::from(self.boundary.is_some()) + 1;
+        let index = self.captures.next_field() + usize::from(self.boundary.is_some());
         if let Some((binding, from)) = self.index_capture {
             let value = code.line_index_value(from);
             writeln!(
@@ -88,7 +83,7 @@ impl LineContext {
         let mut code = String::new();
         self.captures
             .load(&self.storage, "%state_address", &mut code);
-        let index = self.captures.len() + usize::from(self.boundary.is_some()) + 1;
+        let index = self.captures.next_field() + usize::from(self.boundary.is_some());
         if let Some((binding, _)) = self.index_capture {
             writeln!(
                 code,
@@ -121,7 +116,7 @@ impl LineContext {
             .boundary
             .as_ref()
             .expect("the boundary state is allocated");
-        let field = self.captures.len() + 1;
+        let field = self.captures.next_field();
         format!(
             "  %observed_state = getelementptr inbounds {}, ptr %state_address, i32 0, i32 {field}\n  %param_{binding} = load {ty}, ptr %observed_state\n",
             self.storage,
@@ -531,7 +526,7 @@ fn emit_boundary(
     let ty = llvm_type(fold_state_type(code.graph, state));
     let view = llvm_type(Type::ByteView);
     let value = code.expression(boundary.update);
-    let boundary_index = context.captures.len() + 1;
+    let boundary_index = context.captures.next_field();
     let offset = code.fields[&boundary.offset].index;
     let fold_state = boundary.fold_state.map_or_else(String::new, |binding| {
         format!("  %param_{binding} = load {fold_state}, ptr %context\n")

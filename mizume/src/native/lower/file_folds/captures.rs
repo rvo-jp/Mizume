@@ -13,6 +13,8 @@ struct CapturedValue {
 }
 
 impl Captures {
+    const FIRST: usize = 1;
+
     pub(super) fn new(graph: &Graph, captures: &[LineCapture]) -> Self {
         Self(
             captures
@@ -31,12 +33,26 @@ impl Captures {
         )
     }
 
-    pub(super) fn len(&self) -> usize {
-        self.0.len()
+    pub(super) fn next_field(&self) -> usize {
+        Self::FIRST + self.0.len()
     }
 
-    pub(super) fn types(&self) -> impl Iterator<Item = &str> {
-        self.0.iter().map(|value| value.ty.as_ref())
+    pub(super) fn storage<'a>(
+        &'a self,
+        state: &'a str,
+        fields_after_captures: impl IntoIterator<Item = &'a str>,
+    ) -> String {
+        let fields: Vec<_> = self
+            .0
+            .iter()
+            .map(|value| value.ty.as_ref())
+            .chain(fields_after_captures)
+            .collect();
+        if fields.is_empty() {
+            state.to_owned()
+        } else {
+            format!("{{ {state}, {} }}", fields.join(", "))
+        }
     }
 
     pub(super) fn parameters(&self) -> String {
@@ -50,7 +66,7 @@ impl Captures {
     pub(super) fn store(&self, code: &mut Function<'_>, storage: &str, fold: Id) {
         for (index, CapturedValue { local, source, ty }) in self.0.iter().enumerate() {
             let value = code.bound_value(*source, format_args!("captured_{local}"));
-            let field = index + 1;
+            let field = Self::FIRST + index;
             writeln!(
                 code.body,
                 "  %capture_address_{local} = getelementptr inbounds {storage}, ptr %fold_state_{fold}, i32 0, i32 {field}\n  store {ty} {value}, ptr %capture_address_{local}"
@@ -61,7 +77,7 @@ impl Captures {
 
     pub(super) fn load(&self, storage: &str, state: &str, body: &mut String) {
         for (index, CapturedValue { local, ty, .. }) in self.0.iter().enumerate() {
-            let field = index + 1;
+            let field = Self::FIRST + index;
             writeln!(
                 body,
                 "  %capture_address_{local} = getelementptr inbounds {storage}, ptr {state}, i32 0, i32 {field}\n  %param_{local} = load {ty}, ptr %capture_address_{local}"
