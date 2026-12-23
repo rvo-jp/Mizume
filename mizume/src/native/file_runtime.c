@@ -161,6 +161,8 @@ struct output_transaction {
     const char *const *protected_inputs;
     size_t protected_count;
     int regular_destination;
+    struct scoped_artifact *append_to;
+    uint64_t start;
 };
 
 static int stdout_is_writable(void) {
@@ -298,6 +300,51 @@ struct scoped_artifact {
     int status;
 };
 
+static int prepare_fold_output(struct output_transaction *output, const char *path,
+                               int candidate, struct scoped_artifact *artifact) {
+    if (artifact == NULL) {
+        return prepare_output(output, path, candidate);
+    }
+    if (artifact->status != 0) {
+        return artifact->status;
+    }
+    const int fd = artifact->output.fd;
+    if (lseek(fd, (off_t)artifact->length, SEEK_SET) != (off_t)artifact->length) {
+        artifact->status = io_error;
+        return io_error;
+    }
+    *output = (struct output_transaction){.fd = fd, .append_to = artifact, .start = artifact->length};
+    return 0;
+}
+
+static uint64_t fold_output_limit(const struct output_transaction *output, uint64_t limit) {
+    if (output->append_to != NULL) {
+        const uint64_t remaining = output->append_to->max_bytes - output->start;
+        if (remaining < limit) {
+            return remaining;
+        }
+    }
+    return limit;
+}
+
+static int finish_fold_append(const struct output_transaction *output, int status) {
+    struct scoped_artifact *artifact = output->append_to;
+    const off_t start = (off_t)output->start;
+    const int fd = output->fd;
+    if (status == 0) {
+        const off_t end = lseek(fd, 0, SEEK_END);
+        if (end >= start && (uint64_t)end <= artifact->max_bytes) {
+            artifact->length = (uint64_t)end;
+            return 0;
+        }
+        status = io_error;
+    }
+    if (ftruncate(fd, start) != 0 || lseek(fd, start, SEEK_SET) != start) {
+        artifact->status = io_error;
+    }
+    return status;
+}
+
 struct scoped_artifact *mizume_artifact_new(uint64_t max_bytes, int32_t *status) {
     struct scoped_artifact *artifact = calloc(1, sizeof(*artifact));
     if (artifact == NULL) {
@@ -425,6 +472,9 @@ static int retain_candidate(FILE *spool, uint64_t length) {
 }
 
 static int finish_output(struct output_transaction *output, int status) {
+    if (output->append_to != NULL) {
+        return finish_fold_append(output, status);
+    }
     status = close_writer(output, status);
     if (output->spool != NULL) {
         const int reader = fileno(output->spool);
@@ -1603,7 +1653,7 @@ static int32_t scan_stamped_blocks_and_copy(void *context, const unsigned char *
     return scan_blocks_and_copy(context, data, length, stamped_block);
 }
 
-static int finalize_block_output(const struct block_output_plan *plan, void *state, int fd,
+static int finalize_block_output(const struct block_output_plan *plan, void *state, int fd, off_t start,
                                const struct bytes *prefix, const struct bytes *suffix,
                                uint64_t remaining) {
     size_t patch_length = prefix != NULL ? prefix->len : 0;
@@ -1639,7 +1689,7 @@ static int finalize_block_output(const struct block_output_plan *plan, void *sta
         status = write_output(fd, ending, emitted);
     }
     if (status == 0 && patch_length != 0 && memcmp(workspace, prefix->data, patch_length) != 0) {
-        status = lseek(fd, 0, SEEK_SET) == 0 ? write_output(fd, workspace, patch_length) : io_error;
+        status = lseek(fd, start, SEEK_SET) == start ? write_output(fd, workspace, patch_length) : io_error;
     }
     free(workspace);
     return status;
@@ -1648,12 +1698,13 @@ static int finalize_block_output(const struct block_output_plan *plan, void *sta
 static int read_blocks(const char *path, struct read_budget *budget,
                        const struct fold_input_range *range, void *state,
                        block_update apply, uint32_t capacity, uint32_t width, uint32_t prefix,
-                       const char *destination, const struct block_output_plan *plan, block_request request,
+                       const char *destination, struct scoped_artifact *artifact,
+                       const struct block_output_plan *plan, block_request request,
                        block_frame_width frame_width,
                        const struct bytes *copy_prefix, const struct bytes *copy_suffix) {
     const size_t prefix_length = copy_prefix != NULL ? copy_prefix->len : 0;
     const size_t suffix_length = copy_suffix != NULL ? copy_suffix->len : 0;
-    const uint64_t output_limit = plan != NULL ? plan->max_output : 0;
+    uint64_t output_limit = plan != NULL ? plan->max_output : 0;
     if (prefix_length > output_limit || suffix_length > output_limit - prefix_length) {
         return bad_data;
     }
@@ -1674,12 +1725,19 @@ static int read_blocks(const char *path, struct read_budget *budget,
     }
     struct output_transaction output;
     if (plan != NULL) {
-        status = prepare_output(&output, destination, plan->candidate);
+        status = prepare_fold_output(&output, destination, plan->candidate, artifact);
         if (status != 0) {
             close_fold_reader(&reader);
             free(pending);
             free(encoded);
             return status;
+        }
+        output_limit = fold_output_limit(&output, output_limit);
+        if (prefix_length > output_limit || suffix_length > output_limit - prefix_length) {
+            close_fold_reader(&reader);
+            free(pending);
+            free(encoded);
+            return finish_output(&output, bad_data);
         }
     }
     struct block_writer writer = {0};
@@ -1726,7 +1784,7 @@ static int read_blocks(const char *path, struct read_budget *budget,
             status = plan->report_rejection ? -1 : bad_data;
         }
         if (status == 0 && plan != NULL && plan->finalize != NULL) {
-            status = finalize_block_output(plan, state, output.fd, copy_prefix, copy_suffix,
+            status = finalize_block_output(plan, state, output.fd, (off_t)output.start, copy_prefix, copy_suffix,
                                            writer.remaining);
         } else if (status == 0 && suffix_length != 0) {
             status = write_output(output.fd, copy_suffix->data, suffix_length);
@@ -1741,10 +1799,11 @@ int32_t mizume_file_blocks(const char *path, struct read_budget *budget,
                            const struct fold_input_range *range, void *state,
                            block_update apply, uint32_t capacity, uint32_t width,
                            uint32_t prefix, int32_t exit_on_failure, const char *destination,
+                           struct scoped_artifact *artifact,
                            const struct block_output_plan *plan, block_request request,
                            block_frame_width frame_width,
                            const struct bytes *copy_prefix, const struct bytes *copy_suffix) {
-    int status = read_blocks(path, budget, range, state, apply, capacity, width, prefix, destination, plan,
+    int status = read_blocks(path, budget, range, state, apply, capacity, width, prefix, destination, artifact, plan,
                              request, frame_width, copy_prefix, copy_suffix);
     if (status != 0 && exit_on_failure != 0) {
         mizume_abort(status);
@@ -2313,6 +2372,7 @@ static int32_t select_ordinal_line(void *context, const unsigned char *data, siz
 static int select_lines(const char *path, struct read_budget *budget,
                         const struct fold_input_range *range, void *state,
                         uint32_t capacity, uint32_t maximum, const char *destination,
+                        struct scoped_artifact *artifact,
                         const struct line_selection_plan *plan, struct line_counts *counts,
                         line_finder boundary, int32_t history, int32_t writes_output) {
     struct fold_reader reader;
@@ -2334,7 +2394,7 @@ static int select_lines(const char *path, struct read_budget *budget,
         }
         selection.output.fd = STDOUT_FILENO;
     } else {
-        status = prepare_output(&output, destination, plan->candidate);
+        status = prepare_fold_output(&output, destination, plan->candidate, artifact);
         if (status == 0) {
             selection.output.fd = output.fd;
         }
@@ -2347,7 +2407,7 @@ static int select_lines(const char *path, struct read_budget *budget,
     selection.state = state;
     selection.plan = plan;
     selection.writes_output = writes_output;
-    selection.output.remaining = plan->max_output;
+    selection.output.remaining = writes_output && !framed ? fold_output_limit(&output, plan->max_output) : plan->max_output;
     selection.output.frame_max = plan->stdout_frame_max;
     selection.output.counts = counts == NULL ? NULL : &observations;
     selection.output.used = 0;
@@ -2380,9 +2440,10 @@ static int select_lines(const char *path, struct read_budget *budget,
 int32_t mizume_file_select_lines(const char *path, struct read_budget *budget,
                                  const struct fold_input_range *range, void *state,
                                  uint32_t capacity, uint32_t maximum, const char *destination,
+                                 struct scoped_artifact *artifact,
                                  const struct line_selection_plan *plan, struct line_counts *counts,
                                  line_finder boundary, int32_t exit_on_failure, int32_t history, int32_t writes_output) {
-    int status = select_lines(path, budget, range, state, capacity, maximum, destination, plan, counts, boundary, history, writes_output);
+    int status = select_lines(path, budget, range, state, capacity, maximum, destination, artifact, plan, counts, boundary, history, writes_output);
     if (status != 0 && exit_on_failure != 0) {
         mizume_abort(status);
     }
@@ -2772,14 +2833,16 @@ static int32_t count_line_key(void *context, const unsigned char *data, size_t l
 
 typedef int32_t (*line_key_renderer)(struct output_window *, const unsigned char *, size_t, uint64_t);
 
-static int write_line_key_counts(const char *destination, const struct line_key_counts *counts,
+static int write_line_key_counts(const char *destination, struct scoped_artifact *artifact,
+                                 const struct line_key_counts *counts,
                                  line_key_renderer render) {
     struct output_transaction transaction;
-    int status = prepare_output(&transaction, destination, counts->plan->candidate);
+    int status = prepare_fold_output(&transaction, destination, counts->plan->candidate, artifact);
     if (status != 0) {
         return status;
     }
-    struct output_window output = {.fd = transaction.fd, .remaining = counts->plan->max_output};
+    struct output_window output = {.fd = transaction.fd,
+        .remaining = fold_output_limit(&transaction, counts->plan->max_output)};
     for (size_t i = 0; status == 0 && i < counts->keys_used; ++i) {
         const struct line_key *key = &counts->keys[i];
         status = render(&output, counts->bytes + key->start, key->length, key->count);
@@ -2793,6 +2856,7 @@ static int write_line_key_counts(const char *destination, const struct line_key_
 int32_t mizume_file_count_line_keys(const char *path, struct read_budget *budget,
                                      const struct fold_input_range *range, void *state,
                                      uint32_t capacity, uint32_t maximum, const char *destination,
+                                     struct scoped_artifact *artifact,
                                      const struct line_selection_plan *plan, line_key_renderer render,
                                      line_finder boundary, int32_t exit_on_failure, int32_t history,
                                      uint32_t key_limit, uint32_t key_bytes) {
@@ -2815,7 +2879,7 @@ int32_t mizume_file_count_line_keys(const char *path, struct read_budget *budget
                 status = plan->finish(state);
             }
             if (status == 0) {
-                status = write_line_key_counts(destination, &counts, render);
+                status = write_line_key_counts(destination, artifact, &counts, render);
             }
         }
         free(counts.keys);
@@ -3000,14 +3064,15 @@ static int32_t transform_and_write(void *context, const unsigned char *chunk, si
 
 static int transform_file(const char *path, struct read_budget *budget,
                           const struct fold_input_range *range, void *state,
-                          uint32_t capacity, const char *destination, const struct transform_plan *plan) {
+                          uint32_t capacity, const char *destination, struct scoped_artifact *artifact,
+                          const struct transform_plan *plan) {
     struct fold_reader reader;
     int status = open_fold_reader(path, budget, range, &reader);
     if (status != 0) {
         return status;
     }
     struct output_transaction output;
-    status = prepare_output(&output, destination, plan->candidate);
+    status = prepare_fold_output(&output, destination, plan->candidate, artifact);
     if (status != 0) {
         close_fold_reader(&reader);
         return status;
@@ -3025,7 +3090,7 @@ static int transform_file(const char *path, struct read_budget *budget,
         close_fold_reader(&reader);
         return finish_output(&output, no_memory);
     }
-    struct fold_output writer = {state, plan, output.fd, buffer, plan->max_output, 0};
+    struct fold_output writer = {state, plan, output.fd, buffer, fold_output_limit(&output, plan->max_output), 0};
     const struct input_scan input = scan_fold(&reader, window, &writer, transform_and_write, NULL);
     protect_candidate_input(plan->candidate, path, input);
     status = input.status == 0 ? writer.status : input.status;
@@ -3042,9 +3107,10 @@ static int transform_file(const char *path, struct read_budget *budget,
 
 int32_t mizume_file_transform(const char *path, struct read_budget *budget,
                               const struct fold_input_range *range, void *state,
-                              uint32_t capacity, const char *destination, const struct transform_plan *plan,
+                              uint32_t capacity, const char *destination, struct scoped_artifact *artifact,
+                              const struct transform_plan *plan,
                               int32_t exit_on_failure) {
-    int status = transform_file(path, budget, range, state, capacity, destination, plan);
+    int status = transform_file(path, budget, range, state, capacity, destination, artifact, plan);
     if (status != 0 && exit_on_failure != 0) {
         mizume_abort(status);
     }

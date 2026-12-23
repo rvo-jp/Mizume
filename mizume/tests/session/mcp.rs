@@ -545,6 +545,10 @@ fn mcp_describes_accepted_node_and_edit_fields() {
         fold["inputSchema"]["not"]["allOf"][1]["required"],
         json!(["stdin_max_bytes"])
     );
+    assert_eq!(
+        fold["inputSchema"]["$defs"]["FileTransform"]["oneOf"][1]["required"],
+        json!(["artifact"])
+    );
     for selection in [
         json!({"kind":"policy_path"}),
         json!({"edit":"bind_file_paths"}),

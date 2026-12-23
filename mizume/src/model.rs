@@ -884,6 +884,8 @@ pub struct FileTransform {
     pub candidate: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact: Option<Id>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stdout: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3750,6 +3752,7 @@ macro_rules! node_edges {
                 if let Some(FileTransform {
                     encode_layout,
                     path,
+                    artifact,
                     copy_prefix,
                     copy_suffix,
                     prefix_patch,
@@ -3775,6 +3778,9 @@ macro_rules! node_edges {
                 {
                     if let Some(path) = path {
                         $child!(path, Expression);
+                    }
+                    if let Some(artifact) = artifact {
+                        $reference!(artifact, Binding);
                     }
                     if let Some(layout) = encode_layout {
                         $reference!(layout);

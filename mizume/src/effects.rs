@@ -840,13 +840,13 @@ fn classify(graph: &Graph, node: &Node) -> impl Iterator<Item = (Signal, Option<
         .chain(regular_destination.map(|path| (Signal::Effect(FileEffect::Read), Some(path))))
         .chain(candidate.then_some((Signal::CandidateWrite, None)))
         .chain(
-            matches!(
+            (matches!(
                 node,
                 Node::WithArtifact { .. }
                     | Node::AppendArtifact { .. }
                     | Node::AppendArtifactRange { .. }
-            )
-            .then_some((Signal::ArtifactWrite, None)),
+            ) || matches!(node, Node::FoldFile { output: Some(output), .. } if output.artifact.is_some()))
+                .then_some((Signal::ArtifactWrite, None)),
         )
         .chain(checked.then_some((Signal::CheckedSave, None)))
         .chain((checked || checked_contents).then_some((Signal::StreamWrite, None)))

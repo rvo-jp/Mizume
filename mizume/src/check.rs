@@ -5083,7 +5083,9 @@ impl Checker<'_> {
                     if let Some(fallback) = &output.line_fallback {
                         if line.is_none()
                             || output.keep_line.is_none()
-                            || (output.path.is_none() && !output.candidate)
+                            || (output.path.is_none()
+                                && output.artifact.is_none()
+                                && !output.candidate)
                             || output.stdout
                             || output.stdout_on_dash
                             || output.stdout_frame_max_bytes.is_some()
@@ -5179,16 +5181,22 @@ impl Checker<'_> {
                     {
                         self.expect_buffer(id, buffer, scope);
                     }
-                    match output.path {
-                        None if output.candidate && !output.stdout && !output.stdout_on_dash => {}
-                        Some(path) if !output.stdout && !output.candidate => {
-                            self.expect(path, Type::Path, scope)
+                    match (
+                        output.path,
+                        output.artifact,
+                        output.stdout,
+                        output.candidate,
+                    ) {
+                        (None, None, false, true) if !output.stdout_on_dash => {}
+                        (Some(path), None, false, false) => self.expect(path, Type::Path, scope),
+                        (None, Some(artifact), false, false) if !output.stdout_on_dash => {
+                            self.expect_artifact_writer(id, artifact, scope);
                         }
-                        None if output.stdout && !output.stdout_on_dash && !output.candidate => {}
+                        (None, None, true, false) if !output.stdout_on_dash => {}
                         _ => self.analysis.error(
                             "invalid_fold_destination",
                             id,
-                            "choose a path, stdout, or a candidate",
+                            "choose a path, stdout, a candidate, or an artifact builder",
                         ),
                     }
                     if until.is_some() {

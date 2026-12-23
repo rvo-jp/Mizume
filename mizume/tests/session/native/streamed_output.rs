@@ -218,10 +218,11 @@ fn a_block_candidate_can_patch_its_header_without_knowing_the_delivery_path() {
         session.insert(json!({"kind":"binary","op":"size_add","left":previous,"right":length}));
     let patch = session.insert(json!({"kind":"read","binding":state}));
     let initial = session.insert(json!({"kind":"size","value":0}));
-    let fold = session.insert(json!({"kind":"fold_file","path":input,"initial":initial,
+    let mut block_fold = json!({"kind":"fold_file","path":input,"initial":initial,
         "state":state,"update":advanced,"block":{"binding":part,"width":4},"max_buffer_bytes":32,
         "output":{"candidate":true,"max_bytes":32,"copy_input":true,"copy_prefix":prefix,
-            "prefix_patch":[{"offset":0,"format":"u32_le","value":patch}]}}));
+            "prefix_patch":[{"offset":0,"format":"u32_le","value":patch}]}});
+    let fold = session.insert(block_fold.clone());
     let performed = session.insert(json!({"kind":"discard","value":fold}));
     let body = session.insert(json!({"kind":"block","statements":[prefix,allocate,performed]}));
     let success = session.insert(json!({"kind":"i32","value":0}));
@@ -229,15 +230,15 @@ fn a_block_candidate_can_patch_its_header_without_knowing_the_delivery_path() {
         json!({"kind":"function","name":"envelope","params":[source],
         "body":body,"result":success,"returns":"i32"}),
     );
-    let output = session.insert(json!({"kind":"parameter","name":"output","ty":"path"}));
+    let destination = session.insert(json!({"kind":"parameter","name":"output","ty":"path"}));
     session.insert(
-        json!({"kind":"command_line","entry":producer,"output":output,
+        json!({"kind":"command_line","entry":producer,"output":destination,
         "help":"envelope INPUT OUTPUT\n"}),
     );
-    session.insert(
+    let publication = session.insert(
         json!({"kind":"requirement","targets":[producer],"retained":true,
         "statement":"Publish the envelope after the final header is ready",
-        "publish_output_on_success":{"destination":output,"protect_completed_input_reads":true}}),
+        "publish_output_on_success":{"destination":destination,"protect_completed_input_reads":true}}),
     );
     session.ok(json!({"op":"set_entry","entry":producer}));
     session.ok(json!({"op":"commit"}));
@@ -265,7 +266,7 @@ fn a_block_candidate_can_patch_its_header_without_knowing_the_delivery_path() {
             .code(),
         Some(65)
     );
-    assert_eq!(fs::read(output).unwrap(), packed);
+    assert_eq!(fs::read(&output).unwrap(), packed);
 
     session.ok(json!({"op":"begin","revision":1}));
     let alternate = session.insert(json!({"kind":"parameter","name":"alternate","ty":"path"}));
@@ -278,9 +279,10 @@ fn a_block_candidate_can_patch_its_header_without_knowing_the_delivery_path() {
     let emitted = session.insert(json!({"kind":"read","binding":byte}));
     let initial = session.insert(json!({"kind":"i32","value":0}));
     let reject = session.insert(json!({"kind":"bool","value":true}));
-    let declined = session.insert(json!({"kind":"fold_file","path":path,"initial":initial,"state":state,
+    let mut declined_fold = json!({"kind":"fold_file","path":path,"initial":initial,"state":state,
         "byte":byte,"update":current,"status":status,"max_buffer_bytes":32,
-        "output":{"candidate":true,"max_bytes":32,"reject_when":reject,"on_byte":[{"value":emitted}]}}));
+        "output":{"candidate":true,"max_bytes":32,"reject_when":reject,"on_byte":[{"value":emitted}]}});
+    let declined = session.insert(declined_fold.clone());
     let catch = session.insert(json!({"kind":"discard","value":declined}));
     session.ok(json!({"op":"replace","id":body,"node":{"kind":"block",
         "statements":[prefix,allocate,performed,status,catch]}}));
@@ -312,7 +314,60 @@ fn a_block_candidate_can_patch_its_header_without_knowing_the_delivery_path() {
     fs::write(&secondary, [b'x'; 33]).unwrap();
     assert!(run().status.success());
     assert_eq!(fs::read(&alias).unwrap(), packed);
-    assert_eq!(fs::metadata(secondary).unwrap().len(), 33);
+    assert_eq!(fs::metadata(&secondary).unwrap().len(), 33);
+
+    session.ok(json!({"op":"begin","revision":2}));
+    let owner = session.insert(json!({"kind":"discard","value":zero}));
+    let banner = session.insert(json!({"kind":"byte_view_literal","bytes":b"HEAD:"}));
+    let banner = session.insert(json!({"kind":"append_artifact","artifact":owner,"view":banner}));
+    for operation in [&mut block_fold, &mut declined_fold] {
+        let output = operation["output"].as_object_mut().unwrap();
+        output.remove("candidate");
+        output.insert("artifact".into(), owner.clone());
+    }
+    session.ok(json!({"op":"replace","id":reject,"node":{"kind":"bool","value":false}}));
+    declined_fold["output"]
+        .as_object_mut()
+        .unwrap()
+        .remove("reject_when");
+    declined_fold["output"]["accept"] = reject.clone();
+    session.ok(json!({"op":"replace","id":declined,"node":declined_fold}));
+    session.ok(json!({"op":"replace","id":fold,"node":block_fold}));
+    let build = session.insert(
+        json!({"kind":"block","statements":[banner,status,catch,prefix,allocate,performed]}),
+    );
+    let length = session.insert(json!({"kind":"parameter","name":"length","ty":"size"}));
+    let completed = session.insert(json!({"kind":"submit_artifact","artifact":owner}));
+    let inspect = session.insert(json!({"kind":"block","statements":[completed]}));
+    let error = session.insert(json!({"kind":"parameter","name":"error","ty":"i32"}));
+    let failed = session.insert(json!({"kind":"block","statements":[]}));
+    session.ok(
+        json!({"op":"replace","id":owner,"node":{"kind":"with_artifact","max_bytes":32,
+        "build":build,"extent":length,"body":inspect,"status":error,"on_failure":failed}}),
+    );
+    session.ok(json!({"op":"replace","id":body,"node":{"kind":"block","statements":[owner]}}));
+    session.ok(json!({"op":"set_requirement_retained","id":publication,"retained":false}));
+    session.ok(json!({"op":"replace","id":publication,"node":{"kind":"requirement","targets":[producer],"retained":true,
+        "statement":"Publish an independently assembled envelope",
+        "publish_output_on_success":{"destination":destination,"protect_inputs":[source,alternate]}}}));
+    session.ok(json!({"op":"commit"}));
+    let append = temp.path().join("append");
+    session.ok(json!({"op":"compile","output":append}));
+    fs::write(&secondary, [b'x'; 11]).unwrap();
+    let execute = || {
+        Command::new(&append)
+            .args([&input, &secondary, &output])
+            .output()
+            .unwrap()
+    };
+    let result = execute();
+    assert!(result.status.success(), "{result:?}");
+    let expected = [b"HEAD:".as_slice(), &packed].concat();
+    assert_eq!(fs::read(&output).unwrap(), expected);
+    fs::write(&input, [b'y'; 24]).unwrap();
+    let result = execute();
+    assert_eq!(result.status.code(), Some(65), "{result:?}");
+    assert_eq!(fs::read(&output).unwrap(), expected);
     session.close();
 }
 
