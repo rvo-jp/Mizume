@@ -1,4 +1,10 @@
-use std::sync::atomic::{AtomicUsize, Ordering};
+#[path = "../../../src/revalidation.rs"]
+mod revalidation;
+
+use std::{
+    convert::Infallible,
+    sync::atomic::{AtomicUsize, Ordering},
+};
 
 use count_adapter_planner::planner::{Adapter, Catalog, Chain, InvalidChain, NoChain, Plan};
 use count_adapter_planner::providers::{
@@ -76,6 +82,88 @@ fn same_typed_revision_invalidates_only_the_affected_product_domain() {
     let large = catalog.choose(u8::MAX, Some(&previous)).unwrap();
     assert_eq!(large.names(), ["direct"]);
     assert_counts(&large, u8::MAX);
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum Fact {
+    Range,
+    Encoder,
+    Encoded,
+    Published,
+}
+
+#[derive(Clone, Eq, PartialEq)]
+enum Observation {
+    Max(u8),
+    RevisedEncoder(bool),
+    Encoded(Vec<Encoded>),
+    Published(Vec<Option<u8>>),
+}
+
+struct Calls {
+    encode: usize,
+    publish: usize,
+}
+
+fn review_chain(
+    max: u8,
+    revised: bool,
+    previous: Option<&revalidation::Record<Fact, Observation>>,
+) -> (revalidation::Record<Fact, Observation>, Calls, bool) {
+    let mut run = revalidation::Run::new(previous);
+    run.observe(Fact::Range, Observation::Max(max));
+    run.observe(Fact::Encoder, Observation::RevisedEncoder(revised));
+    let mut calls = Calls {
+        encode: 0,
+        publish: 0,
+    };
+    run.check(Fact::Encoded, 1, &[Fact::Range, Fact::Encoder], |inputs| {
+        let (Observation::Max(max), Observation::RevisedEncoder(revised)) =
+            (&inputs[&Fact::Range], &inputs[&Fact::Encoder])
+        else {
+            unreachable!("the fixture supplies the encoder inputs")
+        };
+        let encode = if *revised { offset_revised } else { offset };
+        let encoded = (0..=*max).map(|count| {
+            calls.encode += 1;
+            encode(Legacy(count)).unwrap()
+        });
+        Ok::<_, Infallible>(Observation::Encoded(encoded.collect()))
+    })
+    .unwrap();
+
+    run.check(Fact::Published, 1, &[Fact::Encoded], |inputs| {
+        let Observation::Encoded(encoded) = &inputs[&Fact::Encoded] else {
+            unreachable!("the preceding recipe supplies the encoded values")
+        };
+        let published = encoded.iter().map(|&value| {
+            calls.publish += 1;
+            publish(value).map(Published::rows)
+        });
+        Ok::<_, Infallible>(Observation::Published(published.collect()))
+    })
+    .unwrap();
+
+    let Some(Observation::Published(published)) = run.get(Fact::Published) else {
+        unreachable!("the preceding recipe publishes the values")
+    };
+    let sound = (0..=max).map(Some).eq(published.iter().copied());
+    (run.finish(), calls, sound)
+}
+
+#[test]
+fn equal_reachable_values_stop_rechecking_at_the_unchanged_publisher() {
+    let (before_small, calls, sound) = review_chain(63, false, None);
+    assert_eq!((calls.publish, sound), (64, true));
+    let (_, calls, sound) = review_chain(63, true, Some(&before_small));
+    assert_eq!((calls.encode, calls.publish, sound), (64, 0, true));
+    let (_, calls, sound) = review_chain(63, true, None);
+    assert_eq!((calls.encode, calls.publish, sound), (64, 64, true));
+
+    let (before_large, calls, sound) = review_chain(u8::MAX, false, None);
+    assert_eq!((calls.publish, sound), (256, true));
+    let (_, calls, sound) = review_chain(u8::MAX, true, Some(&before_large));
+    assert_eq!((calls.encode, calls.publish, sound), (256, 256, false));
 }
 
 #[test]

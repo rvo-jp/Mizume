@@ -1,5 +1,6 @@
+use rust_row_limit_pilot::revalidation::{Action, Record, Run};
 use serde_json::{Value, json};
-use std::{fs, path::Path, process::Command};
+use std::{convert::Infallible, fs, path::Path, process::Command};
 
 const ORIGINAL: &str = r#"
 const MAXIMUM: u8 = include!("maximum.rs");
@@ -80,13 +81,19 @@ fn evidence(source_revision: &str, rows: &[Row]) -> Value {
     })
 }
 
+struct Outputs {
+    maximum: u8,
+    expected: String,
+    actual: Vec<u8>,
+}
+
 fn run_session(
     root: &Path,
     session: &str,
     reports: &[(Report<'_>, &str)],
     approval: &Path,
     evidence: &Path,
-) {
+) -> Vec<Option<Outputs>> {
     let snapshot = root.join(session);
     fs::create_dir(&snapshot).unwrap();
     let mut catalog = Vec::new();
@@ -120,6 +127,7 @@ fn run_session(
         serde_json::from_slice(&fs::read(output.join("receipts.json")).unwrap()).unwrap();
     assert_eq!(receipts.len(), reports.len());
 
+    let mut observed = Vec::new();
     for ((report, expected), receipt) in reports.iter().zip(receipts) {
         let product = output.join(report.name);
         assert_eq!(receipt["report"], report.name);
@@ -151,14 +159,118 @@ fn run_session(
                 .unwrap();
             assert!(executable.status.success(), "{executable:?}");
             assert_eq!(executable.stdout, reference.as_bytes());
+            observed.push(Some(Outputs {
+                maximum,
+                expected: reference,
+                actual: executable.stdout,
+            }));
         } else {
             assert!(!product.exists(), "{product:?}");
+            observed.push((*expected == "different_output").then(|| {
+                Outputs {
+                    maximum: report.maximum.min(3),
+                    expected: receipt["outcome"]["expected"].as_str().unwrap().into(),
+                    actual: receipt["outcome"]["actual"]
+                        .as_str()
+                        .unwrap()
+                        .as_bytes()
+                        .to_vec(),
+                }
+            }));
         }
+    }
+    observed
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum Fact {
+    ReportRole,
+    ReportMaximum,
+    ActiveApproval,
+    PreparedMaximum,
+    ExpectedOutput,
+    ActualOutput,
+    ApprovalFits,
+    Matches,
+}
+
+struct Review {
+    record: Record<Fact, Value>,
+    scope: Action<Fact>,
+    output: Action<Fact>,
+    ready: Option<bool>,
+}
+
+fn review_report(
+    report: Report<'_>,
+    observed: Option<&Outputs>,
+    approval: &[u8],
+    previous: Option<&Record<Fact, Value>>,
+) -> Review {
+    let mut run = Run::new(previous);
+    run.observe(Fact::ReportRole, json!(report.role));
+    run.observe(Fact::ReportMaximum, json!(report.maximum));
+    run.observe(
+        Fact::ActiveApproval,
+        serde_json::from_slice(approval).unwrap(),
+    );
+    if let Some(observed) = observed {
+        run.observe(Fact::PreparedMaximum, json!(observed.maximum));
+        run.observe(Fact::ExpectedOutput, json!(observed.expected.as_bytes()));
+        run.observe(Fact::ActualOutput, json!(observed.actual));
+    }
+
+    let scope = run
+        .check(
+            Fact::ApprovalFits,
+            1,
+            &[
+                Fact::ReportRole,
+                Fact::ReportMaximum,
+                Fact::ActiveApproval,
+                Fact::PreparedMaximum,
+            ],
+            |inputs| {
+                let approval = &inputs[&Fact::ActiveApproval];
+                let maximum = inputs[&Fact::ReportMaximum]
+                    .as_u64()
+                    .unwrap()
+                    .min(approval["maximum"].as_u64().unwrap());
+                let fits = approval["role"] == inputs[&Fact::ReportRole]
+                    && inputs[&Fact::PreparedMaximum].as_u64() == Some(maximum);
+                Ok::<_, Infallible>(json!(fits))
+            },
+        )
+        .unwrap();
+    let output = run
+        .check(
+            Fact::Matches,
+            1,
+            &[Fact::ExpectedOutput, Fact::ActualOutput],
+            |inputs| {
+                Ok::<_, Infallible>(json!(
+                    inputs[&Fact::ExpectedOutput] == inputs[&Fact::ActualOutput]
+                ))
+            },
+        )
+        .unwrap();
+    let ready = match run.get(Fact::ApprovalFits).and_then(Value::as_bool) {
+        Some(true) => run.get(Fact::Matches).and_then(Value::as_bool),
+        Some(false) => Some(false),
+        None => None,
+    };
+    Review {
+        record: run.finish(),
+        scope,
+        output,
+        ready,
     }
 }
 
 #[test]
 fn standing_approval_survives_independent_later_report_and_data_revisions() {
+    use Action::{Rechecked, Reused};
+
     let scratch = tempfile::tempdir().unwrap();
     let root = scratch.path();
     let approval = root.join("approval.json");
@@ -176,7 +288,7 @@ fn standing_approval_survives_independent_later_report_and_data_revisions() {
         role: "archive",
         ..DAILY
     };
-    run_session(
+    let first = run_session(
         root,
         "first",
         &[(DAILY, "prepared"), (nightly, "out_of_scope")],
@@ -222,7 +334,7 @@ fn standing_approval_survives_independent_later_report_and_data_revisions() {
         code: r#"compile_error!("fixture cannot compile");"#,
         ..DAILY
     };
-    run_session(
+    let second = run_session(
         root,
         "second",
         &[
@@ -256,7 +368,7 @@ fn standing_approval_survives_independent_later_report_and_data_revisions() {
         revision: "kiosk-2",
         ..kiosk
     };
-    run_session(
+    let third = run_session(
         root,
         "third",
         &[
@@ -268,4 +380,79 @@ fn standing_approval_survives_independent_later_report_and_data_revisions() {
         &witnesses,
     );
     assert_eq!(fs::read(&approval).unwrap(), approved_bytes);
+
+    let old = review_report(DAILY, first[0].as_ref(), &approved_bytes, None);
+    assert_eq!(
+        (old.scope, old.output, old.ready),
+        (Rechecked, Rechecked, Some(true))
+    );
+
+    let refactored = review_report(
+        next_daily,
+        second[0].as_ref(),
+        &approved_bytes,
+        Some(&old.record),
+    );
+    assert_eq!(
+        (refactored.scope, refactored.output, refactored.ready),
+        (Reused, Reused, Some(true))
+    );
+
+    let without_wider_proof = review_report(
+        wider,
+        second[4].as_ref(),
+        &approved_bytes,
+        Some(&refactored.record),
+    );
+    assert_eq!(
+        without_wider_proof.scope,
+        Action::Missing(vec![Fact::PreparedMaximum])
+    );
+    assert_eq!(
+        without_wider_proof.output,
+        Action::Missing(vec![Fact::ExpectedOutput, Fact::ActualOutput])
+    );
+    assert_eq!(without_wider_proof.ready, None);
+
+    let narrower = br#"{"revision":"approved-18","role":"interactive","maximum":2}"#;
+    let cases = [
+        (
+            refreshed,
+            &third[0],
+            approved_bytes.as_slice(),
+            (Reused, Rechecked, Some(true)),
+        ),
+        (
+            drift,
+            &second[5],
+            &approved_bytes,
+            (Reused, Rechecked, Some(false)),
+        ),
+        (
+            moved_daily,
+            &second[0],
+            &approved_bytes,
+            (Rechecked, Reused, Some(false)),
+        ),
+        (
+            next_daily,
+            &second[0],
+            narrower,
+            (Rechecked, Reused, Some(false)),
+        ),
+    ];
+    for (report, observed, approval, expected) in cases {
+        let review = review_report(
+            report,
+            observed.as_ref(),
+            approval,
+            Some(&refactored.record),
+        );
+        assert_eq!(
+            (review.scope, review.output, review.ready),
+            expected,
+            "{}",
+            report.name
+        );
+    }
 }
