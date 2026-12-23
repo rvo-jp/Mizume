@@ -2977,7 +2977,7 @@ fn a_c_header_round_trips_signed_64_bit_values_on_the_native_target() {
     let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
-    let header = "#include <stdint.h>\ntypedef int64_t amount_t;\ntypedef struct { int member; } mizume_abi_probe_scalar_0;\n#ifdef __cplusplus\nextern \"C\" {\n#endif\namount_t read_amount(amount_t);\namount_t roundtrip_amount(amount_t);\n#ifdef __cplusplus\n}\n#endif\n";
+    let header = "#include <stdint.h>\ntypedef int64_t amount_t;\ntypedef struct { int member; } mizume_abi_probe_scalar_0;\n#ifdef __cplusplus\nextern \"C\" {\n#endif\namount_t read_amount(const volatile amount_t);\namount_t roundtrip_amount(amount_t);\n#ifdef __cplusplus\n}\n#endif\n";
     fs::write(root.join("external.h"), header).unwrap();
     fs::write(
         root.join("external.c"),
@@ -3018,6 +3018,18 @@ fn a_c_header_round_trips_signed_64_bit_values_on_the_native_target() {
         json!({"header":"policy.h","symbols":["count"]}),
     );
     assert!(!failed, "{inspected}");
+    fs::write(
+        root.join("context.h"),
+        "#ifdef INT64_MAX\ntypedef int64_t project_amount;\n#else\ntypedef int project_amount;\n#endif\nproject_amount context_amount(project_amount);\n",
+    )
+    .unwrap();
+    let (failed, context) = tool(
+        &mut session,
+        "inspect_c_header",
+        json!({"header":"context.h","symbols":["context_amount"]}),
+    );
+    assert!(!failed, "{context}");
+    assert_eq!(context["prototypes"][0]["result"]["canonical"], "int");
     let (failed, imported) = tool(
         &mut session,
         "apply",

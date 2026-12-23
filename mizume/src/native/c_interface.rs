@@ -63,9 +63,12 @@ struct CType {
 }
 
 impl CType {
-    fn from_ast(node: &Value, scalars: &BTreeMap<String, CAbiType>) -> Option<Self> {
+    fn from_ast(
+        node: &Value,
+        canonical: Option<String>,
+        scalars: &BTreeMap<String, CAbiType>,
+    ) -> Option<Self> {
         let spelling = node["type"]["qualType"].as_str()?;
-        let canonical = canonical_type(node);
         let scalar = |name: &str| scalars.get(name).copied();
         Some(Self {
             spelling: (canonical.as_deref() != Some(spelling)).then(|| spelling.to_owned()),
@@ -166,23 +169,46 @@ fn temporary_probe() -> Outcome<(tempfile::NamedTempFile, String)> {
     Ok((file, prefix))
 }
 
-fn write_scalar_probes(probe: &mut impl Write, prefix: &str) -> Outcome<()> {
-    writeln!(
-        probe,
-        "#include <stddef.h>
-#include <stdint.h>"
-    )
-    .map_err(probe_io)?;
-    // Read the native typedefs from the compiler that sees the external declarations.
+fn standard_scalars(directory: &Path) -> Outcome<BTreeMap<String, CAbiType>> {
+    let (mut probe, prefix) = temporary_probe()?;
+    writeln!(probe, "#include <stddef.h>\n#include <stdint.h>").map_err(probe_io)?;
     for (index, kind) in CAbiType::SCALARS.into_iter().enumerate() {
-        writeln!(
-            probe,
-            "typedef {} {prefix}scalar_{index};",
-            kind.c_spelling()
-        )
-        .map_err(probe_io)?;
+        writeln!(probe, "typedef {} {prefix}{index};", kind.c_spelling()).map_err(probe_io)?;
     }
-    Ok(())
+    probe.flush().map_err(probe_io)?;
+
+    // A separate translation unit keeps the project's macros and includes
+    // from changing the standard types, or vice versa.
+    let mut clang = super::clang_command();
+    dump_probe_ast(&mut clang, &prefix);
+    let result = clang
+        .current_dir(directory)
+        .args(["-std=c17", "-x", "c", "-fsyntax-only", "-ferror-limit=2"])
+        .arg(probe.path())
+        .output()
+        .map_err(|error| failure("backend_unavailable", None, error.to_string()))?;
+    if !result.status.success() {
+        return Err(failure(
+            "c_header_probe_failed",
+            None,
+            String::from_utf8_lossy(&result.stderr),
+        ));
+    }
+    let ast = read_typedefs(&result.stdout, &prefix, CAbiType::SCALARS.len())?;
+    let mut scalars = BTreeMap::new();
+    for (ty, node) in CAbiType::SCALARS.into_iter().zip(ast) {
+        if let Some(canonical) = ast_child(&node).and_then(canonical_type) {
+            scalars.insert(canonical, ty);
+        }
+    }
+    if scalars.len() != CAbiType::SCALARS.len() {
+        return Err(failure(
+            "invalid_c_header_probe",
+            None,
+            "the compiler did not resolve the native scalar types",
+        ));
+    }
+    Ok(scalars)
 }
 
 fn write_prototypes(
@@ -215,9 +241,6 @@ fn inspect_prototypes(
     // The declarations are short but may exceed a pipe buffer in a large
     // library. A temporary source keeps compiler input separate from its output.
     let (mut probe, prefix) = temporary_probe()?;
-    let mut scalars = tempfile::NamedTempFile::new().map_err(probe_io)?;
-    write_scalar_probes(&mut scalars, &prefix)?;
-    scalars.flush().map_err(probe_io)?;
     write_prototypes(&mut probe, &prefix, symbols, None)?;
     probe.flush().map_err(probe_io)?;
     let mut clang = super::clang_command();
@@ -232,8 +255,6 @@ fn inspect_prototypes(
             "-ferror-limit=2",
             "-include",
         ])
-        .arg(scalars.path())
-        .arg("-include")
         .arg(source)
         .arg(probe.path())
         .stdin(Stdio::null())
@@ -246,64 +267,48 @@ fn inspect_prototypes(
             String::from_utf8_lossy(&result.stderr),
         ));
     }
-    read_prototypes(&result.stdout, &prefix, symbols, true)
+    let scalars = standard_scalars(directory)?;
+    read_prototypes(&result.stdout, &prefix, symbols, &scalars)
+}
+
+fn read_typedefs(output: &[u8], prefix: &str, count: usize) -> Outcome<Vec<Value>> {
+    let mut nodes = vec![Value::Null; count];
+    for ast in serde_json::Deserializer::from_slice(output).into_iter::<Value>() {
+        let ast =
+            ast.map_err(|error| failure("invalid_c_header_probe", None, error.to_string()))?;
+        let Some(index) = ast["name"]
+            .as_str()
+            .and_then(|name| name.strip_prefix(prefix))
+            .and_then(|name| name.parse::<usize>().ok())
+            .filter(|_| ast["kind"] == "TypedefDecl")
+        else {
+            continue;
+        };
+        if let Some(slot) = nodes.get_mut(index) {
+            if !slot.is_null() {
+                return Err(failure(
+                    "invalid_c_header_probe",
+                    None,
+                    "the compiler returned duplicate type declarations",
+                ));
+            }
+            *slot = ast;
+        }
+    }
+    Ok(nodes)
 }
 
 fn read_prototypes(
     output: &[u8],
     prefix: &str,
     symbols: &[impl AsRef<str>],
-    expect_scalars: bool,
+    scalars: &BTreeMap<String, CAbiType>,
 ) -> Outcome<Vec<Prototype>> {
-    let mut nodes = vec![Value::Null; symbols.len()];
-    let mut scalars = BTreeMap::new();
-    for ast in serde_json::Deserializer::from_slice(output).into_iter::<Value>() {
-        let ast =
-            ast.map_err(|error| failure("invalid_c_header_probe", None, error.to_string()))?;
-        let Some(name) = ast["name"]
-            .as_str()
-            .and_then(|name| name.strip_prefix(prefix))
-            .filter(|_| ast["kind"] == "TypedefDecl")
-        else {
-            continue;
-        };
-        if let Some(index) = name
-            .strip_prefix("scalar_")
-            .and_then(|suffix| suffix.parse::<usize>().ok())
-            && let Some(&kind) = CAbiType::SCALARS.get(index)
-            && let Some(canonical) = ast["inner"]
-                .as_array()
-                .and_then(|types| types.first())
-                .and_then(canonical_type)
-        {
-            scalars.insert(canonical, kind);
-        }
-        if let Some(slot) = name
-            .parse::<usize>()
-            .ok()
-            .and_then(|index| nodes.get_mut(index))
-        {
-            if !slot.is_null() {
-                return Err(failure(
-                    "invalid_c_header_probe",
-                    None,
-                    "the compiler returned duplicate prototypes",
-                ));
-            }
-            *slot = ast;
-        }
-    }
-    if expect_scalars && scalars.len() != CAbiType::SCALARS.len() {
-        return Err(failure(
-            "invalid_c_header_probe",
-            None,
-            "the compiler did not resolve the native scalar types",
-        ));
-    }
+    let nodes = read_typedefs(output, prefix, symbols.len())?;
     symbols
         .iter()
         .zip(&nodes)
-        .map(|(symbol, node)| prototype(symbol.as_ref(), node, &scalars))
+        .map(|(symbol, node)| prototype(symbol.as_ref(), node, scalars))
         .collect()
 }
 
@@ -548,7 +553,7 @@ fn confirm_declarations(
         ));
     }
     if !symbols.is_empty() {
-        read_prototypes(&result.stdout, &prefix, symbols, false)?;
+        read_prototypes(&result.stdout, &prefix, symbols, &BTreeMap::new())?;
     }
     Ok(())
 }
@@ -569,10 +574,7 @@ fn prototype(
             format!("{symbol} needs a direct, non-variadic C prototype"),
         )
     };
-    let outer = node["inner"]
-        .as_array()
-        .and_then(|children| children.first())
-        .ok_or_else(unsupported)?;
+    let outer = ast_child(node).ok_or_else(unsupported)?;
     let function = outer["inner"]
         .as_array()
         .and_then(|children| {
@@ -583,13 +585,15 @@ fn prototype(
             })
         })
         .ok_or_else(unsupported)?;
-    let mut types = function["inner"]
-        .as_array()
-        .ok_or_else(unsupported)?
+    let types = function["inner"].as_array().ok_or_else(unsupported)?;
+    let (result, parameters) = types.split_first().ok_or_else(unsupported)?;
+    let result =
+        CType::from_ast(result, canonical_type(result), scalars).ok_or_else(unsupported)?;
+    let parameters = parameters
         .iter()
-        .map(|node| CType::from_ast(node, scalars));
-    let result = types.next().flatten().ok_or_else(unsupported)?;
-    let parameters = types.collect::<Option<Vec<_>>>().ok_or_else(unsupported)?;
+        .map(|node| CType::from_ast(node, parameter_type(node), scalars))
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(unsupported)?;
     Ok(Prototype {
         symbol: symbol.to_owned(),
         result,
@@ -597,8 +601,29 @@ fn prototype(
     })
 }
 
+fn ast_child(node: &Value) -> Option<&Value> {
+    node["inner"].as_array()?.first()
+}
+
+fn parameter_type(node: &Value) -> Option<String> {
+    match node["kind"].as_str()? {
+        "ElaboratedType" | "TypedefType" | "ParenType" => parameter_type(ast_child(node)?),
+        "QualType"
+            if node["qualifiers"]
+                .as_str()?
+                .split_whitespace()
+                .all(|qualifier| {
+                    matches!(qualifier, "const" | "volatile" | "restrict" | "__restrict")
+                }) =>
+        {
+            canonical_type(ast_child(node)?)
+        }
+        _ => canonical_type(node),
+    }
+}
+
 fn canonical_type(node: &Value) -> Option<String> {
-    let child = || node["inner"].as_array()?.first().and_then(canonical_type);
+    let child = || ast_child(node).and_then(canonical_type);
     match node["kind"].as_str()? {
         "BuiltinType" | "RecordType" => node["type"]["qualType"].as_str().map(str::to_owned),
         "ElaboratedType" | "TypedefType" | "ParenType" => child(),
