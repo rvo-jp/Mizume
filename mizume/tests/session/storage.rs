@@ -1202,7 +1202,18 @@ fn module_update_retires_an_unused_role_with_its_removed_record() {
     let before = fs::read(&source).unwrap();
     fs::write(dir.path().join("old.spg.json"), &before).unwrap();
     author.ok(json!({"op":"begin","revision":1}));
-    for id in [helper, body, result, param, role, record, field] {
+    for id in [helper, body, result, param, role] {
+        author.ok(json!({"op":"remove","id":id}));
+    }
+    author.ok(
+        json!({"op":"replace","id":module,"node":{"kind":"module","name":"service",
+        "functions":[public],"exports":[public],"opaque_records":[record]}}),
+    );
+    author.ok(json!({"op":"commit"}));
+    let middle = fs::read(&source).unwrap();
+    fs::write(dir.path().join("intermediate.spg.json"), &middle).unwrap();
+    author.ok(json!({"op":"begin","revision":2}));
+    for id in [field, record] {
         author.ok(json!({"op":"remove","id":id}));
     }
     author.ok(
@@ -1224,23 +1235,47 @@ fn module_update_retires_an_unused_role_with_its_removed_record() {
         }]}),
     );
     assert!(!failed, "{imported}");
-    let (failed, updated) = tool(
-        &mut consumer,
-        "apply",
-        json!({"revision":1,"edits":[{
-            "op":"update_module","module":"service",
-            "from":{"snapshot":"old.spg.json","sha256":super::sha256(&before)},
-            "to":{"snapshot":"source.spg.json","sha256":super::sha256(&after)}
-        }]}),
-    );
-    assert!(!failed, "{updated}");
+    for (revision, (old, old_bytes), (new, new_bytes)) in [
+        (
+            1,
+            ("old.spg.json", &before),
+            ("intermediate.spg.json", &middle),
+        ),
+        (
+            2,
+            ("intermediate.spg.json", &middle),
+            ("source.spg.json", &after),
+        ),
+    ] {
+        let (failed, updated) = tool(
+            &mut consumer,
+            "apply",
+            json!({"revision":revision,"edits":[{
+                "op":"update_module","module":"service",
+                "from":{"snapshot":old,"sha256":super::sha256(old_bytes)},
+                "to":{"snapshot":new,"sha256":super::sha256(new_bytes)}
+            }]}),
+        );
+        assert!(!failed, "{updated}");
+        if revision == 1 {
+            let graph: serde_json::Value =
+                serde_json::from_slice(&fs::read(&local).unwrap()).unwrap();
+            assert!(
+                graph["nodes"]
+                    .as_object()
+                    .unwrap()
+                    .values()
+                    .any(|node| node["key"] == "service.hidden")
+            );
+        }
+    }
     let confirmed = fs::read(&local).unwrap();
     let snapshot: serde_json::Value = serde_json::from_slice(&confirmed).unwrap();
     assert_eq!(snapshot["nodes"].as_object().unwrap().len(), 4);
     let (failed, dangling) = tool(
         &mut consumer,
         "apply",
-        json!({"revision":2,"edits":[
+        json!({"revision":3,"edits":[
             insert(json!({"kind":"parameter_role","name":"missing","key":"service.missing","ty":{"record":9999}}))
         ]}),
     );

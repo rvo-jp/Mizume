@@ -154,8 +154,6 @@ fn update_selected(
     };
     let local = lookup(draft, name)?;
     let current = from.pinned_copy(draft, local, &BTreeSet::new(), &BTreeMap::new())?;
-    let public_slots = from.require_compatible(&to, draft, &current, preserve_parameter_order)?;
-
     let mut retained = Copies::default();
     for (&source, &target) in &current {
         if to.nodes.contains(&source)
@@ -198,33 +196,41 @@ fn update_selected(
                 .then_some(target)
         })
         .collect();
-    for &role in current.values() {
-        let Node::ParameterRole {
-            ty: Type::Record(record),
-            ..
-        } = &draft.nodes[&role]
-        else {
-            continue;
-        };
-        if !removed.contains(record) {
-            continue;
+    let mut retired_roles = BTreeSet::new();
+    let mut live_role = None;
+    let incoming = draft.incoming();
+    for &record in &removed {
+        for edge in incoming.to(record) {
+            let role = edge.source;
+            if !matches!(&draft.nodes[&role], Node::ParameterRole { ty: Type::Record(ty), .. } if *ty == record)
+            {
+                continue;
+            }
+            let still_used = incoming.to(role).iter().any(|reference| {
+                !removed.contains(&reference.source) && !used.contains(&reference.source)
+            });
+            if used.contains(&role) || still_used {
+                live_role.get_or_insert(role);
+            } else {
+                retired_roles.insert(role);
+            }
         }
-        let still_used = draft
-            .incoming()
-            .to(role)
-            .iter()
-            .any(|edge| !removed.contains(&edge.source) && !used.contains(&edge.source));
-        if used.contains(&role) || still_used {
-            return Err(failure(
-                "module_dependency_conflict",
-                role,
-                "an installed reference still needs the role of a record this update removes",
-            ));
-        }
-        // Retire this role with its type. Replaced declarations cannot refer
-        // to it unless the new module also installed it in `used`.
-        removed.insert(role);
     }
+    let public_slots = from.require_compatible(
+        &to,
+        draft,
+        &current,
+        &retired_roles,
+        preserve_parameter_order,
+    )?;
+    if let Some(role) = live_role {
+        return Err(failure(
+            "module_dependency_conflict",
+            role,
+            "an installed reference still needs the role of a record this update removes",
+        ));
+    }
+    removed.extend(retired_roles);
     let updates = external_bindings(&public_slots, draft, &current, &ids, &used);
     for id in &removed {
         draft.nodes.remove(id);
@@ -858,6 +864,7 @@ impl<'a> Module<'a> {
         to: &Self,
         draft: &Graph,
         local: &BTreeMap<Id, Id>,
+        retired_roles: &BTreeSet<Id>,
         preserve_parameter_order: bool,
     ) -> Outcome<Vec<ExportSlots>> {
         let incompatible = |id| {
@@ -899,10 +906,9 @@ impl<'a> Module<'a> {
         let imported: BTreeSet<_> = local.values().copied().collect();
         let incoming = draft.incoming();
         let used_by_client = |id| {
-            incoming
-                .to(local[&id])
-                .iter()
-                .any(|edge| !imported.contains(&edge.source))
+            incoming.to(local[&id]).iter().any(|edge| {
+                !imported.contains(&edge.source) && !retired_roles.contains(&edge.source)
+            })
         };
         for &id in &self.nodes {
             if let Some(fields) = self.graph.record_fields(id)
