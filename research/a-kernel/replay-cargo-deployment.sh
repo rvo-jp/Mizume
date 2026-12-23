@@ -50,6 +50,13 @@ normal_optimizer=stable
 host_optimizer=no-engine
 detail_supported=false
 
+only_executable_record() {
+    jq -cse '
+        map(select(.reason == "compiler-artifact" and .target.kind == ["bin"] and .executable != null))
+        | if length == 1 then .[0] else error("expected exactly one executable record") end
+    ' "$1"
+}
+
 release_binary() {
     profile=$1
     case "$profile" in
@@ -59,9 +66,12 @@ release_binary() {
         *) printf 'unknown release profile %s\n' "$profile" >&2; return 1 ;;
     esac
     target_dir="$scratch/release-builds/$profile"
+    mkdir -p "$target_dir"
     fixture build -p "$package" --bin "$package" --target "$release_target" \
-        --target-dir "$target_dir" "$@" || return 1
-    printf '%s\n' "$target_dir/$release_target/debug/$package"
+        --target-dir "$target_dir" --message-format=json "$@" >"$target_dir/messages.jsonl" ||
+        { cat "$target_dir/messages.jsonl" >&2; return 1; }
+    only_executable_record "$target_dir/messages.jsonl" >"$target_dir/executable.json" || return 1
+    jq -er '.executable' "$target_dir/executable.json"
 }
 
 run_release() (
@@ -242,6 +252,9 @@ fn published_tag() {
 RUST
 fixture test -p report-app
 bad_app=$(release_binary app)
+cp "$bad_app" "$scratch/earlier-app"
+app_record="$scratch/release-builds/app/executable.json"
+cp "$app_record" "$scratch/earlier-app.json"
 expect "$(run_release "$bad_app" default)" 'reader=stable, optimizer=compact'
 expect "$(run_release "$bad_app" detail)" 'detail: reader=compact, optimizer=compact'
 printf 'The same binary passed the default invocation and failed the new detail contract.\n'
@@ -287,6 +300,13 @@ cp "$scratch/app-repair.rs" "$app"
 fixture test -p report-app
 detail_supported=true
 review_stage detailed-app
+
+cmp "$scratch/earlier-app.json" "$app_record"
+if cmp -s "$scratch/earlier-app" "$app_binary"; then
+    printf 'the two app revisions must produce distinct executables\n' >&2
+    exit 1
+fi
+printf 'Identical Cargo executable records and default output refer to distinct app binaries.\n'
 
 # Revision 4. Change only the Host input after the ordinary application was updated.
 printf 'weekly\n' >"$workspace/report-host-app/host-label.txt"

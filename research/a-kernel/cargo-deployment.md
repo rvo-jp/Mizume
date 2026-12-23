@@ -64,6 +64,18 @@ Rust/Cargo 1.96.1 と 1.98.1 の両方で、初期登録を含む計17件に対�
 
 初期の三配布の登録と詳細入口一件の追加は手で行った。この対応を既に共有 CI が持つ構成では、追加の判断機構が省ける調査は確認できなかった。独立して維持される配布先で追加効果を求めるなら、既存の公開入口・生成物・現行の契約の対応を再確認せずに取得できるかと、観測の取得・保存・照合の費用を比較する。 [Cargo の生成物メッセージ](https://doc.rust-lang.org/cargo/reference/external-tools.html#artifact-messages)・[Salsa の増分計算](https://salsa-rs.github.io/salsa/reference/algorithm.html)
 
+### 別セッションが記録した生成物・起動・承認を結び付ける
+
+`cargo metadata` からはパッケージとターゲットの構成を得られる。配布対照ではさらに、実際のビルドが出す `compiler-artifact` を読み、そのビルドで一件に決まるバイナリの `executable` を使って起動する。通常アプリの詳細モードを修正する前の実行物を別に保存し、修正後の実行物と比較した。両方のルート `compiler-artifact` レコードは同じで、`executable` も同じ出力パスを指した。バイナリの内容は異なり、既定の起動は両方で同じ表示、詳細モードでは修正した方だけが Reader の条件を満たした。生成直後のファイルは Cargo のレコードから取得できる。後続ジョブがその時点のファイルを選んだことを確認するには、引き渡した実行物との対応も要る。 [Cargo の外部ツール連携](https://doc.rust-lang.org/cargo/reference/external-tools.html)
+
+二つの実行物をそれぞれ別 ID で保存し、両方の保管を終えたあとで一件のジョブが既定の入口を起動したとする。残った記録はビルドと保管の一覧、既定の入口の成功出力、同じ配布ジョブを進める承認であり、実際に受け取った成果物の ID は記録していない。この場合、どちらの実行物を選んだ履歴でも同じ記録になる。保管された両ファイルを今から読み比べても、どちらを起動したかという過去の対応は決まらない。既定の入口の成功を、履歴上たまたま候補に残ったもう片方の実行物や、まだ観測していない詳細モードへ移す根拠も得られない。実行物の比較は既存のローカル Rust fixture を使った。承認を含む二つの履歴は、残した項目を固定した論理上の対照である。
+
+既存記録に結合先がある場合、製品ごとの手書きの対応表を省ける。たとえば単一のバイナリを生成する Cargo コマンドから出力を選び、同じ工程でそのファイルを保管する。標準 CI がアップロードの `artifact-id` を出力にし、後続ジョブがその ID で取得し、実際に起動したファイルと入口を記録すれば、生成から起動までをたどれる。アーカイブに複数の実行物があれば ID に加えて内部のファイル、起動結果が実行時入力に依存すれば引数と関係する条件も必要になる。同じ対応を、保存したワークフローと確定済みの出力に基づいて一意に再現できる場合、各ジョブのログに全項目を重ねて書く必要はない。 [GitHub Actions の成果物出力と ID による取得](https://github.com/actions/download-artifact/blob/main/docs/MIGRATION.md#working-with-immutable-artifacts)・[in-toto のコマンドと入力成果物の記録](https://in-toto.io/docs/getting-started/)
+
+GitHub Actions の `run_id` と `GITHUB_SHA` は再実行しても同じである。部分再実行のジョブは前の試行の出力を使えるため、消費した成果物の生成元が実行中のジョブと同じ `run_attempt` だとは限らない。既にあるビルドの来歴や、実際に配布した成果物を指す配布記録があれば、生成・保管・配布の対応を取得できる場合がある。環境の承認は、その環境を参照するジョブを進めるための記録である。特定の実行物と入口を承認の対象にする運用では、その対象を確認できる記録が要る。決められた選択規則の下でジョブに選択を任せる承認なら、その規則と承認の適用範囲を照合する。 [GitHub Actions の試行コンテキスト](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#github-context)・[部分再実行での出力の継承](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)・[成果物の来歴と配布記録](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/establish-provenance-and-integrity/upload-linked-artifacts)・[環境の承認](https://docs.github.com/en/actions/concepts/workflows-and-actions/deployment-environments)
+
+自動収集で結合を確定できる条件は、信頼する履歴と実行規則のもとで、可能な結合が一つ以上あり、すべての結合が照会された実行物・入口・承認範囲について一致することである。複数の起動や承認が同じ実行物に対応することはある。照会に必要な組が一件に絞れるには、取得した記録の中で一件見つかることに加え、期限切れの記録や取得していない別ジョブが候補に入らない根拠が要る。候補が二通りあり答えが異なる場合は、欠けた対応を返せる。標準 CI が実際に渡した ID と適用範囲を保持しているなら、この収集と照合も既存の記録で組める。Kernel の追加効果を比較する対象は、既に別々の場所にある結合キーを繰り返し集める作業になる。対応を決める記録も実行規則も残っていない履歴では、収集を増やしても対象は一意に定まらない。
+
 ## 同じ更新操作を別の Rust 製品に適用する
 
 型の段階移行で使った `cargo-promote-dependency` を、独立した lockfile を持つ通常配布とビルド依存を分けた配布にも適用した。守る条件は、配布する Reader が `stable` を返すこと。両アプリでは、既存の Cargo 試験と確認用バイナリが同じアサーションを使うように一度だけ組み立てた。最初の lockfile、制約、二つのチェックを固定し、要求する Optimizer の Git 改訂だけを二回変えた。 [更新操作の設計](type-rollout.md#複数の-lockfile-を一つの操作で進める)
@@ -155,7 +167,7 @@ Cargo の `compiler-artifact` を使うと、ビルド直後に対象のファ�
 
 ## 再現
 
-リポジトリのルートで実行する。Rust と Cargo 1.96.1、および `nightly-2026-08-21` の Cargo 単位グラフで確認した。手元の別の nightly を使う場合はツールチェーン名を末尾に渡す。fixture は一時ディレクトリにコピーされ、生成物は処理後に削除される。
+リポジトリのルートで実行する。Rust と Cargo 1.96.1・1.98.1、`jq`、および `nightly-2026-08-21` の Cargo 単位グラフで確認した。手元の別の nightly を使う場合はツールチェーン名を末尾に渡す。fixture は一時ディレクトリにコピーされ、生成物は処理後に削除される。
 
 ```sh
 sh research/a-kernel/replay-cargo-deployment.sh
