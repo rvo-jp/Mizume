@@ -286,3 +286,106 @@ fn binary_layouts_rebuild_derived_slots_and_preserve_other_bytes() {
     session.ok(json!({"op":"rollback"}));
     session.close();
 }
+
+#[test]
+fn new_binary_records_share_the_layout_and_zero_only_their_reserved_bytes() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = Session::open(&temp.path().join("encode.spg.json"));
+    session.ok(json!({"op":"begin","revision":0}));
+    let start = session.insert(json!({"kind":"record_field","name":"start","ty":"i32"}));
+    let end = session.insert(json!({"kind":"record_field","name":"end","ty":"i32"}));
+    let unit = session.insert(json!({"kind":"record_field","name":"unit","ty":"i32","default":1}));
+    let record =
+        session.insert(json!({"kind":"record_type","name":"interval","fields":[start,end,unit]}));
+    let first = session.insert(json!({"kind":"record_field","name":"origin","ty":"i64"}));
+    let length = session.insert(json!({"kind":"record_field","name":"length","ty":"i64"}));
+    let measures =
+        session.insert(json!({"kind":"record_type","name":"extent","fields":[first,length]}));
+    let derived = session.insert(json!({"kind":"record_projection","name":"derived","source":record,
+        "view":measures,"axes":[start,end],
+        "rows":[{"field":first,"factors":[1,0],"offset":0},{"field":length,"factors":[-1,1],"offset":0}]}));
+    let layout = session.insert(json!({"kind":"binary_record_layout","name":"frame","record":record,
+        "width":24,"stamp":[77,90,76,1],
+        "fields":[{"field":start,"offset":4,"endian":"little"},{"field":end,"offset":12,"endian":"big"}],
+        "observations":[{"projection":derived,"field":length,"offset":16,"endian":"little","nonnegative":true}]}));
+    let input = session.insert(json!({"kind":"parameter","name":"input","ty":"path"}));
+    let destination = session.insert(json!({"kind":"parameter","name":"destination","ty":"path"}));
+    let requested = session.insert(json!({"kind":"parameter","name":"end","ty":"i32"}));
+    let requested_unit = session.insert(json!({"kind":"parameter","name":"unit","ty":"i32"}));
+    let from = session.insert(json!({"kind":"read","binding":input}));
+    let bytes = session.insert(json!({"kind":"byte_buffer","name":"buffer","source":from}));
+    let output = session.insert(json!({"kind":"buffer_view","buffer":bytes,"writable":true}));
+    let width = session.insert(json!({"kind":"binary_record_width","layout":layout}));
+    let remaining = session.insert(json!({"kind":"size","value":22}));
+    let position = session
+        .insert(json!({"kind":"binary","op":"size_subtract","left":width,"right":remaining}));
+    let begin = session.insert(json!({"kind":"i32","value":5}));
+    let last = session.insert(json!({"kind":"read","binding":requested}));
+    let unit_value = session.insert(json!({"kind":"read","binding":requested_unit}));
+    let candidate = session.insert(json!({"kind":"record_value","record":record,"fields":[
+        {"field":start,"value":begin},{"field":end,"value":last},{"field":unit,"value":unit_value}]}));
+    let write_node = |format: &serde_json::Value| {
+        json!({"kind":"encode_binary_record","layout":format,
+        "output":output,"offset":position,"value":candidate})
+    };
+    let encode = session.insert(write_node(&layout));
+    let ok = session.insert(json!({"kind":"let","name":"encoded","ty":"bool","value":encode}));
+    let to = session.insert(json!({"kind":"read","binding":destination}));
+    let save = session.insert(json!({"kind":"save_bytes","buffer":bytes,"path":to}));
+    let body = session.insert(json!({"kind":"block","statements":[bytes,ok,save]}));
+    let succeeded = session.insert(json!({"kind":"read","binding":ok}));
+    let zero = session.insert(json!({"kind":"i32","value":0}));
+    let refused = session.insert(json!({"kind":"i32","value":65}));
+    let result = session.insert(
+        json!({"kind":"if_value","returns":"i32","condition":succeeded,
+        "when_true":zero,"when_false":refused}),
+    );
+    let entry = session.insert(json!({"kind":"function","name":"encode","params":[input,destination,requested,requested_unit],
+        "body":body,"result":result,"returns":"i32"}));
+    session.ok(json!({"op":"set_entry","entry":entry}));
+    session.ok(json!({"op":"commit"}));
+
+    let program = temp.path().join("encode");
+    session.ok(json!({"op":"compile","output":program}));
+    let input = temp.path().join("original");
+    let destination = temp.path().join("destination");
+    let buffer = [238; 29];
+    let encoded = [
+        238, 238, 77, 90, 76, 1, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 7, 0, 0, 0, 0, 0, 0, 0, 238,
+        238, 238,
+    ];
+    for (given, expected, end, unit, accepted) in [
+        (&buffer[..], &encoded[..], "12", "1", true),
+        (&buffer[..25], &buffer[..25], "12", "1", false),
+        (&buffer[..], &buffer[..], "4", "1", false),
+        (&buffer[..], &buffer[..], "12", "2", false),
+    ] {
+        fs::write(&input, given).unwrap();
+        let result = Command::new(&program)
+            .arg(&input)
+            .arg(&destination)
+            .args([end, unit])
+            .output()
+            .unwrap();
+        assert_eq!(
+            result.status.code(),
+            Some(if accepted { 0 } else { 65 }),
+            "{result:?}"
+        );
+        assert_eq!(fs::read(&destination).unwrap(), expected);
+    }
+    session.ok(json!({"op":"begin","revision":1}));
+    let family = session.insert(
+        json!({"kind":"binary_layout_family","name":"ambiguous_destination",
+        "members":[{"layout":layout,"writable":true}]}),
+    );
+    session.ok(json!({"op":"replace","id":encode,"node":write_node(&family)}));
+    let rejected = session.ask(json!({"op":"commit"}));
+    assert!(
+        diagnostic(&rejected, "binary_physical_layout_required"),
+        "{rejected}"
+    );
+    session.ok(json!({"op":"rollback"}));
+    session.close();
+}

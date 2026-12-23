@@ -2345,7 +2345,9 @@ fn immediate_view(parent: &Node, child: Id) -> bool {
         }
         Node::ViewCopy { source, output, .. } => source == child || output == child,
         Node::ReadBinaryRecord { source, .. } => source == child,
-        Node::PatchBinaryRecord { output, .. } => output == child,
+        Node::PatchBinaryRecord { output, .. } | Node::EncodeBinaryRecord { output, .. } => {
+            output == child
+        }
         _ => false,
     }
 }
@@ -3591,6 +3593,18 @@ impl Checker<'_> {
         }
     }
 
+    fn binary_frame_width(&mut self, id: Id, layout: Id) -> Option<u32> {
+        let width = crate::model::BinaryLayout::declared_width(self.graph, layout);
+        if width.is_none() {
+            self.analysis.error(
+                "binary_physical_layout_required",
+                id,
+                "select one concrete binary record layout",
+            );
+        }
+        width
+    }
+
     fn record_value(
         &mut self,
         id: Id,
@@ -4386,17 +4400,29 @@ impl Checker<'_> {
                 }
                 Some(Type::Sum(outcome.sum))
             }
-            Node::PatchBinaryRecord {
+            node @ (Node::PatchBinaryRecord {
                 layout,
                 output,
                 offset,
                 value,
-            } => {
+            }
+            | Node::EncodeBinaryRecord {
+                layout,
+                output,
+                offset,
+                value,
+            }) => {
+                if matches!(node, Node::EncodeBinaryRecord { .. }) {
+                    self.binary_frame_width(id, *layout)?;
+                }
                 let layout = self.binary_layout(id, *layout, scope, true)?;
                 self.expect(*output, Type::ByteOutput, scope);
                 self.expect(*offset, Type::Size, scope);
                 self.expect(*value, Type::Record(layout.record), scope);
                 Some(Type::Bool)
+            }
+            Node::BinaryRecordWidth { layout } => {
+                self.binary_frame_width(id, *layout).map(|_| Type::Size)
             }
             Node::PolicyPath(_) => Some(Type::Path),
             Node::Size { .. } => Some(Type::Size),

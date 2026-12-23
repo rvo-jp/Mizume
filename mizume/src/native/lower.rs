@@ -261,6 +261,7 @@ pub(crate) fn functions<'a>(
         "declare i32 @llvm.bswap.i32(i32)\n",
         "declare i64 @llvm.bswap.i64(i64)\n",
         "declare void @llvm.memmove.p0.p0.i64(ptr, ptr, i64, i1 immarg)\n",
+        "declare void @llvm.memset.p0.i64(ptr, i8, i64, i1 immarg)\n",
     ));
     let fields = emit_owned_types(graph, type_nodes, module);
     let mut uses_arrays = false;
@@ -2429,6 +2430,19 @@ c_done_{id}:
                 value,
             } => {
                 return self.patch_binary_record(id, *layout, *output, *offset, *value);
+            }
+            Node::EncodeBinaryRecord {
+                layout,
+                output,
+                offset,
+                value,
+            } => {
+                return self.encode_binary_record(id, *layout, *output, *offset, *value);
+            }
+            Node::BinaryRecordWidth { layout } => {
+                return crate::model::BinaryLayout::declared_width(self.graph, *layout)
+                    .expect("checked binary frame width")
+                    .to_string();
             }
             Node::Size { value } => return value.to_string(),
             Node::F64 { value } => {

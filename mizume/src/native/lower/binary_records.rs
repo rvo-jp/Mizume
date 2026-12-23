@@ -11,6 +11,17 @@ struct BinaryFrame {
     valid: String,
 }
 
+const STAMP_WORD: UnalignedWord = UnalignedWord {
+    bits: 32,
+    big_endian: false,
+};
+
+#[derive(Clone, Copy)]
+enum BinaryWrite {
+    Patch,
+    Initialize,
+}
+
 #[derive(Clone, Copy)]
 enum BinaryAccess<'a> {
     Read(BinaryReadOutcome),
@@ -52,6 +63,29 @@ impl Function<'_> {
         let offset = self.expression(offset);
         let value = self.expression(value);
         self.access_binary_layout(id, layout, &output, &offset, BinaryAccess::Patch(&value))
+    }
+
+    pub(super) fn encode_binary_record(
+        &mut self,
+        id: Id,
+        layout: Id,
+        output: Id,
+        offset: Id,
+        value: Id,
+    ) -> String {
+        let output = self.expression(output);
+        let offset = self.expression(offset);
+        let value = self.expression(value);
+        let layout =
+            BinaryLayout::resolve(self.graph, layout).expect("checked physical binary layout");
+        self.write_binary_frame(
+            &format!("binary_{id}"),
+            &layout,
+            &output,
+            &offset,
+            &value,
+            BinaryWrite::Initialize,
+        )
     }
 
     fn read_binary_frame(
@@ -107,14 +141,16 @@ impl Function<'_> {
             "  {length} = extractvalue {{ ptr, i64 }} {source}, 1"
         )
         .unwrap();
-        let fits = span_fits(&mut self.body, &format!("{name}_stamp"), &length, offset, 4);
+        let fits = span_fits(
+            &mut self.body,
+            &format!("{name}_stamp"),
+            &length,
+            offset,
+            STAMP_WORD.bits / 8,
+        );
         writeln!(self.body,"  br i1 {fits}, label %{name}_select, label %{name}_absent\n{name}_select:\n  %{name}_base = extractvalue {{ ptr, i64 }} {source}, 0").unwrap();
         let stamp = format!("%{name}_selected_stamp");
-        UnalignedWord {
-            bits: 32,
-            big_endian: false,
-        }
-        .load(&mut self.body, &stamp, &format!("%{name}_base"), offset);
+        STAMP_WORD.load(&mut self.body, &stamp, &format!("%{name}_base"), offset);
         writeln!(self.body, "  switch i32 {stamp}, label %{name}_absent [").unwrap();
         for (index, plan) in selected.iter().enumerate() {
             writeln!(
@@ -164,7 +200,7 @@ impl Function<'_> {
                 self.read_binary_frame(name, layout, source, offset, outcome)
             }
             BinaryAccess::Patch(value) => {
-                self.patch_binary_frame(name, layout, source, offset, value)
+                self.write_binary_frame(name, layout, source, offset, value, BinaryWrite::Patch)
             }
         }
     }
@@ -194,20 +230,11 @@ impl Function<'_> {
         source: &str,
         offset: &str,
     ) -> BinaryFrame {
-        let address = format!("%{name}_address");
-        let length = format!("%{name}_length");
-        writeln!(
-            self.body,
-            "  {length} = extractvalue {{ ptr, i64 }} {source}, 1"
-        )
-        .unwrap();
-        let fits = span_fits(&mut self.body, name, &length, offset, layout.width.into());
+        let (address, fits) = self.bounded_binary_span(name, source, offset, layout.width);
         writeln!(
             self.body,
             r#"  br i1 {fits}, label %{name}_load, label %{name}_short
-{name}_load:
-  %{name}_data = extractvalue {{ ptr, i64 }} {source}, 0
-  {address} = getelementptr i8, ptr %{name}_data, i64 {offset}"#
+{name}_load:"#
         )
         .unwrap();
         let mut record = String::from("zeroinitializer");
@@ -254,6 +281,26 @@ impl Function<'_> {
         }
     }
 
+    fn bounded_binary_span(
+        &mut self,
+        name: &str,
+        source: &str,
+        offset: &str,
+        width: u32,
+    ) -> (String, String) {
+        let address = format!("%{name}_address");
+        let length = format!("%{name}_length");
+        writeln!(
+            self.body,
+            r#"  {length} = extractvalue {{ ptr, i64 }} {source}, 1
+  %{name}_data = extractvalue {{ ptr, i64 }} {source}, 0
+  {address} = getelementptr i8, ptr %{name}_data, i64 {offset}"#
+        )
+        .unwrap();
+        let fits = span_fits(&mut self.body, name, &length, offset, width.into());
+        (address, fits)
+    }
+
     fn load_binary_word(&mut self, name: &str, base: &str, slot: BinaryPlacement) -> String {
         let value = format!("%{name}");
         placement_word(slot).load(&mut self.body, &value, base, slot.offset);
@@ -294,15 +341,24 @@ impl Function<'_> {
         valid
     }
 
-    fn patch_binary_frame(
+    fn write_binary_frame(
         &mut self,
         label: &str,
         layout: &BinaryLayout,
         output: &str,
         offset: &str,
         value: &str,
+        operation: BinaryWrite,
     ) -> String {
-        let frame = self.inspect_binary_frame(label, layout, output, offset);
+        let (address, valid) = match operation {
+            BinaryWrite::Patch => {
+                let frame = self.inspect_binary_frame(label, layout, output, offset);
+                (frame.address, frame.valid)
+            }
+            BinaryWrite::Initialize => {
+                self.bounded_binary_span(label, output, offset, layout.width)
+            }
+        };
         let name = format!("{label}_proposed");
         let (observations, mut checks) = self.binary_observations(&name, layout, value);
         let record = llvm_type(Type::Record(layout.record));
@@ -317,12 +373,27 @@ impl Function<'_> {
         let accepted = self.binary_conditions(&name, &checks);
         writeln!(
             self.body,
-            r#"  %{label}_result = and i1 {}, {accepted}
+            r#"  %{label}_result = and i1 {valid}, {accepted}
   br i1 %{label}_result, label %{label}_patch, label %{label}_done
-{label}_patch:"#,
-            frame.valid
+{label}_patch:"#
         )
         .unwrap();
+        if matches!(operation, BinaryWrite::Initialize) {
+            writeln!(
+                self.body,
+                "  call void @llvm.memset.p0.i64(ptr {address}, i8 0, i64 {}, i1 false)",
+                layout.width
+            )
+            .unwrap();
+            let stamp = u32::from_le_bytes(layout.stamp).to_string();
+            STAMP_WORD.store(
+                &mut self.body,
+                &format!("{label}_stamp"),
+                &address,
+                0,
+                &stamp,
+            );
+        }
         for &(field, placement) in &layout.fields {
             let name = format!("{label}_write_{field}");
             let index = self.fields[&field].index;
@@ -332,12 +403,12 @@ impl Function<'_> {
                 "  {field_value} = extractvalue {record} {value}, {index}"
             )
             .unwrap();
-            self.store_binary_word(&name, &frame.address, placement, &field_value);
+            self.store_binary_word(&name, &address, placement, &field_value);
         }
         for (index, (placement, value)) in observations.iter().enumerate() {
             self.store_binary_word(
                 &format!("{label}_store_observation_{index}"),
-                &frame.address,
+                &address,
                 *placement,
                 value,
             );

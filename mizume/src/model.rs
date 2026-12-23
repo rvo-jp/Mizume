@@ -2628,6 +2628,15 @@ pub(crate) enum Node {
         offset: Id,
         value: Id,
     },
+    EncodeBinaryRecord {
+        layout: Id,
+        output: Id,
+        offset: Id,
+        value: Id,
+    },
+    BinaryRecordWidth {
+        layout: Id,
+    },
     I32 {
         value: i32,
     },
@@ -3324,11 +3333,20 @@ macro_rules! node_edges {
                 output,
                 offset,
                 value,
+            }
+            | Node::EncodeBinaryRecord {
+                layout,
+                output,
+                offset,
+                value,
             } => {
                 $reference!(layout);
                 $child!(output, Expression);
                 $child!(offset, Expression);
                 $child!(value, Expression);
+            }
+            Node::BinaryRecordWidth { layout } => {
+                $reference!(layout);
             }
             Node::ViewLen { view } => {
                 $child!(view, Expression);
@@ -4809,6 +4827,8 @@ impl Node {
             | Self::AmendRecordProjection { .. }
             | Self::ReadBinaryRecord { .. }
             | Self::PatchBinaryRecord { .. }
+            | Self::EncodeBinaryRecord { .. }
+            | Self::BinaryRecordWidth { .. }
             | Self::RecordUpdate { .. }
             | Self::ByteViewLiteral { .. }
             | Self::ViewLen { .. }

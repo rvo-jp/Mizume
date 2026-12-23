@@ -493,6 +493,8 @@ pub(super) fn emit_library_functions(
             | Node::ViewWriteByte { .. }
             | Node::ReadBinaryRecord { .. }
             | Node::PatchBinaryRecord { .. }
+            | Node::EncodeBinaryRecord { .. }
+            | Node::BinaryRecordWidth { .. }
             | Node::ViewCopy { .. }
             | Node::SumValue { .. }
             | Node::RecordValue { .. }

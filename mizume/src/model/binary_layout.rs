@@ -210,6 +210,13 @@ impl BinaryLayouts {
 }
 
 impl BinaryLayout {
+    pub(crate) fn declared_width(graph: &Graph, id: Id) -> Option<u32> {
+        match graph.nodes.get(&id)? {
+            Node::BinaryRecordLayout { width, .. } => Some(*width),
+            _ => None,
+        }
+    }
+
     fn preserves(&self, next: &Self, record: &[Id], next_record: &[Id]) -> bool {
         self.width == next.width
             && BTreeMap::from_iter(self.fields.iter().copied())
