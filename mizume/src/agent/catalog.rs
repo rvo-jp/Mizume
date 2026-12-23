@@ -86,7 +86,7 @@ fn build_tools(catalog: Catalog) -> Value {
         ),
         typed_tool::<Describe>(
             "describe",
-            "Read the node guide or a schema. Use edit for an individual edit and kind for an individual node. Add a field path such as [\"output\",\"rejected_state\"] for one field’s value schema. Describe the complete item for its other constraints. For a tool, describe its advertised compact schema on a compact connection, or set detail:full for all definitions.",
+            "Read the node guide or a schema. Use edit for an individual edit and kind for an individual node. For a tool, describe its advertised compact schema on a compact connection, or set detail:full for all definitions.",
             true
         ),
         typed_tool::<Apply>(

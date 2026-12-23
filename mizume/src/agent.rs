@@ -45,6 +45,7 @@ const SUBTREE_PAGE: usize = 64;
 const MAX_SUBTREE_PAGE: usize = 128;
 const MAX_EDITS: usize = 256;
 const PAGE_CURSOR_DESCRIPTION: &str = "Omit for the first page. Use a positive next_after to continue. A null next_after ends pagination.";
+const SCHEMA_FIELD_PATH_DESCRIPTION: &str = "Property names from the item to one field, such as [\"output\",\"rejected_state\"]. Omit for the whole schema.";
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(untagged, deny_unknown_fields)]
@@ -240,13 +241,13 @@ enum Describe {
     Edit {
         edit: String,
         #[serde(default, deserialize_with = "present_field_path")]
-        #[schemars(with = "Vec<String>", length(min = 1))]
+        #[schemars(with = "Vec<String>", length(min = 1), description = SCHEMA_FIELD_PATH_DESCRIPTION)]
         field: Option<Vec<String>>,
     },
     Node {
         kind: String,
         #[serde(default, deserialize_with = "present_field_path")]
-        #[schemars(with = "Vec<String>", length(min = 1))]
+        #[schemars(with = "Vec<String>", length(min = 1), description = SCHEMA_FIELD_PATH_DESCRIPTION)]
         field: Option<Vec<String>>,
     },
     Tool {
