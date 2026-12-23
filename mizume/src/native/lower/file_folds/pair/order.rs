@@ -40,6 +40,15 @@ impl<'a> OrderContext<'a> {
         [self.order.left_selected, self.order.right_selected]
     }
 
+    pub(super) fn parameters(&self) -> String {
+        let [left, right] = self.selected();
+        let mut parameters = format!(", i1 %param_{left}, i1 %param_{right}");
+        if let Some(binding) = self.order.selected_key {
+            write!(parameters, ", {} %param_{binding}", llvm_type(self.key)).unwrap();
+        }
+        parameters
+    }
+
     pub(super) fn initialize(&self, code: &mut Function<'_>, storage: &str, fold: Id) {
         let index = self.index;
         let layout = self.layout();
@@ -148,5 +157,12 @@ align_keys:
   %param_{take_right} = and i1 %param_{right}, %right_first"#
         )
         .unwrap();
+        if let Some(binding) = self.order.selected_key {
+            writeln!(
+                body,
+                "  %param_{binding} = select i1 %param_{take_left}, {key} %left_key, {key} %right_key"
+            )
+            .unwrap();
+        }
     }
 }

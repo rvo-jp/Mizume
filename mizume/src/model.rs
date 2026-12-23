@@ -1159,6 +1159,8 @@ pub struct PairedLineOrder {
     pub success: Id,
     pub left_selected: Id,
     pub right_selected: Id,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selected_key: Option<Id>,
 }
 
 impl PairedLineOrder {
@@ -3561,6 +3563,7 @@ macro_rules! node_edges {
                     success,
                     left_selected,
                     right_selected,
+                    selected_key,
                 }) = order
                 {
                     $child!(row, Parameter);
@@ -3569,6 +3572,9 @@ macro_rules! node_edges {
                     $reference!(success);
                     $child!(left_selected, Parameter);
                     $child!(right_selected, Parameter);
+                    if let Some(binding) = selected_key {
+                        $child!(binding, Parameter);
+                    }
                 }
                 for LineCapture { binding, from } in captures {
                     $child!(binding, Parameter);

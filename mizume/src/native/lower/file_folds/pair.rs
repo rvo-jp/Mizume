@@ -251,10 +251,9 @@ pub(in crate::native::lower) fn emit(
     if let Some(order) = &context.order {
         order.emit_key_reader(graph, fields, id, module);
         order.bind_selection(&context.storage, id, [left, right], &mut bind_rows);
-        for binding in order.selected() {
-            write!(signature, ", i1 %param_{binding}").unwrap();
-            write!(arguments, ", i1 %param_{binding}").unwrap();
-        }
+        let selection_parameters = order.parameters();
+        signature.push_str(&selection_parameters);
+        arguments.push_str(&selection_parameters);
     }
 
     let mut update_code = Function::new(graph, fields, None, FileFoldCode::default());

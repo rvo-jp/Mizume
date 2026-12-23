@@ -3704,9 +3704,8 @@ impl Checker<'_> {
     }
 
     fn check_paired_order(&mut self, id: Id, order: &PairedLineOrder, scope: &mut Scope) {
-        if order.key_type(self.graph).is_none()
-            || self.graph.owned_bytes_variant(order.sum).is_some()
-        {
+        let key_type = order.key_type(self.graph);
+        if key_type.is_none() || self.graph.owned_bytes_variant(order.sum).is_some() {
             self.analysis.error(
                 "invalid_paired_line_key",
                 id,
@@ -3730,6 +3729,9 @@ impl Checker<'_> {
         }
         for binding in [order.left_selected, order.right_selected] {
             self.check_read_parameter(binding, Type::Bool, "invalid_paired_line_selection", scope);
+        }
+        if let (Some(binding), Some(ty)) = (order.selected_key, key_type) {
+            self.check_read_parameter(binding, ty, "invalid_paired_line_selection", scope);
         }
     }
 

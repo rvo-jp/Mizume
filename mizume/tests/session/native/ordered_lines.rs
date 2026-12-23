@@ -146,28 +146,35 @@ fn paired_output_can_render_one_record_from_two_borrowed_rows() {
     for id in ["101", "102"] {
         component["dependencies"][0]["bindings"][id]["function"] = json!("parse_unsigned_checked");
     }
+    component["nodes"]["31"]["order"]["selected_key"] = json!(68);
     component["nodes"]["31"]["captures"] = json!([{"from":63,"binding":64}]);
     component["nodes"]["40"]["params"] = json!([1, 2, 3, 63]);
-    component["nodes"]["31"]["output"] = json!({"path":6,"max_bytes":56,"ensure_lf":true,"stdout_on_dash":true,
+    component["nodes"]["31"]["output"] = json!({"path":6,"max_bytes":100,"ensure_lf":true,"stdout_on_dash":true,
         "render":{"when":25,"parts":[
-            {"kind":"view","value":28},
-            {"kind":"literal","bytes":[9]},
-            {"kind":"view","value":29}
+            {"kind":"decimal","value":69},
+            {"kind":"literal","bytes":[9],"when":70},
+            {"kind":"view","value":28,"when":73},
+            {"kind":"literal","bytes":[9],"when":76},
+            {"kind":"view","value":29,"when":79}
         ]}
     });
-    let nodes = json!({
-        "25":{"kind":"binary","op":"and","left":65,"right":66},
-        "65":{"kind":"binary","op":"and","left":26,"right":27},
-        "66":{"kind":"read","binding":64},
+    let mut nodes = json!({
+        "25":{"kind":"read","binding":64},
+        "68":{"kind":"parameter","name":"canonical_key","ty":"size"},
+        "69":{"kind":"read","binding":68},
         "63":{"kind":"parameter","name":"render_report","ty":"bool"},
         "64":{"kind":"parameter","name":"report","ty":"bool"},
         "67":{"kind":"command_line","entry":40,"choice":{"parameter":63,"option":"--emit",
             "when_false":"none","when_true":"report","default":true},"help":"Usage: join LEFT RIGHT OUTPUT"},
-        "26":{"kind":"read","binding":11},
-        "27":{"kind":"read","binding":12},
         "28":{"kind":"read","binding":7},
         "29":{"kind":"read","binding":8}
     });
+    for condition in [70, 73, 76, 79] {
+        nodes[condition.to_string()] =
+            json!({"kind":"binary","op":"and","left":condition + 1,"right":condition + 2});
+        nodes[(condition + 1).to_string()] = json!({"kind":"read","binding":11});
+        nodes[(condition + 2).to_string()] = json!({"kind":"read","binding":12});
+    }
     component["nodes"]
         .as_object_mut()
         .unwrap()
@@ -177,10 +184,14 @@ fn paired_output_can_render_one_record_from_two_borrowed_rows() {
             "001\n9223372036854775808\n9223372036854775810",
             "1\n2\n9223372036854775808\n",
             0,
-            "001\t1\n9223372036854775808\t9223372036854775808\n",
+            concat!(
+                "1\t001\t1\n2\n",
+                "9223372036854775808\t9223372036854775808\t9223372036854775808\n",
+                "9223372036854775810\n"
+            ),
             "2",
         ),
-        ("0\n01\n5", "2\n9\n", 0, "", "0"),
+        ("0\n01\n5", "2\n9\n", 0, "0\n1\n2\n5\n9\n", "0"),
         (
             "9223372036854775808\n18446744073709551615\n",
             "9223372036854775808\n18446744073709551615\n",
@@ -206,7 +217,7 @@ fn paired_output_can_render_one_record_from_two_borrowed_rows() {
         "statement":"The same paired renderer can stage its results for stdout",
         "targets":[40],"retained":true,"argv":["left","right","-"],"exit_code":0,
         "files":{"setup":{"left":"001\n","right":"1\n"}},
-        "streams":{"stdout":"001\t1\n1","stderr":""}});
+        "streams":{"stdout":"1\t001\t1\n1","stderr":""}});
     fs::write(
         root.join("join.component.json"),
         serde_json::to_vec(&component).unwrap(),
