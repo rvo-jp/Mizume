@@ -240,7 +240,7 @@ fn paired_output_can_render_one_record_from_two_borrowed_rows() {
 }
 
 #[test]
-fn paired_output_can_reuse_the_signed_key_without_reparsing_rows() {
+fn ordered_input_outcomes_separate_key_rejection_from_output_failure() {
     let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
@@ -248,42 +248,132 @@ fn paired_output_can_reuse_the_signed_key_without_reparsing_rows() {
     fs::write(root.join("numeric.spg.json"), library).unwrap();
     let mut component = ordered_pair(library);
     component["nodes"]["31"]["order"]["selected_key"] = json!(70);
+    component["nodes"]["31"]
+        .as_object_mut()
+        .unwrap()
+        .remove("status");
     component["nodes"]["31"]["output"] = json!({
         "path":6,"max_bytes":45,"ensure_lf":true,
         "render":{"when":71,"parts":[{"kind":"signed_decimal","value":72}]}
     });
-    let nodes = json!({
+    component["nodes"]["31"]["outcome"] = json!({"sum":74,"complete":75,"failed":76,
+        "key_error":{"rejected":77,"duplicate":78,"descending":79,"right":81,"ordinal":82}});
+    component["nodes"]["40"]["result"] = json!(73);
+    for node in [14, 15, 32, 34, 38, 41, 42, 43, 44, 45] {
+        component["nodes"]
+            .as_object_mut()
+            .unwrap()
+            .remove(&node.to_string());
+    }
+    for nodes in [
+        json!({
+        "39":{"kind":"block","statements":[]},
         "70":{"kind":"parameter","name":"selected_key","ty":"i64"},
         "71":{"kind":"bool","value":true},
-        "72":{"kind":"read","binding":70}
-    });
-    component["nodes"]
-        .as_object_mut()
-        .unwrap()
-        .extend(nodes.as_object().unwrap().clone());
-    for (id, left, right, code, output, count) in [
+        "72":{"kind":"read","binding":70},
+        "73":{"kind":"match_sum","sum":74,"value":31,"returns":"i32","arms":[
+            {"variant":75,"binding":83,"result":85},
+            {"variant":76,"binding":84,"result":87},
+            {"variant":77,"binding":88,"result":89},
+            {"variant":78,"binding":90,"result":91},
+            {"variant":79,"binding":92,"result":93}
+        ]},
+        "74":{"kind":"sum_type","name":"reconciliation","variants":[75,76,77,78,79]},
+        "75":{"kind":"sum_variant","name":"complete","payload":"i32"},
+        "76":{"kind":"sum_variant","name":"file_failed","payload":"i32"},
+        "77":{"kind":"sum_variant","name":"key_rejected","payload":{"record":80}},
+        "78":{"kind":"sum_variant","name":"duplicate_key","payload":{"record":80}},
+        "79":{"kind":"sum_variant","name":"descending_key","payload":{"record":80}}
+        }),
+        json!({
+        "80":{"kind":"record_type","name":"input_position","fields":[81,82]},
+        "81":{"kind":"record_field","name":"right","ty":"bool"},
+        "82":{"kind":"record_field","name":"line","ty":"size"},
+        "83":{"kind":"parameter","name":"matches","ty":"i32"},
+        "84":{"kind":"parameter","name":"code","ty":"i32"},
+        "85":{"kind":"call","function":103,"args":[86]},
+        "86":{"kind":"read","binding":83},
+        "87":{"kind":"read","binding":84},
+        "88":{"kind":"parameter","name":"position","ty":{"record":80}},
+        "89":{"kind":"call","function":109,"args":[96,97]},
+        "90":{"kind":"parameter","name":"position","ty":{"record":80}},
+        "91":{"kind":"call","function":109,"args":[98,99]},
+        "92":{"kind":"parameter","name":"position","ty":{"record":80}},
+        "93":{"kind":"call","function":109,"args":[110,111]},
+        "96":{"kind":"read","binding":88},
+        "97":{"kind":"i32","value":91},
+        "98":{"kind":"read","binding":90},
+        "99":{"kind":"i32","value":92},
+        "103":{"kind":"function","name":"summary","params":[104],"body":37,"result":105,"returns":"i32"},
+        "104":{"kind":"parameter","name":"count","ty":"i32"},
+        "34":{"kind":"read","binding":104},
+        "105":{"kind":"i32","value":0},
+        "109":{"kind":"function","name":"report","params":[112,113],"body":117,"result":118,"returns":"i32"},
+        "110":{"kind":"read","binding":92},
+        "111":{"kind":"i32","value":93},
+        "112":{"kind":"parameter","name":"where","ty":{"record":80}},
+        "113":{"kind":"parameter","name":"code","ty":"i32"},
+        "114":{"kind":"byte_buffer","name":"diagnostic"},
+        "115":{"kind":"append_json_line","buffer":114,"record":119},
+        "116":{"kind":"write_stream","buffer":114,"stream":"stderr"},
+        "117":{"kind":"block","statements":[114,115,116]},
+        "118":{"kind":"read","binding":113},
+        "119":{"kind":"read","binding":112}
+        }),
+    ] {
+        component["nodes"]
+            .as_object_mut()
+            .unwrap()
+            .extend(nodes.as_object().unwrap().clone());
+    }
+    let cases = [
         (
-            50,
             "-9223372036854775808\n+01",
             "-0\n1\n9223372036854775807",
             0,
             "-9223372036854775808\n0\n1\n9223372036854775807\n",
             "1",
+            json!(""),
         ),
         (
-            51,
             "-9223372036854775808\n-09",
             "-1\n1\n9223372036854775807",
             65,
             "prior\n",
             "",
+            json!(""),
         ),
-    ] {
-        component["nodes"][id.to_string()] = json!({"kind":"requirement",
-            "statement":"Emit signed aligned keys in canonical decimal form within the output budget",
+        (
+            "1\n2\nmalformed",
+            "0\n4",
+            91,
+            "prior\n",
+            "",
+            json!({"json":{"right":false,"line":3}}),
+        ),
+        (
+            "1\n23",
+            "0\n2\n+2",
+            92,
+            "prior\n",
+            "",
+            json!({"json":{"right":true,"line":3}}),
+        ),
+        (
+            "0\n3\n2",
+            "2\n7",
+            93,
+            "prior\n",
+            "",
+            json!({"json":{"right":false,"line":3}}),
+        ),
+    ];
+    for (index, (left, right, code, output, count, stderr)) in cases.iter().enumerate() {
+        component["nodes"][(50 + index).to_string()] = json!({"kind":"requirement",
+            "statement":"Keep the prior output and classify the exact failing input row",
             "targets":[40],"retained":true,"argv":["left","right","keys"],"exit_code":code,
             "files":{"setup":{"left":left,"right":right,"keys":"prior\n"},"expect":{"keys":output}},
-            "streams":{"stdout":count,"stderr":""}});
+            "streams":{"stdout":count,"stderr":stderr}});
     }
     fs::write(
         root.join("keys.component.json"),
@@ -299,6 +389,9 @@ fn paired_output_can_reuse_the_signed_key_without_reparsing_rows() {
         "edits":[{"op":"assemble_component","component":"keys.component.json"}]}),
     );
     assert!(!failed, "{result}");
-    assert_eq!(result["verified_requirements"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        result["verified_requirements"].as_array().unwrap().len(),
+        cases.len()
+    );
     session.close();
 }

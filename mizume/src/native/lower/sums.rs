@@ -48,20 +48,38 @@ pub(crate) fn emit_payload_check(
     matches
 }
 
+pub(super) fn emit_variant(
+    graph: &Graph,
+    body: &mut String,
+    sum: Id,
+    variant: Id,
+    payload: Option<&str>,
+    target: &str,
+) {
+    let ty = llvm_type(Type::Sum(sum));
+    if let Some(payload) = payload {
+        let (position, data) = payload_position(graph, sum, variant);
+        writeln!(body, "  {target}_tagged = insertvalue {ty} zeroinitializer, i32 {variant}, 0\n  {target} = insertvalue {ty} {target}_tagged, {} {payload}, {position}", llvm_type(data)).unwrap();
+    } else {
+        writeln!(
+            body,
+            "  {target} = insertvalue {ty} zeroinitializer, i32 {variant}, 0"
+        )
+        .unwrap();
+    }
+}
+
 impl Function<'_> {
     pub(super) fn sum_value(&mut self, id: Id, sum: Id, variant: Id, payload: Option<Id>) {
-        let ty = llvm_type(Type::Sum(sum));
-        if let Some(payload) = payload {
-            let compiled = self.expression(payload);
-            let (position, data) = payload_position(self.graph, sum, variant);
-            writeln!(self.body, "  %sum_{id} = insertvalue {ty} zeroinitializer, i32 {variant}, 0\n  %v_{id} = insertvalue {ty} %sum_{id}, {} {compiled}, {position}", llvm_type(data)).unwrap();
-        } else {
-            writeln!(
-                self.body,
-                "  %v_{id} = insertvalue {ty} zeroinitializer, i32 {variant}, 0"
-            )
-            .unwrap();
-        }
+        let payload = payload.map(|value| self.expression(value));
+        emit_variant(
+            self.graph,
+            &mut self.body,
+            sum,
+            variant,
+            payload.as_deref(),
+            &format!("%v_{id}"),
+        );
     }
 
     pub(super) fn match_sum(&mut self, id: Id, sum: Id, value: Id, returns: Type, arms: &[SumArm]) {

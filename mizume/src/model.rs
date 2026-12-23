@@ -1178,6 +1178,49 @@ impl PairedLineOrder {
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct PairedLineOutcome {
+    pub sum: Id,
+    pub complete: Id,
+    pub failed: Id,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_error: Option<PairedKeyError>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PairedKeyError {
+    pub rejected: Id,
+    pub duplicate: Id,
+    pub descending: Id,
+    pub right: Id,
+    pub ordinal: Id,
+}
+
+impl PairedKeyError {
+    pub(crate) fn variants(&self) -> [Id; 3] {
+        [self.rejected, self.duplicate, self.descending]
+    }
+
+    pub(crate) fn record(&self, graph: &Graph, sum: Id) -> Option<Id> {
+        let Type::Record(record) = graph.sum_payload(sum, self.rejected)?? else {
+            return None;
+        };
+        let fields = graph.record_fields(record)?;
+        (fields.len() == 2
+            && fields.contains(&self.right)
+            && fields.contains(&self.ordinal)
+            && graph.nodes[&self.right].declared_type() == Some(Type::Bool)
+            && graph.nodes[&self.ordinal].declared_type() == Some(Type::Size)
+            && self
+                .variants()
+                .into_iter()
+                .all(|variant| graph.sum_payload(sum, variant) == Some(Some(Type::Record(record)))))
+        .then_some(record)
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PairedLineOutput {
     pub path: Id,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -2567,6 +2610,8 @@ pub(crate) enum Node {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         status: Option<Id>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        outcome: Option<PairedLineOutcome>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         output: Option<PairedLineOutput>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         until: Option<Id>,
@@ -3516,12 +3561,38 @@ macro_rules! node_edges {
                 state,
                 update,
                 status,
+                outcome,
                 output,
                 until,
                 ..
             } => {
                 if let Some(status) = status {
                     $reference!(status, Binding);
+                }
+                if let Some(PairedLineOutcome {
+                    sum,
+                    complete,
+                    failed,
+                    key_error,
+                }) = outcome
+                {
+                    $reference!(sum, Type);
+                    $reference!(complete);
+                    $reference!(failed);
+                    if let Some(PairedKeyError {
+                        rejected,
+                        duplicate,
+                        descending,
+                        right,
+                        ordinal,
+                    }) = key_error
+                    {
+                        for variant in [rejected, duplicate, descending] {
+                            $reference!(variant);
+                        }
+                        $reference!(right);
+                        $reference!(ordinal);
+                    }
                 }
                 for PairedLineInput {
                     path,

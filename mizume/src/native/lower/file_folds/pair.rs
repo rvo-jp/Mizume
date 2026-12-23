@@ -1,11 +1,12 @@
 //! Borrow one line from each bounded input and run the pure step on that pair.
 mod order;
+mod outcome;
 
 use super::{Captures, fold_state_type};
 use crate::{
     model::{
         Graph, Id, LineCapture, LinePart, Node, PairedLineInput, PairedLineOrder,
-        PairedLineProjection, Type,
+        PairedLineOutcome, PairedLineProjection, Type,
     },
     native::lower::{
         FieldLayout, FileFoldCode, Function, LINE_DATA_ERROR, LINE_REJECTED, llvm_type,
@@ -41,6 +42,7 @@ impl<'a> PairContext<'a> {
         right: &'a PairedLineInput,
         order: Option<&'a PairedLineOrder>,
         captures: &[LineCapture],
+        outcome: Option<&PairedLineOutcome>,
     ) -> Self {
         let captures = Captures::new(graph, captures);
         let slots: Vec<_> = [left, right]
@@ -54,8 +56,15 @@ impl<'a> PairContext<'a> {
                 projection,
             })
             .collect();
-        let order =
-            order.map(|order| OrderContext::new(graph, order, captures.next_field() + slots.len()));
+        let order = order.map(|order| {
+            let track_issue = outcome.is_some_and(|outcome| outcome.key_error.is_some());
+            OrderContext::new(
+                graph,
+                order,
+                captures.next_field() + slots.len(),
+                track_issue,
+            )
+        });
         let fields: Vec<_> = slots
             .iter()
             .map(|slot| format!("{{ i1, {}, {} }}", slot.ty, slot.ty))
@@ -178,6 +187,7 @@ pub(in crate::native::lower) fn emit_value(code: &mut Function<'_>, id: Id, node
         max_buffer_bytes,
         max_line_bytes,
         status,
+        outcome,
         output,
         ..
     } = node
@@ -194,7 +204,8 @@ pub(in crate::native::lower) fn emit_value(code: &mut Function<'_>, id: Id, node
         .file_fold
         .buffer_cap
         .map_or(*max_buffer_bytes, |host| host.min(*max_buffer_bytes));
-    let exits = u8::from(status.is_none());
+    let may_fail = status.is_some() || outcome.is_some();
+    let exits = u8::from(!may_fail);
     let writing = u8::from(output.is_some());
     let context = PairContext::new(
         code.graph,
@@ -203,6 +214,7 @@ pub(in crate::native::lower) fn emit_value(code: &mut Function<'_>, id: Id, node
         right,
         order.as_ref(),
         captures,
+        outcome.as_ref(),
     );
     writeln!(
         code.allocas,
@@ -229,16 +241,23 @@ pub(in crate::native::lower) fn emit_value(code: &mut Function<'_>, id: Id, node
     writeln!(code.body,
         "  store {state_type} {initial}, ptr %fold_state_{id}\n  %file_status_{id} = call i32 @mizume_file_line_pair(ptr {left_source}, ptr {left_budget}, ptr {right_source}, ptr {right_budget}, ptr %fold_state_{id}, ptr @mizume.line_pair.step.{id}, i32 {capacity}, i32 {max_line_bytes}, i32 {exits}, ptr {destination}, i64 {output_limit}, i32 {history}, i32 {ensure_lf}, i32 {writing})"
     ).unwrap();
-    code.read_fold_result(
-        id,
-        &state_type,
-        &initial,
-        *status,
-        output.as_ref().and_then(|output| output.rejected_state),
-    );
+    let rejected = output.as_ref().and_then(|output| output.rejected_state);
+    if let Some(outcome) = outcome {
+        let public_status = code.observe_fold_result(id, &state_type, rejected);
+        let issue = outcome.key_error.as_ref().map(|_| {
+            context
+                .order
+                .as_ref()
+                .expect("checked ordered keys")
+                .issue_value(code, &context.storage, id)
+        });
+        outcome::emit(code, id, outcome, &public_status, issue);
+    } else {
+        code.read_fold_result(id, &state_type, &initial, *status, rejected);
+    }
     code.save_published_output(
         id,
-        *status,
+        may_fail,
         output.as_ref().and_then(|output| output.stdout_used),
         None,
     );
@@ -258,6 +277,7 @@ pub(in crate::native::lower) fn emit(
         right,
         order,
         captures,
+        outcome,
         output,
         until,
         ..
@@ -307,7 +327,15 @@ pub(in crate::native::lower) fn emit(
         }
     }
 
-    let context = PairContext::new(graph, &state_type, left, right, order.as_ref(), captures);
+    let context = PairContext::new(
+        graph,
+        &state_type,
+        left,
+        right,
+        order.as_ref(),
+        captures,
+        outcome.as_ref(),
+    );
     context.bind(
         graph,
         fields,

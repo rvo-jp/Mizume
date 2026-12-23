@@ -22,9 +22,9 @@ use crate::model::{
     ApprovedPostcondition, ArchivePin, BYTE_LIMIT, CAbiType, CArgument, CBufferResult,
     CLengthEncoding, CResourceBorrow, CSignature, CSignatureRef, Delegation, FORMAT, FileEffect,
     FileEffectPolicy, FilePermission, FileReadLimit, Graph, Id, Input, LineIndexKind, Literal,
-    MAX_PROTECTED_INPUTS, Membership, Node, PairedLineOrder, PredicatePin, PublicationSource,
-    RecordFrame, RecordFrameSource, ReturnValue, Role, Type, USAGE_EXIT, predicate_arguments,
-    valid_fixture_argument,
+    MAX_PROTECTED_INPUTS, Membership, Node, PairedLineOrder, PairedLineOutcome, PredicatePin,
+    PublicationSource, RecordFrame, RecordFrameSource, ReturnValue, Role, Type, USAGE_EXIT,
+    predicate_arguments, valid_fixture_argument,
 };
 use publication::CheckedPublication;
 use serde::Serialize;
@@ -2338,8 +2338,7 @@ impl Scope {
 }
 
 fn valid_rejection_binding(scope: &Scope, status: Option<Id>, observed: Id, state: Type) -> bool {
-    status.is_some()
-        && status != Some(observed)
+    status != Some(observed)
         && matches!(scope.bindings.get(&observed), Some(Binding::Scalar { ty, mutable: true }) if *ty == state)
 }
 
@@ -3735,6 +3734,47 @@ impl Checker<'_> {
         }
     }
 
+    fn check_paired_outcome(
+        &mut self,
+        id: Id,
+        outcome: &PairedLineOutcome,
+        state: Type,
+        ordered: bool,
+        scope: &Scope,
+    ) {
+        let sum = outcome.sum;
+        let mut used = BTreeSet::from([outcome.complete, outcome.failed]);
+        if used.len() != 2
+            || self.graph.sum_payload(sum, outcome.complete) != Some(Some(state))
+            || self.graph.sum_payload(sum, outcome.failed) != Some(Some(Type::I32))
+            || self.graph.owned_bytes_variant(sum).is_some()
+        {
+            self.analysis.error(
+                "invalid_paired_line_outcome",
+                id,
+                "select distinct value-only result variants for the state and i32 failure status",
+            );
+        }
+        if let Some(error) = &outcome.key_error {
+            let distinct = error
+                .variants()
+                .into_iter()
+                .all(|variant| used.insert(variant));
+            if let Some(record) = error.record(self.graph, sum)
+                && ordered
+                && distinct
+            {
+                self.can_access_record(id, record, scope);
+            } else {
+                self.analysis.error(
+                    "invalid_paired_key_outcome",
+                    id,
+                    "use an ordered fold and three distinct variants with the same bool-side and size-ordinal record payload",
+                );
+            }
+        }
+    }
+
     fn check_paired_projection(
         &mut self,
         input: &crate::model::PairedLineInput,
@@ -4805,6 +4845,7 @@ impl Checker<'_> {
                     if let Some(observed) = output.rejected_state
                         && ((line.is_none() && block.is_none())
                             || (output.reject_when.is_none() && output.accept.is_none())
+                            || status.is_none()
                             || !valid_rejection_binding(scope, *status, observed, state_ty)
                             || output.line_counts.as_ref().is_some_and(|counts| {
                                 observed == counts.kept || observed == counts.skipped
@@ -4849,6 +4890,7 @@ impl Checker<'_> {
                 max_buffer_bytes,
                 max_line_bytes,
                 status,
+                outcome,
                 output,
                 until,
             } => {
@@ -4860,6 +4902,16 @@ impl Checker<'_> {
                 let Node::Parameter { ty: state_ty, .. } = self.graph.nodes[state] else {
                     unreachable!("fold bindings have a validated containment role");
                 };
+                if let Some(outcome) = outcome {
+                    self.check_paired_outcome(id, outcome, state_ty, order.is_some(), scope);
+                    if status.is_some() {
+                        self.analysis.error(
+                            "invalid_paired_line_outcome",
+                            id,
+                            "select either a typed outcome or a scalar status",
+                        );
+                    }
+                }
                 self.expect(*initial, state_ty, scope);
                 let mut row =
                     self.fold_scope(*state, state_ty, left.binding, Type::ByteView, scope);
@@ -4937,6 +4989,7 @@ impl Checker<'_> {
                     }
                     if let Some(observed) = output.rejected_state
                         && (output.reject_when.is_none()
+                            || (status.is_none() && outcome.is_none())
                             || !valid_rejection_binding(scope, *status, observed, state_ty))
                     {
                         self.analysis.error("invalid_rejected_line_state", id,
@@ -4960,7 +5013,11 @@ impl Checker<'_> {
                     captured_scope.bindings.insert(*state, row.bindings[state]);
                     self.check_fold_stop(id, *until, &captured_scope);
                 }
-                Some(state_ty)
+                Some(
+                    outcome
+                        .as_ref()
+                        .map_or(state_ty, |outcome| Type::Sum(outcome.sum)),
+                )
             }
             Node::IfValue {
                 condition,
