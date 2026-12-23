@@ -19,7 +19,7 @@ MCP の `initialize` 応答の `instructions` に、接続時点の `revision` �
 | --- | --- |
 | `overview` | リビジョン、入口、次の割当 ID、モジュール・トップレベル関数・要求の一覧を取得する。`module` にモジュール ID を指定すると所属関数を返す。`names` に関数名を最大 32 個指定すると、完全一致する関数だけを返す。 |
 | `nodes` | ID で指定したノードを最大 32 件読み取る。`subtree`・`subtrees` は関数やブロックの包含ノードを取得する。大きな関数は `subtree_limit` で一度に取得する件数を増やせる。`incoming_to` は包含元、呼び出し元、変数参照元、要求リンクを取得する。 |
-| `describe` | `{}` でノード一覧、`{"edit":"complete_integer_holes"}` で編集一件、`{"kind":"i32"}` でノード一種、`{"tool":"apply"}` でツールの入力スキーマ、`detail:"full"` で完全版を取得する。ノードの意味は [SPG ノード](NODES.md) を参照。 |
+| `describe` | `{}` でノード一覧、`{"edit":"complete_integer_holes"}` で編集一件、`{"kind":"i32"}` でノード一種、`{"tool":"apply"}` でツールの入力スキーマ、`detail:"full"` で完全版を取得する。 `field` で [編集やノードの一項目](#ノードと編集の項目を調べる)を選べる。ノードの意味は [SPG ノード](NODES.md) を参照。 |
 | `alias_c_export` | 指定した保存例に一意に合う C 公開入口を選び、同じ関数・宣言で別名を追加する。保存条件を実行してから確定し、他候補の結果が不明または複数の一致があれば保留する。 |
 | `inspect_c_header` | 外部 C ヘッダーの指定した関数から型を取得する。バイト長や資源との対応を決めたら、`import_c_header` 編集で型と引数順を生成・照合できる。同じ編集の `wrapper` で型付きの公開関数も作れる。 [指定方法](C_INTEROP.md#外部の-c-ヘッダーから宣言を作る) |
 | `apply` | 基準リビジョンに対して最大 256 件の編集を一度に検証・確定する。同じ MCP 接続内で失敗した作業版を保持し、修正分だけ送って再開できる。C ABI の固定引数付き入口は既存シンボルから一操作で生成できる。 [失敗した編集の再開](#失敗した編集の再開)・[C ABI の指定形式](C_INTEROP.md#c-公開関数の固定引数付き入口) |
@@ -174,3 +174,9 @@ stdio の初期化を行う MCP 2025-11-25 と、その形を共有する旧版�
 通常の `mizume mcp PROJECT` と `mizume tools` は、`apply` と `deliver` に編集名と外側の引数を掲載する。個別の編集やノードを選んだら、`describe {"edit":"complete_pinned_result"}` や `describe {"kind":"function"}` で、その定義と参照先の型を取得できる。ツール単位の `describe` は接続時のスキーマを返し、`detail:"full"` または `detail:"compact"` を指定すると、その形式を取得できる。接続時にクライアントが編集の各フィールドまで検査する場合は `mizume mcp --full PROJECT` または `mizume tools --full` を使う。縮約版は起動引数 `--compact` でも選べる。Kernel はどちらの形式でも同じ引数と実行条件を検証し、クライアントは `apply` と `deliver` を個別に許可できる。 [MCP のツール定義](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
 
 編集・ノードと8ツールの引数は、Kernel が逆シリアライズする型から生成する。共通型は `$defs` で参照する。真偽値への整数の指定、整数幅の超過、`verify` で通常の検証と `api_case` を混ぜた要求は送信前に検査できる。対象 ID の存在や保持条件は Kernel が検査する。
+
+### ノードと編集の項目を調べる
+
+`describe {"kind":"fold_file","field":["output","rejected_state"]}` のように、`kind` または `edit` と一つ以上のフィールド名を順に指定する。返る `fieldSchema` はその値のスキーマと、そこで参照する定義を含む。ほかの項目との組合せを確認する場合は `field` を省略して `inputSchema` を取得する。
+
+空の配列や未定義の項目には `unknown_schema_field` を返す。配列の要素や複数の形に分かれる項目の内部を指定した場合も同じ診断を返す。その項目までを指定して内容を確認する。

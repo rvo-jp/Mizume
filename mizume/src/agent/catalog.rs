@@ -1,5 +1,5 @@
 mod wire;
-pub(super) use wire::{SchemaLookupError, item_schema, node_guide};
+pub(super) use wire::{SchemaItem, SchemaLookupError, node_guide};
 
 use super::{
     Apply, Build, Describe, InspectCHeader, Nodes, Review, VerificationRequest,

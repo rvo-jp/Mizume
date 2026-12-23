@@ -25,6 +25,7 @@ use crate::{
     refactor::PublicMigration,
     review::{Baseline, ExampleScope, Projection, Section as ReviewSection, Verify, verify},
 };
+use catalog::{SchemaItem, SchemaLookupError};
 use edits::apply;
 use protocol::Request;
 use serde::Deserialize;
@@ -238,12 +239,14 @@ struct Recover {
 enum Describe {
     Edit {
         edit: String,
-        #[schemars(length(min = 1))]
+        #[serde(default, deserialize_with = "present_field_path")]
+        #[schemars(with = "Vec<String>", length(min = 1))]
         field: Option<Vec<String>>,
     },
     Node {
         kind: String,
-        #[schemars(length(min = 1))]
+        #[serde(default, deserialize_with = "present_field_path")]
+        #[schemars(with = "Vec<String>", length(min = 1))]
         field: Option<Vec<String>>,
     },
     Tool {
@@ -254,6 +257,12 @@ enum Describe {
         #[serde(rename = "tool")]
         _tool: Option<()>,
     },
+}
+
+fn present_field_path<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> Result<Option<Vec<String>>, D::Error> {
+    Vec::deserialize(input).map(Some)
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -469,8 +478,8 @@ fn guard_snapshot(kernel: &Kernel, revision: u32, expected: Option<&str>) -> Out
 
 fn describe(args: Describe, catalog: Catalog) -> Outcome<Value> {
     let (name, detail) = match args {
-        Describe::Edit { edit, field } => return describe_item("edit", "op", edit, field),
-        Describe::Node { kind, field } => return describe_item("kind", "kind", kind, field),
+        Describe::Edit { edit, field } => return describe_item(SchemaItem::Edit, edit, field),
+        Describe::Node { kind, field } => return describe_item(SchemaItem::Node, kind, field),
         Describe::Tool { tool, detail } => (tool, detail),
         Describe::Guide { .. } => return Ok(json!({"nodes": catalog::node_guide()})),
     };
@@ -483,18 +492,13 @@ fn describe(args: Describe, catalog: Catalog) -> Outcome<Value> {
         .ok_or_else(|| failure("unknown_tool", None, name))
 }
 
-fn describe_item(
-    selector: &str,
-    tag: &str,
-    name: String,
-    field: Option<Vec<String>>,
-) -> Outcome<Value> {
-    use catalog::SchemaLookupError;
-    let schema = catalog::item_schema(tag, &name, field.as_deref()).map_err(|error| match error {
-        SchemaLookupError::UnknownItem => {
-            let code = if tag == "kind" { "unknown_node_kind" } else { "unknown_edit" };
-            failure(code, None, &name)
-        }
+fn describe_item(item: SchemaItem, name: String, field: Option<Vec<String>>) -> Outcome<Value> {
+    let (selector, unknown_item) = match item {
+        SchemaItem::Node => ("kind", "unknown_node_kind"),
+        SchemaItem::Edit => ("edit", "unknown_edit"),
+    };
+    let schema = item.schema(&name, field.as_deref()).map_err(|error| match error {
+        SchemaLookupError::UnknownItem => failure(unknown_item, None, &name),
         SchemaLookupError::UnknownField => failure("unknown_schema_field", None,
             "select a nonempty path to a declared object property; describe the enclosing field if it has several forms"),
     })?;

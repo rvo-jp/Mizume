@@ -143,12 +143,16 @@ fn c_abi_positions(schema: &mut Value) {
 }
 
 fn variant<'a>(schema: &'a mut Value, tag: &str, name: &str) -> &'a mut Value {
+    let index = variant_index(schema, tag, name).expect("known wire variant");
+    &mut schema["oneOf"][index]
+}
+
+fn variant_index(schema: &Value, tag: &str, name: &str) -> Option<usize> {
     schema["oneOf"]
-        .as_array_mut()
+        .as_array()
         .expect("tagged wire enum")
-        .iter_mut()
-        .find(|branch| branch["properties"][tag]["const"] == name)
-        .expect("known wire variant")
+        .iter()
+        .position(|branch| branch["properties"][tag]["const"] == name)
 }
 
 fn constrain_sha256(property: &mut Value) {
@@ -222,35 +226,38 @@ pub(in crate::agent) enum SchemaLookupError {
     UnknownField,
 }
 
-pub(in crate::agent) fn item_schema(
-    tag: &str,
-    name: &str,
-    field: Option<&[String]>,
-) -> Result<Value, SchemaLookupError> {
-    let schema = if tag == "kind" {
-        &edits()["$defs"]["Node"]
-    } else {
-        edits()
-    };
-    let mut shape = schema["oneOf"]
-        .as_array()
-        .expect("wire item variants")
-        .iter()
-        .find(|variant| variant["properties"][tag]["const"] == name)
-        .ok_or(SchemaLookupError::UnknownItem)?;
-    if let Some(field) = field {
-        if field.is_empty() {
-            return Err(SchemaLookupError::UnknownField);
+#[derive(Clone, Copy)]
+pub(in crate::agent) enum SchemaItem {
+    Node,
+    Edit,
+}
+
+impl SchemaItem {
+    pub(in crate::agent) fn schema(
+        self,
+        name: &str,
+        field: Option<&[String]>,
+    ) -> Result<Value, SchemaLookupError> {
+        let (schema, tag) = match self {
+            Self::Node => (&edits()["$defs"]["Node"], "kind"),
+            Self::Edit => (edits(), "op"),
+        };
+        let index = variant_index(schema, tag, name).ok_or(SchemaLookupError::UnknownItem)?;
+        let mut shape = &schema["oneOf"][index];
+        if let Some(field) = field {
+            if field.is_empty() {
+                return Err(SchemaLookupError::UnknownField);
+            }
+            for name in field {
+                shape = schema_property(shape, name).ok_or(SchemaLookupError::UnknownField)?;
+            }
         }
-        for name in field {
-            shape = schema_property(shape, name).ok_or(SchemaLookupError::UnknownField)?;
+        let mut result = shape.clone();
+        if result.is_object() {
+            attach_definitions(&mut result);
         }
+        Ok(result)
     }
-    let mut result = shape.clone();
-    if result.is_object() {
-        attach_definitions(&mut result);
-    }
-    Ok(result)
 }
 
 fn schema_property<'a>(mut schema: &'a Value, name: &str) -> Option<&'a Value> {
@@ -259,12 +266,11 @@ fn schema_property<'a>(mut schema: &'a Value, name: &str) -> Option<&'a Value> {
         if let Some(properties) = schema.get("properties") {
             return properties.get(name);
         }
-        if let Some(reference) = schema.get("$ref").and_then(Value::as_str) {
-            let key = reference.strip_prefix("#/$defs/")?;
+        if let Some(key) = definition_name(schema) {
             if !followed.insert(key) {
                 return None;
             }
-            schema = edits()["$defs"].get(key)?;
+            schema = wire_definition(key)?;
             continue;
         }
         // Nullable wrappers have one actual shape. A choice between shapes
@@ -284,18 +290,23 @@ pub(super) fn reference(name: &str) -> Value {
     json!({"$ref":format!("#/$defs/{name}")})
 }
 
+fn definition_name(schema: &Value) -> Option<&str> {
+    schema.get("$ref")?.as_str()?.strip_prefix("#/$defs/")
+}
+
+fn wire_definition(name: &str) -> Option<&'static Value> {
+    edits()["$defs"].get(name)
+}
+
 pub(super) fn attach_definitions(schema: &mut Value) {
     fn collect(value: &Value, definitions: &mut Map<String, Value>) {
         match value {
             Value::Object(properties) => {
-                if let Some(name) = properties
-                    .get("$ref")
-                    .and_then(Value::as_str)
-                    .and_then(|path| path.strip_prefix("#/$defs/"))
+                if let Some(name) = definition_name(value)
                     && !definitions.contains_key(name)
                 {
-                    let definition = &edits()["$defs"][name];
-                    assert!(!definition.is_null(), "missing schema definition {name}");
+                    let definition = wire_definition(name)
+                        .unwrap_or_else(|| panic!("missing schema definition {name}"));
                     definitions.insert(name.to_owned(), definition.clone());
                     collect(definition, definitions);
                 }
