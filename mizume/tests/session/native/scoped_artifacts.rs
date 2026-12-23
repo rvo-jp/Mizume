@@ -220,18 +220,31 @@ fn scoped_artifacts_stage_large_content_and_deny_reads_after_a_failed_build() {
         "source":read_source,"offset":copy_offset,"length":copy_length}));
     let append = session.insert(json!({"kind":"block","statements":[prefix,copy,suffix]}));
     let appended = session.insert(json!({"kind":"i32","value":0}));
-    let function = |params| {
-        json!({"kind":"function","name":"decorate","params":params,
-        "body":append,"result":appended,"returns":"i32"})
-    };
-    let formatter = session.insert(function(vec![writer.clone(), reader.clone()]));
-    session.insert(
-        json!({"kind":"module","name":"formatting","functions":[formatter],"exports":[formatter]}),
+    let formatter = session.insert(
+        json!({"kind":"function","name":"decorate","params":[writer,reader],
+        "body":append,"result":appended,"returns":"i32"}),
     );
+    let public_sink =
+        session.insert(json!({"kind":"parameter","name":"output","ty":"artifact_output"}));
+    let public_source =
+        session.insert(json!({"kind":"parameter","name":"input","ty":"artifact_view"}));
+    let onward_sink =
+        session.insert(json!({"kind":"artifact_borrow","artifact":public_sink,"writable":true}));
+    let onward_source = session.insert(json!({"kind":"read","binding":public_source}));
+    let onward_call = session
+        .insert(json!({"kind":"call","function":formatter,"args":[onward_sink,onward_source]}));
+    let onward_body = session.insert(json!({"kind":"block","statements":[]}));
+    let export = |params| {
+        json!({"kind":"function","name":"format","params":params,
+        "body":onward_body,"result":onward_call,"returns":"i32"})
+    };
+    let public_formatter = session.insert(export(vec![public_sink.clone(), public_source.clone()]));
+    session.insert(json!({"kind":"module","name":"formatting","functions":[formatter,public_formatter],"exports":[public_formatter]}));
     let source = session.insert(json!({"kind":"artifact_borrow","artifact":placeholder}));
     let sink =
         session.insert(json!({"kind":"artifact_borrow","artifact":replacement,"writable":true}));
-    let call = session.insert(json!({"kind":"call","function":formatter,"args":[sink,source]}));
+    let call =
+        session.insert(json!({"kind":"call","function":public_formatter,"args":[sink,source]}));
     let format = session.insert(json!({"kind":"discard","value":call}));
     let assemble = session.insert(json!({"kind":"block","statements":[format]}));
     let written = session.insert(json!({"kind":"parameter","name":"written","ty":"size"}));
@@ -271,14 +284,26 @@ fn scoped_artifacts_stage_large_content_and_deny_reads_after_a_failed_build() {
     let other = session.insert(json!({"kind":"parameter","name":"other","ty":"artifact_output"}));
     let alias =
         session.insert(json!({"kind":"artifact_borrow","artifact":replacement,"writable":true}));
-    session.ok(json!({"op":"replace","id":formatter,"node":function(vec![writer,reader,other])}));
+    session.ok(json!({"op":"replace","id":public_formatter,
+        "node":export(vec![public_sink.clone(),public_source.clone(),other])}));
     session.ok(
-        json!({"op":"replace","id":call,"node":{"kind":"call","function":formatter,
+        json!({"op":"replace","id":call,"node":{"kind":"call","function":public_formatter,
         "args":[sink,source,alias]}}),
     );
     let rejected = session.ask(json!({"op":"commit"}));
     assert!(
         diagnostic(&rejected, "aliased_artifact_outputs"),
+        "{rejected}"
+    );
+    session.ok(json!({"op":"rollback"}));
+
+    session.ok(json!({"op":"begin","revision":4}));
+    session.ok(json!({"op":"replace","id":public_formatter,"node":{
+        "kind":"function","name":"format","params":[public_sink,public_source],
+        "body":onward_body,"result":onward_sink,"returns":"artifact_output"}}));
+    let rejected = session.ask(json!({"op":"commit"}));
+    assert!(
+        diagnostic(&rejected, "escaping_artifact_output"),
         "{rejected}"
     );
     session.ok(json!({"op":"rollback"}));
