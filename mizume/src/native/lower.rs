@@ -1,3 +1,4 @@
+mod arrays;
 mod file_folds;
 mod sha256;
 pub(super) mod sums;
@@ -872,13 +873,8 @@ impl<'a> Function<'a> {
                     };
                     self.store(binding, value, ty);
                 }
-                Node::Array {
-                    ref elements,
-                    repeat,
-                    inline,
-                    ..
-                } => {
-                    self.declare_array(id, elements, repeat, inline);
+                Node::Array { .. } => {
+                    self.declare_array(id);
                 }
                 Node::StoreElement {
                     array,
@@ -1577,115 +1573,6 @@ relative_file_done_{id}:"#
             "  call void @mizume_bytes_save_checked(ptr %bytes_{id}, ptr %file_destination_{id}, ptr {protected_array}, i64 {count}, i32 {regular_destination})"
         )
         .unwrap();
-    }
-
-    fn array_layout(&self, id: Id) -> (Cow<'static, str>, usize) {
-        let Node::Array {
-            ty,
-            elements,
-            repeat,
-            ..
-        } = &self.graph.nodes[&id]
-        else {
-            unreachable!("array bindings were validated")
-        };
-        (
-            llvm_type(*ty),
-            repeat.map_or(elements.len(), |count| count as usize),
-        )
-    }
-
-    fn declare_array(&mut self, id: Id, elements: &[Id], repeat: Option<u32>, inline: bool) {
-        let (ty, length) = self.array_layout(id);
-        let allocation = length.max(1);
-        if inline {
-            writeln!(self.allocas, "  %data_{id} = alloca [{allocation} x {ty}]").unwrap();
-        } else {
-            self.arrays.push(id);
-            // The slot belongs to this function activation. A declaration reached
-            // again in a loop resets its values and reuses the same allocation.
-            writeln!(
-                self.allocas,
-                "  %array_{id} = alloca ptr\n  store ptr null, ptr %array_{id}"
-            )
-            .unwrap();
-            writeln!(
-                self.body,
-                r#"  %old_array_{id} = load ptr, ptr %array_{id}
-  %need_array_{id} = icmp eq ptr %old_array_{id}, null
-  br i1 %need_array_{id}, label %allocate_{id}, label %initialize_{id}
-allocate_{id}:
-  %extent_{id} = getelementptr [{allocation} x {ty}], ptr null, i64 1
-  %bytes_{id} = ptrtoint ptr %extent_{id} to i64
-  %allocation_{id} = call ptr @malloc(i64 %bytes_{id})
-  %allocated_{id} = icmp ne ptr %allocation_{id}, null
-  br i1 %allocated_{id}, label %remember_{id}, label %allocation_failure
-remember_{id}:
-  store ptr %allocation_{id}, ptr %array_{id}
-  br label %initialize_{id}
-initialize_{id}:
-  %data_{id} = load ptr, ptr %array_{id}"#
-            )
-            .unwrap();
-        }
-        if repeat.is_some() {
-            let value = self.expression(elements[0]);
-            if length > 0 {
-                writeln!(
-                    self.body,
-                    r#"  br label %fill_start_{id}
-fill_start_{id}:
-  br label %fill_{id}
-fill_{id}:
-  %at_{id} = phi i64 [ 0, %fill_start_{id} ], [ %next_{id}, %fill_{id} ]
-  %cell_{id} = getelementptr inbounds {ty}, ptr %data_{id}, i64 %at_{id}
-  store {ty} {value}, ptr %cell_{id}
-  %next_{id} = add nuw i64 %at_{id}, 1
-  %filled_{id} = icmp eq i64 %next_{id}, {length}
-  br i1 %filled_{id}, label %fill_done_{id}, label %fill_{id}
-fill_done_{id}:"#
-                )
-                .unwrap();
-            }
-            return;
-        }
-        for (index, &element) in elements.iter().enumerate() {
-            let value = self.expression(element);
-            writeln!(
-                self.body,
-                "  %init_{id}_{index} = getelementptr inbounds [{length} x {ty}], ptr %data_{id}, i64 0, i64 {index}\n  store {ty} {value}, ptr %init_{id}_{index}"
-            )
-            .unwrap();
-        }
-    }
-
-    fn checked_element(
-        &mut self,
-        id: Id,
-        array: Id,
-        index: Id,
-        absent: Option<&str>,
-    ) -> Cow<'static, str> {
-        let (ty, length) = self.array_layout(array);
-        let index = self.expression(index);
-        self.checks_bounds |= absent.is_none();
-        let absent = absent.unwrap_or("bounds_failure");
-        writeln!(
-            self.body,
-            r#"  %in_bounds_{id} = icmp ult i32 {index}, {length}
-  br i1 %in_bounds_{id}, label %index_{id}, label %{absent}
-index_{id}:"#
-        )
-        .unwrap();
-        let base = if matches!(self.graph.nodes[&array], Node::Array { inline: true, .. }) {
-            format!("%data_{array}")
-        } else {
-            writeln!(self.body, "  %base_{id} = load ptr, ptr %array_{array}").unwrap();
-            format!("%base_{id}")
-        };
-        writeln!(self.body,
-            "  %offset_{id} = zext i32 {index} to i64\n  %element_{id} = getelementptr inbounds [{length} x {ty}], ptr {base}, i64 0, i64 %offset_{id}").unwrap();
-        ty
     }
 
     fn finish(&mut self, returns: Type, result: &str) {
@@ -2720,7 +2607,7 @@ load_done_{id}:
                     writeln!(self.body, "  %v_{id} = load {ty}, ptr %element_{id}").unwrap();
                 }
             }
-            Node::ArrayLen { array } => return self.array_layout(*array).1.to_string(),
+            Node::ArrayLen { array } => return self.array_length(*array),
             Node::ByteLen { buffer } => {
                 self.load_buffer(id, *buffer);
                 writeln!(

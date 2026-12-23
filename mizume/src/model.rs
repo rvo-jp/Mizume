@@ -2079,6 +2079,26 @@ pub(crate) enum PathPolicySource {
     },
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(untagged, deny_unknown_fields)]
+pub(crate) enum ArrayRepeat {
+    Fixed(#[schemars(range(max = i32::MAX))] u32),
+    Bounded {
+        length: Id,
+        #[schemars(range(max = i32::MAX))]
+        max: u32,
+    },
+}
+
+impl ArrayRepeat {
+    pub(crate) fn capacity(self) -> u32 {
+        match self {
+            Self::Fixed(count) => count,
+            Self::Bounded { max, .. } => max,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum Node {
@@ -2241,8 +2261,7 @@ pub(crate) enum Node {
         ty: Type,
         elements: Vec<Id>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[schemars(range(max = i32::MAX))]
-        repeat: Option<u32>,
+        repeat: Option<ArrayRepeat>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         inline: bool,
     },
@@ -3139,7 +3158,15 @@ macro_rules! node_edges {
                 $reference!(binding, Binding);
                 $child!(value, Expression);
             }
-            Node::Array { elements, ty, .. } => {
+            Node::Array {
+                elements,
+                ty,
+                repeat,
+                ..
+            } => {
+                if let Some(ArrayRepeat::Bounded { length, .. }) = repeat {
+                    $child!(length, Expression);
+                }
                 for element in elements {
                     $child!(element, Expression);
                 }

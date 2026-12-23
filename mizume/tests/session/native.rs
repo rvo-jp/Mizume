@@ -1221,6 +1221,118 @@ fn repeated_array_initializers_execute_once_and_keep_index_bounds() {
 }
 
 #[test]
+fn runtime_array_redeclarations_use_the_current_checked_length() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = Session::open(&temp.path().join("bounded-array.spg.json"));
+    session.ok(json!({"op":"begin","revision":0}));
+
+    let marker = session.insert(json!({"kind":"byte_buffer","name":"marker"}));
+    let mark = session.insert(json!({"kind":"append_text","buffer":marker,"text":"I"}));
+    let show = session.insert(json!({"kind":"write_stream","buffer":marker,"stream":"stderr"}));
+    let initializer = session.insert(json!({"kind":"block","statements":[marker,mark,show]}));
+    let initial = session.insert(json!({"kind":"i64","value":"9007199254740993"}));
+    let initialize = session.insert(json!({"kind":"function","name":"initialize","params":[],
+        "body":initializer,"returns":"i64","result":initial}));
+
+    let first = session.insert(json!({"kind":"parameter","name":"first","ty":"i32"}));
+    let requested = session.insert(json!({"kind":"read","binding":first}));
+    let again = session.insert(json!({"kind":"read","binding":first}));
+    let zero = session.insert(json!({"kind":"i32","value":0}));
+    let increment = session.insert(json!({"kind":"i32","value":1}));
+    let grown = session.insert(json!({"kind":"binary","op":"add","left":again,"right":increment}));
+    let end_length = session.insert(json!({"kind":"i32","value":1}));
+    let schedule = session.insert(
+        json!({"kind":"array","name":"lengths","ty":"i32","inline":true,
+        "elements":[requested,zero,grown,end_length]}),
+    );
+    let index = session.insert(json!({"kind":"parameter","name":"index","ty":"size"}));
+    let position = session.insert(json!({"kind":"read","binding":index}));
+    let current = session.insert(json!({"kind":"size_low_i32","value":position}));
+    let extent = session.insert(json!({"kind":"load_element","array":schedule,"index":current}));
+    let fill = session.insert(json!({"kind":"call","function":initialize,"args":[]}));
+    let declaration = |inline| {
+        json!({"kind":"array","name":"values","ty":"i64",
+        "elements":[fill],"repeat":{"length":extent,"max":5},"inline":inline})
+    };
+    let values = session.insert(declaration(false));
+
+    let output = session.insert(json!({"kind":"byte_buffer","name":"report"}));
+    let length = session.insert(json!({"kind":"array_len","array":values}));
+    let head = session.insert(json!({"kind":"i32","value":0}));
+    let none = session.insert(json!({"kind":"i64","value":-1}));
+    let observed =
+        session.insert(json!({"kind":"load_element","array":values,"index":head,"otherwise":none}));
+    let length_field = session.insert(json!({"kind":"record_field","name":"length","ty":"i32"}));
+    let head_field = session.insert(json!({"kind":"record_field","name":"head","ty":"i64"}));
+    let record = session.insert(
+        json!({"kind":"record_type","name":"array_view","fields":[length_field,head_field]}),
+    );
+    let view = session.insert(json!({"kind":"record_value","record":record,"fields":[
+        {"field":length_field,"value":length},{"field":head_field,"value":observed}
+    ]}));
+    let report = session.insert(json!({"kind":"append_json_line","buffer":output,"record":view}));
+    let target = session.insert(json!({"kind":"i32","value":0}));
+    let changed = session.insert(json!({"kind":"i64","value":42}));
+    let write = session.insert(json!({"kind":"store_element","array":values,"index":target,
+        "value":changed,"status":null}));
+    let empty = session.insert(json!({"kind":"i32","value":0}));
+    let actual_length = session.insert(json!({"kind":"array_len","array":values}));
+    let has_cell = session
+        .insert(json!({"kind":"binary","op":"less_than","left":empty,"right":actual_length}));
+    let modify = session.insert(json!({"kind":"block","statements":[write]}));
+    let skip = session.insert(json!({"kind":"block","statements":[]}));
+    let change_if_nonempty = session.insert(json!({"kind":"if","condition":has_cell,
+        "then_block":modify,"else_block":skip}));
+    let iteration =
+        session.insert(json!({"kind":"block","statements":[values,report,change_if_nonempty]}));
+    let start = session.insert(json!({"kind":"size","value":0}));
+    let count = session.insert(json!({"kind":"array_len","array":schedule}));
+    let end = session.insert(json!({"kind":"size_from_u32","value":count}));
+    let iterations = session
+        .insert(json!({"kind":"for_range","index":index,"start":start,"end":end,"body":iteration}));
+    let publish = session.insert(json!({"kind":"write_stream","buffer":output,"stream":"stdout"}));
+    let body =
+        session.insert(json!({"kind":"block","statements":[schedule,output,iterations,publish]}));
+    let success = session.insert(json!({"kind":"i32","value":0}));
+    let entry = session.insert(json!({"kind":"function","name":"measure","params":[first],
+        "body":body,"returns":"i32","result":success}));
+    session.ok(json!({"op":"set_entry","entry":entry}));
+    session.ok(json!({"op":"commit"}));
+
+    for (inline, name) in [(false, "heap"), (true, "inline")] {
+        if inline {
+            session.ok(json!({"op":"begin","revision":1}));
+            session.ok(json!({"op":"replace","id":values,"node":declaration(true)}));
+            session.ok(json!({"op":"commit"}));
+        }
+        let binary = temp.path().join(name);
+        session.ok(json!({"op":"compile","output":binary}));
+        for (count, code, stderr, stdout) in [
+            (
+                "3",
+                0,
+                "IIII",
+                concat!(
+                    "{\"length\":3,\"head\":9007199254740993}\n",
+                    "{\"length\":0,\"head\":-1}\n",
+                    "{\"length\":4,\"head\":9007199254740993}\n",
+                    "{\"length\":1,\"head\":9007199254740993}\n"
+                ),
+            ),
+            ("-1", 65, "", ""),
+            ("5", 65, "II", ""),
+        ] {
+            let output = Command::new(&binary).arg(count).output().unwrap();
+            assert_eq!(output.status.code(), Some(code), "{name}: {output:?}");
+            assert_eq!(output.stderr, stderr.as_bytes(), "{name} with {count}");
+            assert_eq!(output.stdout, stdout.as_bytes(), "{name} with {count}");
+        }
+    }
+    session.close();
+}
+
+#[test]
 fn repeated_file_fixtures_round_trip_and_share_native_runs_by_bytes() {
     let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();

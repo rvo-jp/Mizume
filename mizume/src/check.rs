@@ -19,7 +19,7 @@ use crate::effects::{
     self, EffectIndex, PendingFileEffects, check_requirements as check_file_effect_requirements,
 };
 use crate::model::{
-    ApprovedPostcondition, ArchivePin, BYTE_LIMIT, CAbiType, CArgument, CBufferResult,
+    ApprovedPostcondition, ArchivePin, ArrayRepeat, BYTE_LIMIT, CAbiType, CArgument, CBufferResult,
     CLengthEncoding, CResourceBorrow, CSignature, CSignatureRef, Delegation, FORMAT, FileEffect,
     FileEffectPolicy, FilePermission, FileReadLimit, Graph, Id, Input, LineIndexKind, Literal,
     MAX_PROTECTED_INPUTS, Membership, Node, PairedLineOrder, PairedLineOutcome, PredicatePin,
@@ -2665,13 +2665,16 @@ impl Checker<'_> {
                     inline,
                 } => {
                     self.name(statement, name);
-                    let inline_size = self.layouts.array_element_bytes(*ty).filter(|_| *inline);
-                    if !matches!(ty, Type::I32 | Type::Bool) && inline_size.is_none() {
+                    let element_size = self.layouts.array_element_bytes(*ty);
+                    if element_size.is_none() {
                         self.analysis.error(
                             "invalid_array_type",
                             statement,
-                            "use an owned scalar, record or sum for a fixed inline array",
+                            "use a copyable owned scalar, record or sum",
                         );
+                    }
+                    if let Some(ArrayRepeat::Bounded { length, .. }) = repeat {
+                        self.expect(*length, Type::I32, scope);
                     }
                     if repeat.is_some() && elements.len() != 1 {
                         self.analysis.error(
@@ -2680,8 +2683,9 @@ impl Checker<'_> {
                             "a repeated array needs exactly one initializer expression",
                         );
                     }
-                    let length = repeat.map_or(elements.len(), |count| count as usize);
-                    if i32::try_from(length).is_err() {
+                    let capacity =
+                        repeat.map_or(elements.len(), |repeat| repeat.capacity() as usize);
+                    if i32::try_from(capacity).is_err() {
                         self.analysis.error(
                             "array_too_long",
                             statement,
@@ -2690,7 +2694,7 @@ impl Checker<'_> {
                     }
                     if *inline {
                         scope.inline_array_elements =
-                            scope.inline_array_elements.saturating_add(length.max(1));
+                            scope.inline_array_elements.saturating_add(capacity.max(1));
                         if scope.inline_array_elements > MAX_INLINE_ARRAY_ELEMENTS {
                             self.analysis.error(
                                 "inline_array_limit",
@@ -2699,8 +2703,8 @@ impl Checker<'_> {
                             );
                         }
                     }
-                    if let Some(bytes) = inline_size {
-                        let capacity = length.max(1).saturating_mul(bytes);
+                    if let Some(bytes) = element_size.filter(|_| *inline) {
+                        let capacity = capacity.max(1).saturating_mul(bytes);
                         scope.inline_array_bytes =
                             scope.inline_array_bytes.saturating_add(capacity);
                         if scope.inline_array_bytes > MAX_INLINE_ARRAY_BYTES {

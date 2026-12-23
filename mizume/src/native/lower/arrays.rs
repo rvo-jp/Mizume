@@ -1,0 +1,195 @@
+//! Resolve local array extents and keep capacity and addresses private to lowering.
+use super::{Function, llvm_type};
+use crate::model::{ArrayRepeat, Graph, Id, Node};
+use std::{borrow::Cow, fmt::Write};
+
+struct Layout {
+    element: Cow<'static, str>,
+    capacity: usize,
+    inline: bool,
+    dynamic: bool,
+}
+
+impl Layout {
+    fn of(graph: &Graph, id: Id) -> Self {
+        let Node::Array {
+            ty,
+            elements,
+            repeat,
+            inline,
+            ..
+        } = &graph.nodes[&id]
+        else {
+            unreachable!("array bindings were validated");
+        };
+        Self {
+            element: llvm_type(*ty),
+            capacity: repeat.map_or(elements.len(), |repeat| repeat.capacity() as usize),
+            inline: *inline,
+            dynamic: matches!(repeat, Some(ArrayRepeat::Bounded { .. })),
+        }
+    }
+
+    fn length(&self, id: Id) -> String {
+        if self.dynamic {
+            format!("%length_{id}")
+        } else {
+            self.capacity.to_string()
+        }
+    }
+}
+
+impl Function<'_> {
+    pub(super) fn declare_array(&mut self, id: Id) {
+        let Node::Array {
+            elements, repeat, ..
+        } = &self.graph.nodes[&id]
+        else {
+            unreachable!("array declarations were validated");
+        };
+        let layout = Layout::of(self.graph, id);
+        if let Some(ArrayRepeat::Bounded { length, max }) = *repeat {
+            let requested = self.expression(length);
+            self.checks_bounds = true;
+            writeln!(
+                self.body,
+                r#"  %length_{id} = add i32 {requested}, 0
+  %length_fits_{id} = icmp ule i32 %length_{id}, {max}
+  br i1 %length_fits_{id}, label %sized_{id}, label %bounds_failure
+sized_{id}:"#
+            )
+            .unwrap();
+        }
+        let ty = &layout.element;
+        if layout.inline {
+            let capacity = layout.capacity.max(1);
+            writeln!(self.allocas, "  %data_{id} = alloca [{capacity} x {ty}]").unwrap();
+        } else {
+            self.reserve_array(id, &layout);
+        }
+
+        if repeat.is_some() {
+            let value = self.expression(elements[0]);
+            let length = layout.length(id);
+            writeln!(
+                self.body,
+                r#"  br label %fill_start_{id}
+fill_start_{id}:
+  %has_elements_{id} = icmp ne i32 {length}, 0
+  br i1 %has_elements_{id}, label %fill_{id}, label %fill_done_{id}
+fill_{id}:
+  %at_{id} = phi i32 [ 0, %fill_start_{id} ], [ %next_{id}, %fill_{id} ]
+  %cell_{id} = getelementptr inbounds {ty}, ptr %data_{id}, i32 %at_{id}
+  store {ty} {value}, ptr %cell_{id}
+  %next_{id} = add nuw nsw i32 %at_{id}, 1
+  %filled_{id} = icmp eq i32 %next_{id}, {length}
+  br i1 %filled_{id}, label %fill_done_{id}, label %fill_{id}
+fill_done_{id}:"#
+            )
+            .unwrap();
+            return;
+        }
+        for (index, &element) in elements.iter().enumerate() {
+            let value = self.expression(element);
+            writeln!(
+                self.body,
+                "  %init_{id}_{index} = getelementptr inbounds {ty}, ptr %data_{id}, i64 {index}\n  store {ty} {value}, ptr %init_{id}_{index}"
+            ).unwrap();
+        }
+    }
+
+    fn reserve_array(&mut self, id: Id, layout: &Layout) {
+        self.arrays.push(id);
+        // Storage belongs to this activation, including across redeclarations in a loop.
+        writeln!(
+            self.allocas,
+            "  %array_{id} = alloca ptr\n  store ptr null, ptr %array_{id}"
+        )
+        .unwrap();
+        let ty = &layout.element;
+        writeln!(self.body, "  %old_array_{id} = load ptr, ptr %array_{id}").unwrap();
+        let (capacity, retire, remember) = if layout.dynamic {
+            writeln!(
+                self.allocas,
+                "  %array_capacity_{id} = alloca i32\n  store i32 0, ptr %array_capacity_{id}"
+            )
+            .unwrap();
+            writeln!(
+                self.body,
+                "  %old_capacity_{id} = load i32, ptr %array_capacity_{id}\n  %need_array_{id} = icmp ugt i32 %length_{id}, %old_capacity_{id}"
+            ).unwrap();
+            (
+                format!("%length_{id}"),
+                format!(
+                    "  call void @free(ptr %old_array_{id})\n  store ptr null, ptr %array_{id}\n"
+                ),
+                format!("  store i32 %length_{id}, ptr %array_capacity_{id}\n"),
+            )
+        } else {
+            writeln!(
+                self.body,
+                "  %need_array_{id} = icmp eq ptr %old_array_{id}, null"
+            )
+            .unwrap();
+            (
+                layout.capacity.max(1).to_string(),
+                String::new(),
+                String::new(),
+            )
+        };
+        writeln!(
+            self.body,
+            r#"  br i1 %need_array_{id}, label %allocate_{id}, label %initialize_{id}
+allocate_{id}:
+{retire}  %extent_{id} = getelementptr {ty}, ptr null, i32 {capacity}
+  %bytes_{id} = ptrtoint ptr %extent_{id} to i64
+  %allocation_{id} = call ptr @malloc(i64 %bytes_{id})
+  %allocated_{id} = icmp ne ptr %allocation_{id}, null
+  br i1 %allocated_{id}, label %remember_{id}, label %allocation_failure
+remember_{id}:
+  store ptr %allocation_{id}, ptr %array_{id}
+{remember}  br label %initialize_{id}
+initialize_{id}:
+  %data_{id} = load ptr, ptr %array_{id}"#
+        )
+        .unwrap();
+    }
+
+    pub(super) fn array_length(&self, id: Id) -> String {
+        Layout::of(self.graph, id).length(id)
+    }
+
+    pub(super) fn checked_element(
+        &mut self,
+        id: Id,
+        array: Id,
+        index: Id,
+        absent: Option<&str>,
+    ) -> Cow<'static, str> {
+        let layout = Layout::of(self.graph, array);
+        let length = layout.length(array);
+        let index = self.expression(index);
+        self.checks_bounds |= absent.is_none();
+        let absent = absent.unwrap_or("bounds_failure");
+        writeln!(
+            self.body,
+            r#"  %in_bounds_{id} = icmp ult i32 {index}, {length}
+  br i1 %in_bounds_{id}, label %index_{id}, label %{absent}
+index_{id}:"#
+        )
+        .unwrap();
+        let base = if layout.inline {
+            format!("%data_{array}")
+        } else {
+            writeln!(self.body, "  %base_{id} = load ptr, ptr %array_{array}").unwrap();
+            format!("%base_{id}")
+        };
+        let ty = layout.element;
+        writeln!(
+            self.body,
+            "  %element_{id} = getelementptr inbounds {ty}, ptr {base}, i32 {index}"
+        )
+        .unwrap();
+        ty
+    }
+}
