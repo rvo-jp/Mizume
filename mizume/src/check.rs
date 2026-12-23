@@ -1125,7 +1125,7 @@ impl<'a> Buildable<'a> {
             || effects.effect(self.entry, FileEffect::Write).is_some()
             || self
                 .nodes()
-                .any(|(_, node)| matches!(node, Node::AppendArtifact { .. }))
+                .any(|(_, node)| matches!(node, Node::WithArtifact { .. }))
             || self
                 .transactional_output
                 .as_ref()
@@ -2292,6 +2292,13 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             {
                 analysis.error("escaping_array_view", child, "borrow a local array directly as a call argument");
             }
+            Some(Node::ArtifactBorrow { .. }) if role == Role::Expression && !(
+                matches!(parent, Node::Call { .. })
+                || matches!(parent, Node::WithFileInput { artifact: Some(source), .. }
+                    | Node::AppendArtifactRange { source, .. } if *source == child)
+            ) => {
+                analysis.error("escaping_artifact_view", child, "lend a sealed artifact to a call or a checked file operation");
+            }
             Some(node) if node.role() == role => pending.push((child, depth + 1)),
             Some(_) => analysis.error(
                 "wrong_child_kind",
@@ -2966,14 +2973,19 @@ impl Checker<'_> {
                     self.expect(*view, Type::ByteView, scope);
                 }
                 Node::AppendArtifact { artifact, view } => {
-                    if !matches!(scope.bindings.get(artifact), Some(Binding::ArtifactWriter)) {
-                        self.analysis.error(
-                            "invalid_artifact_writer",
-                            statement,
-                            "append only within the selected artifact's build block",
-                        );
-                    }
+                    self.expect_artifact_writer(statement, *artifact, scope);
                     self.expect(*view, Type::ByteView, scope);
+                }
+                Node::AppendArtifactRange {
+                    artifact,
+                    source,
+                    offset,
+                    length,
+                } => {
+                    self.expect_artifact_writer(statement, *artifact, scope);
+                    self.expect(*source, Type::ArtifactView, scope);
+                    self.expect(*offset, Type::Size, scope);
+                    self.expect(*length, Type::Size, scope);
                 }
                 Node::SubmitArtifact { artifact } => {
                     if !matches!(scope.bindings.get(artifact), Some(Binding::ArtifactReader)) {
@@ -3417,6 +3429,16 @@ impl Checker<'_> {
                 self.out_of_scope(at, buffer);
                 None
             }
+        }
+    }
+
+    fn expect_artifact_writer(&mut self, at: Id, artifact: Id, scope: &Scope) {
+        if !matches!(scope.bindings.get(&artifact), Some(Binding::ArtifactWriter)) {
+            self.analysis.error(
+                "invalid_artifact_writer",
+                at,
+                "append to a private artifact within its build block",
+            );
         }
     }
 
@@ -4678,6 +4700,18 @@ impl Checker<'_> {
                     "borrow directly for a typed call parameter",
                 );
                 None
+            }
+            Node::ArtifactBorrow { artifact } => {
+                if matches!(scope.bindings.get(artifact), Some(Binding::ArtifactReader)) {
+                    Some(Type::ArtifactView)
+                } else {
+                    self.analysis.error(
+                        "invalid_artifact_reader",
+                        id,
+                        "borrow a sealed artifact within its read block",
+                    );
+                    None
+                }
             }
             Node::ByteAt { buffer, index } => {
                 self.expect(*index, Type::I32, scope);

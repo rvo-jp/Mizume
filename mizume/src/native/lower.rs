@@ -523,6 +523,7 @@ pub(crate) fn functions<'a>(
         module.push_str(concat!(
             "declare ptr @mizume_artifact_new(i64, ptr)\n",
             "declare void @mizume_artifact_append(ptr, ptr, i64)\n",
+            "declare void @mizume_artifact_append_range(ptr, i32, ptr, i64, i64, i64)\n",
             "declare i32 @mizume_artifact_finish(ptr, ptr, ptr)\n",
             "declare void @mizume_artifact_drop(ptr)\n",
             "declare void @mizume_artifact_submit(ptr)\n",
@@ -990,6 +991,14 @@ store_done_{id}:"#
                     .unwrap();
                 }
                 Node::AppendArtifact { artifact, view } => self.append_artifact(id, artifact, view),
+                Node::AppendArtifactRange {
+                    artifact,
+                    source,
+                    offset,
+                    length,
+                } => {
+                    self.append_artifact_range(id, artifact, source, offset, length);
+                }
                 Node::SubmitArtifact { artifact } => {
                     writeln!(
                         self.body,
@@ -2661,6 +2670,7 @@ load_done_{id}:
             }
             Node::ArrayLen { array } => return self.array_length(*array, id),
             Node::ArrayBorrow { array, .. } => self.array_borrow(id, *array),
+            Node::ArtifactBorrow { artifact } => self.artifact_borrow(id, *artifact),
             Node::ByteLen { buffer } => {
                 self.load_buffer(id, *buffer);
                 writeln!(

@@ -659,6 +659,40 @@ static void charge_budget(struct read_budget *budget, size_t consumed) {
     }
 }
 
+static ssize_t read_at(int fd, unsigned char *buffer, size_t length, uint64_t offset) {
+    ssize_t count;
+    do {
+        count = pread(fd, buffer, length, (off_t)offset);
+    } while (count < 0 && errno == EINTR);
+    return count;
+}
+
+void mizume_artifact_append_range(struct scoped_artifact *artifact, int fd, struct read_budget *budget,
+                                  uint64_t extent, uint64_t offset, uint64_t length) {
+    if (artifact->status != 0) {
+        return;
+    }
+    if (extent > INT64_MAX || offset > extent || length > extent - offset
+        || length > artifact->max_bytes - artifact->length
+        || (budget != NULL && length > available_budget(budget, INT64_MAX))) {
+        artifact->status = bad_data;
+        return;
+    }
+    unsigned char window[32768];
+    while (length != 0 && artifact->status == 0) {
+        const size_t chunk = length < sizeof window ? (size_t)length : sizeof window;
+        const ssize_t count = read_at(fd, window, chunk, offset);
+        if (count <= 0) {
+            artifact->status = io_error;
+            return;
+        }
+        charge_budget(budget, (size_t)count);
+        mizume_artifact_append(artifact, window, (size_t)count);
+        offset += (size_t)count;
+        length -= (size_t)count;
+    }
+}
+
 static int read_file(struct bytes *buffer, const char *path, struct read_budget *budget, int *missing) {
     int fd;
     const size_t limit = available_budget(budget, byte_limit);
@@ -792,11 +826,8 @@ struct bytes *mizume_bytes_range(struct bytes *old, int fd, struct read_budget *
         mizume_abort(status);
     }
     while (buffer->len < length) {
-        const ssize_t count = pread(fd, buffer->data + buffer->len, (size_t)length - buffer->len,
-                                    (off_t)(offset + buffer->len));
-        if (count < 0 && errno == EINTR) {
-            continue;
-        }
+        const ssize_t count = read_at(fd, buffer->data + buffer->len,
+                                      (size_t)length - buffer->len, offset + buffer->len);
         if (count <= 0) {
             mizume_abort(io_error);
         }

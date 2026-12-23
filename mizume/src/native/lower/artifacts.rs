@@ -1,8 +1,22 @@
-use super::Function;
-use crate::model::{Id, Node};
+use super::{Function, llvm_type};
+use crate::model::{Id, Node, Type};
 use std::fmt::Write;
 
 impl Function<'_> {
+    pub(super) fn artifact_borrow(&mut self, id: Id, artifact: Id) {
+        let Node::WithArtifact { extent, .. } = self.graph.nodes[&artifact] else {
+            unreachable!("checked artifact reader");
+        };
+        let ty = llvm_type(Type::ArtifactView);
+        writeln!(
+            self.body,
+            r#"  %loan_fd_{id} = insertvalue {ty} poison, i32 %range_fd_{artifact}, 0
+  %loan_extent_{id} = insertvalue {ty} %loan_fd_{id}, i64 %param_{extent}, 1
+  %v_{id} = insertvalue {ty} %loan_extent_{id}, ptr null, 2"#
+        )
+        .unwrap();
+    }
+
     pub(super) fn with_artifact(&mut self, id: Id) {
         let Node::WithArtifact {
             max_bytes,
@@ -53,5 +67,23 @@ artifact_failure_{id}:
         writeln!(self.body, r#"  %artifact_data_{id} = extractvalue {{ ptr, i64 }} {source}, 0
   %artifact_length_{id} = extractvalue {{ ptr, i64 }} {source}, 1
   call void @mizume_artifact_append(ptr %artifact_{artifact}, ptr %artifact_data_{id}, i64 %artifact_length_{id})"#).unwrap();
+    }
+
+    pub(super) fn append_artifact_range(
+        &mut self,
+        id: Id,
+        artifact: Id,
+        source: Id,
+        offset: Id,
+        length: Id,
+    ) {
+        let source = self.expression(source);
+        let offset = self.expression(offset);
+        let length = self.expression(length);
+        let ty = llvm_type(Type::ArtifactView);
+        writeln!(self.body, r#"  %copy_fd_{id} = extractvalue {ty} {source}, 0
+  %copy_extent_{id} = extractvalue {ty} {source}, 1
+  %copy_budget_{id} = extractvalue {ty} {source}, 2
+  call void @mizume_artifact_append_range(ptr %artifact_{artifact}, i32 %copy_fd_{id}, ptr %copy_budget_{id}, i64 %copy_extent_{id}, i64 {offset}, i64 {length})"#).unwrap();
     }
 }

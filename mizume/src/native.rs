@@ -690,6 +690,7 @@ fn executable_reserved_symbols(
             "mizume_range_close",
             "mizume_artifact_new",
             "mizume_artifact_append",
+            "mizume_artifact_append_range",
             "mizume_artifact_finish",
             "mizume_artifact_drop",
             "mizume_artifact_submit",

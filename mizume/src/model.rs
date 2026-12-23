@@ -2387,6 +2387,12 @@ pub(crate) enum Node {
         artifact: Id,
         view: Id,
     },
+    AppendArtifactRange {
+        artifact: Id,
+        source: Id,
+        offset: Id,
+        length: Id,
+    },
     SubmitArtifact {
         artifact: Id,
     },
@@ -2721,6 +2727,9 @@ pub(crate) enum Node {
         array: Id,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         view: Option<Id>,
+    },
+    ArtifactBorrow {
+        artifact: Id,
     },
     ByteAt {
         buffer: Id,
@@ -4064,6 +4073,17 @@ macro_rules! node_edges {
                 $reference!(artifact, Binding);
                 $child!(view, Expression);
             }
+            Node::AppendArtifactRange {
+                artifact,
+                source,
+                offset,
+                length,
+            } => {
+                $reference!(artifact, Binding);
+                $child!(source, Expression);
+                $child!(offset, Expression);
+                $child!(length, Expression);
+            }
             Node::SubmitArtifact { artifact } => {
                 $reference!(artifact, Binding, read);
             }
@@ -4238,6 +4258,9 @@ macro_rules! node_edges {
                 if let Some(view) = view {
                     $reference!(view, Type);
                 }
+            }
+            Node::ArtifactBorrow { artifact } => {
+                $reference!(artifact, Binding);
             }
             Node::ArrayLen { array } => {
                 $reference!(array, Binding);
@@ -4827,6 +4850,7 @@ impl Node {
             | Self::AppendByte { .. }
             | Self::AppendView { .. }
             | Self::AppendArtifact { .. }
+            | Self::AppendArtifactRange { .. }
             | Self::SubmitArtifact { .. }
             | Self::AppendRepeatedByte { .. }
             | Self::AppendI32 { .. }
@@ -4891,6 +4915,7 @@ impl Node {
             | Self::LoadElement { .. }
             | Self::ArrayLen { .. }
             | Self::ArrayBorrow { .. }
+            | Self::ArtifactBorrow { .. }
             | Self::ByteAt { .. }
             | Self::ByteLen { .. }
             | Self::FoldView { .. }

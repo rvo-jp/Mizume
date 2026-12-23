@@ -756,7 +756,8 @@ fn classify(node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
                 }
                 Node::WithFileInput {
                     artifact: Some(_), ..
-                } => Some((Signal::CandidateRead, None)),
+                }
+                | Node::AppendArtifactRange { .. } => Some((Signal::CandidateRead, None)),
                 Node::WithDirectoryInput { path, .. } => {
                     Some((Signal::Effect(FileEffect::ReadRelative), Some(*path)))
                 }

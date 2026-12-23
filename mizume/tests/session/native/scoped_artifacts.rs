@@ -173,10 +173,82 @@ fn scoped_artifacts_stage_large_content_and_deny_reads_after_a_failed_build() {
     assert_eq!(outcome.status.code(), Some(0), "{outcome:?}");
     assert_eq!(outcome.stdout, b"qxyz");
     assert_eq!(outcome.stderr, b"built");
-    let payload = std::fs::read(saved).unwrap();
+    let payload = std::fs::read(&saved).unwrap();
     assert_eq!(payload.len(), length);
     let (body, tail) = payload.split_at(length - 3);
     assert!(body.iter().all(|&byte| byte == b'q'));
     assert_eq!(tail, b"xyz");
+
+    session.ok(json!({"op":"begin","revision":3}));
+    session.insert(
+        json!({"kind":"module","name":"inspection","functions":[verify],"exports":[verify]}),
+    );
+    let inspect = session.insert(json!({"kind":"artifact_borrow","artifact":placeholder}));
+    let inspected = session.insert(json!({"kind":"call","function":verify,"args":[inspect]}));
+    let source = session.insert(json!({"kind":"artifact_borrow","artifact":placeholder}));
+    let replacement = session.insert(json!({"kind":"discard","value":fill}));
+    let prefix = session.insert(json!({"kind":"byte_view_literal","bytes":[114]}));
+    let prefix =
+        session.insert(json!({"kind":"append_artifact","artifact":replacement,"view":prefix}));
+    let suffix = session.insert(json!({"kind":"byte_view_literal","bytes":[33]}));
+    let suffix =
+        session.insert(json!({"kind":"append_artifact","artifact":replacement,"view":suffix}));
+    let copy_offset = session.insert(json!({"kind":"size","value":1}));
+    let copy_length = session.insert(json!({"kind":"size","value":length-2}));
+    let copy = session.insert(
+        json!({"kind":"append_artifact_range","artifact":replacement,
+        "source":source,"offset":copy_offset,"length":copy_length}),
+    );
+    let assemble = session.insert(json!({"kind":"block","statements":[prefix,copy,suffix]}));
+    let written = session.insert(json!({"kind":"parameter","name":"written","ty":"size"}));
+    let publish = session.insert(json!({"kind":"submit_artifact","artifact":replacement}));
+    let publish = session.insert(json!({"kind":"block","statements":[publish]}));
+    let copy_status = session.insert(json!({"kind":"parameter","name":"copy_status","ty":"i32"}));
+    let local_status = session.insert(json!({"kind":"read","binding":copy_status}));
+    let refuse = session.insert(json!({"kind":"set","binding":exit,"value":local_status}));
+    let refuse = session.insert(json!({"kind":"block","statements":[refuse]}));
+    session.ok(
+        json!({"op":"replace","id":replacement,"node":{"kind":"with_artifact",
+        "max_bytes":length,"build":assemble,"extent":written,"body":publish,
+        "status":copy_status,"on_failure":refuse}}),
+    );
+    let ready = session.insert(json!({"kind":"block","statements":[replacement]}));
+    let invalid = session.insert(json!({"kind":"i32","value":65}));
+    let set = session.insert(json!({"kind":"set","binding":exit,"value":invalid}));
+    let denied = session.insert(json!({"kind":"block","statements":[set]}));
+    let stage = session
+        .insert(json!({"kind":"if","condition":inspected,"then_block":ready,"else_block":denied}));
+    session.ok(json!({"op":"replace","id":read,"node":{"kind":"block",
+        "statements":[stage,final_bytes,first_byte,print_first,print_last]}}));
+    for old in [submitted, again] {
+        session.ok(json!({"op":"remove","id":old}));
+    }
+    session.ok(json!({"op":"commit"}));
+    let copy_program = temp.path().join("copy_range");
+    session.ok(json!({"op":"compile","output":copy_program}));
+    let outcome = Command::new(&copy_program).arg(&saved).output().unwrap();
+    assert!(outcome.status.success(), "{outcome:?}");
+    let mut expected = payload;
+    expected[0] = b'r';
+    expected[length - 1] = b'!';
+    assert_eq!(std::fs::read(&saved).unwrap(), expected);
+
+    session.ok(json!({"op":"begin","revision":4}));
+    session.ok(json!({"op":"replace","id":source,"node":{"kind":"artifact_borrow","artifact":replacement}}));
+    let rejected = session.ask(json!({"op":"commit"}));
+    assert!(
+        diagnostic(&rejected, "invalid_artifact_reader"),
+        "{rejected}"
+    );
+    session.ok(json!({"op":"rollback"}));
+
+    session.ok(json!({"op":"begin","revision":4}));
+    session.ok(json!({"op":"replace","id":copy_length,"node":{"kind":"size","value":length}}));
+    session.ok(json!({"op":"commit"}));
+    let invalid_program = temp.path().join("invalid_range");
+    session.ok(json!({"op":"compile","output":invalid_program}));
+    let outcome = Command::new(&invalid_program).arg(&saved).output().unwrap();
+    assert_eq!(outcome.status.code(), Some(65), "{outcome:?}");
+    assert_eq!(std::fs::read(&saved).unwrap(), expected);
     session.close();
 }
