@@ -288,6 +288,7 @@ pub(crate) fn functions<'a>(
     let mut choice_writers = BTreeSet::new();
     for (id, node) in nodes {
         uses_buffers |= uses_byte_storage(graph, node);
+        uses_artifacts |= node.owns_artifact_scope();
         match node {
             Node::WithLineIndex { .. } => {
                 uses_line_index = true;
@@ -295,11 +296,7 @@ pub(crate) fn functions<'a>(
             Node::WithFileInput { .. } => {
                 uses_file_ranges = true;
             }
-            Node::WithArtifact { .. } | Node::WithArtifactValue { .. } => uses_artifacts = true,
-            Node::BuildArtifact { .. } => {
-                uses_artifacts = true;
-                builds_owned_artifacts = true;
-            }
+            Node::BuildArtifact { .. } => builds_owned_artifacts = true,
             Node::WithDirectoryInput { .. } => {
                 uses_directory_input = true;
             }
@@ -856,7 +853,8 @@ impl<'a> Function<'a> {
             unreachable!("only functions can be emitted");
         };
         let mut function = Self::new(graph, fields, probes, file_fold);
-        function.block(*body);
+        // Root bindings remain in scope while evaluating the function's result.
+        function.emit_statements(*body, None);
         let result = function.expression(*result);
         function.finish(*returns, &result);
         module.push_str(&function.constants);
@@ -884,10 +882,15 @@ impl<'a> Function<'a> {
     }
 
     fn block_after(&mut self, id: Id, proven_condition: Option<Id>) {
+        let inherited_arrays = self.arrays.scope();
+        self.emit_statements(id, proven_condition);
+        self.arrays.leave_scope(inherited_arrays);
+    }
+
+    fn emit_statements(&mut self, id: Id, proven_condition: Option<Id>) {
         let Node::Block { statements } = &self.graph.nodes[&id] else {
             unreachable!("containment was validated")
         };
-        let inherited_arrays = self.arrays.scope();
         for &id in statements {
             match self.graph.nodes[&id] {
                 Node::Let { ty, value, .. } => {
@@ -1212,7 +1215,6 @@ range_body_{id}:"#
                 _ => unreachable!("containment was validated"),
             }
         }
-        self.arrays.leave_scope(inherited_arrays);
     }
 
     fn append_json_line(&mut self, id: Id, buffer: Id, fields: &[JsonField]) {

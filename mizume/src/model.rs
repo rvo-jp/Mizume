@@ -4971,6 +4971,13 @@ impl Node {
         }
     }
 
+    pub(crate) fn owns_artifact_scope(&self) -> bool {
+        matches!(
+            self,
+            Self::WithArtifact { .. } | Self::BuildArtifact { .. } | Self::WithArtifactValue { .. }
+        )
+    }
+
     pub fn role(&self) -> Role {
         match self {
             Self::NativeArchive { .. } => Role::NativeArchive,

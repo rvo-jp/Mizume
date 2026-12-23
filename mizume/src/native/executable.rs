@@ -72,12 +72,10 @@ impl Code {
             || program.graph().command_line().is_some()
             || program.nodes().any(|(_, node)| {
                 lower::uses_byte_storage(program.graph(), node)
+                    || node.owns_artifact_scope()
                     || matches!(
                         node,
                         Node::WithFileInput { .. }
-                            | Node::WithArtifact { .. }
-                            | Node::BuildArtifact { .. }
-                            | Node::WithArtifactValue { .. }
                             | Node::FoldFile { .. }
                             | Node::FoldLinePair { .. }
                     )

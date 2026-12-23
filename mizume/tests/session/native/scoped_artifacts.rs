@@ -488,9 +488,9 @@ fn a_sealed_file_result_transfers_ownership_across_modules() {
             "block":{"binding":6,"width":1024},"max_buffer_bytes":8192,
             "output":{"artifact":10,"max_bytes":12582912,"copy_input":true}},
         "8":{"kind":"discard","value":7},
-        "9":{"kind":"block","statements":[8]},
+        "9":{"kind":"block","statements":[38,8,40,42,35]},
         "10":{"kind":"build_artifact","max_bytes":10485760,"build":9},
-        "11":{"kind":"block","statements":[]},
+        "11":{"kind":"block","statements":[36]},
         "12":{"kind":"function","name":"stage_file","params":[1],"body":11,"result":10,"returns":"owned_artifact"},
         "13":{"kind":"parameter","name":"source","ty":"path"},
         "14":{"kind":"read","binding":13},
@@ -514,8 +514,18 @@ fn a_sealed_file_result_transfers_ownership_across_modules() {
         "32":{"kind":"requirement","statement":"The producer owns the staging limit and the entry owns publication",
             "targets":[27],"retained":true,"file_read_limits":[{"parameter":18,"max_bytes":12582912}],
             "publish_output_on_success":{"destination":28,"protect_inputs":[18],"regular_destination":true}},
-        "33":{"kind":"requirement","statement":"Publish the exact input","targets":[27],"retained":true,"exit_code":0,
-            "argv":["source","output"],"files":{"setup":{"source":"a test"},"expect":{"output":"a test"}}}
+        "33":{"kind":"requirement","statement":"Publish the input and the preserved outer value","targets":[27],"retained":true,"exit_code":0,
+            "argv":["source","output"],"files":{"setup":{"source":"a test"},"expect":{"output":"a test7"}}},
+        "34":{"kind":"i32","value":0},
+        "35":{"kind":"append_artifact","artifact":10,"view":43},
+        "36":{"kind":"array","name":"outer","ty":"i32","elements":[37],"repeat":32},
+        "37":{"kind":"i32","value":7},
+        "38":{"kind":"array","name":"scratch","ty":"i32","elements":[39],"repeat":64},
+        "39":{"kind":"i32","value":9},
+        "40":{"kind":"byte_buffer","name":"trailer"},
+        "41":{"kind":"load_element","array":36,"index":34},
+        "42":{"kind":"append_i32","buffer":40,"value":41},
+        "43":{"kind":"buffer_view","buffer":40}
     }}"#).unwrap();
     fs::write(
         root.join("artifact.component.json"),
@@ -546,14 +556,26 @@ fn a_sealed_file_result_transfers_ownership_across_modules() {
     };
     let success = run(&bytes);
     assert!(success.status.success(), "{success:?}");
-    assert_eq!(fs::read(root.join("output")).unwrap(), bytes);
-    let prior = bytes.clone();
-    bytes.resize(11 << 20, 0);
+    let mut prior = bytes.clone();
+    prior.push(b'7');
+    assert_eq!(fs::read(root.join("output")).unwrap(), prior);
+    // The fold fits exactly. The final direct append makes sealing fail.
+    bytes.resize(10 << 20, 0);
     let overflow = run(&bytes);
     assert_eq!(overflow.status.code(), Some(65), "{overflow:?}");
     assert_eq!(fs::read(root.join("output")).unwrap(), prior);
     session.close();
 
+    let mut budget = component.clone();
+    for id in ["36", "38"] {
+        budget["nodes"][id]["inline"] = json!(true);
+        budget["nodes"][id]["repeat"] = json!(600);
+    }
+    fs::write(
+        root.join("budget.component.json"),
+        serde_json::to_vec(&budget).unwrap(),
+    )
+    .unwrap();
     component["nodes"]["22"] = json!({"kind":"discard","value":20});
     for id in ["21", "23", "24"] {
         component["nodes"].as_object_mut().unwrap().remove(id);
@@ -573,6 +595,16 @@ fn a_sealed_file_result_transfers_ownership_across_modules() {
     );
     assert!(
         failed && diagnostic(&rejected, "unbound_owned_artifact"),
+        "{rejected}"
+    );
+    let (failed, rejected) = tool(
+        &mut invalid,
+        "apply",
+        json!({"revision":0,
+        "edits":[{"op":"assemble_component","component":"budget.component.json"}]}),
+    );
+    assert!(
+        failed && diagnostic(&rejected, "inline_array_limit"),
         "{rejected}"
     );
     invalid.close();

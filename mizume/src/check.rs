@@ -907,6 +907,8 @@ pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
             functions,
             memberships,
             layouts,
+            inline_array_elements: 0,
+            inline_array_bytes: 0,
         };
         checker.program();
         analysis = checker.analysis;
@@ -2444,8 +2446,6 @@ struct Scope {
     locals: Vec<Id>,
     resources: BTreeMap<Id, Id>,
     index_build: Option<Id>,
-    inline_array_elements: usize,
-    inline_array_bytes: usize,
 }
 
 impl Scope {
@@ -2456,8 +2456,6 @@ impl Scope {
             locals: Vec::new(),
             resources: BTreeMap::new(),
             index_build: None,
-            inline_array_elements: 0,
-            inline_array_bytes: 0,
         }
     }
 }
@@ -2480,6 +2478,8 @@ struct Checker<'a> {
     functions: Option<FunctionCandidates>,
     memberships: Arc<BTreeMap<Id, Membership>>,
     layouts: value_layout::OwnedLayouts,
+    inline_array_elements: usize,
+    inline_array_bytes: usize,
 }
 
 #[derive(Default)]
@@ -2515,6 +2515,8 @@ impl Checker<'_> {
                 borrows_from,
             } = node
             {
+                self.inline_array_elements = 0;
+                self.inline_array_bytes = 0;
                 self.name(id, name);
                 self.check_result_borrow(id, params, *returns, *result, *borrows_from);
                 let mut scope = Scope::new(self.memberships.get(&id).map(|member| member.module));
@@ -2827,9 +2829,9 @@ impl Checker<'_> {
                         );
                     }
                     if *inline {
-                        scope.inline_array_elements =
-                            scope.inline_array_elements.saturating_add(capacity.max(1));
-                        if scope.inline_array_elements > MAX_INLINE_ARRAY_ELEMENTS {
+                        self.inline_array_elements =
+                            self.inline_array_elements.saturating_add(capacity.max(1));
+                        if self.inline_array_elements > MAX_INLINE_ARRAY_ELEMENTS {
                             self.analysis.error(
                                 "inline_array_limit",
                                 statement,
@@ -2839,9 +2841,8 @@ impl Checker<'_> {
                     }
                     if let Some(bytes) = element_size.filter(|_| *inline) {
                         let capacity = capacity.max(1).saturating_mul(bytes);
-                        scope.inline_array_bytes =
-                            scope.inline_array_bytes.saturating_add(capacity);
-                        if scope.inline_array_bytes > MAX_INLINE_ARRAY_BYTES {
+                        self.inline_array_bytes = self.inline_array_bytes.saturating_add(capacity);
+                        if self.inline_array_bytes > MAX_INLINE_ARRAY_BYTES {
                             self.analysis.error(
                                 "inline_array_bytes_limit",
                                 statement,
