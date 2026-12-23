@@ -484,17 +484,15 @@ fn describe(args: Describe, catalog: Catalog) -> Outcome<Value> {
     let detail = match detail {
         Some(SchemaDetail::Compact) => Catalog::Compact,
         Some(SchemaDetail::Full) => Catalog::Full,
-        None if catalog == Catalog::Compact => Catalog::Compact,
-        None => Catalog::Full,
+        None => catalog,
     };
-    let mut catalog = tools(detail);
-    let tool = catalog
-        .as_array_mut()
+    tools(detail)
+        .as_array()
         .expect("the catalog is an array")
-        .iter_mut()
+        .iter()
         .find(|tool| tool["name"] == name)
-        .ok_or_else(|| failure("unknown_tool", None, name.clone()))?;
-    Ok(std::mem::take(tool))
+        .cloned()
+        .ok_or_else(|| failure("unknown_tool", None, name))
 }
 
 fn with_args<T: serde::de::DeserializeOwned>(

@@ -443,11 +443,10 @@ fn mcp_catalogs_reflect_edit_and_output_rules() {
 }
 
 #[test]
-fn compact_mcp_describes_the_advertised_schema_and_can_show_the_full_schema() {
+fn mcp_advertises_a_compact_catalog_by_default_and_can_show_the_full_schema() {
     let temp = tempfile::tempdir().unwrap();
     let graph = temp.path().join("project.spg.json");
-    let process = &mut Command::new(env!("CARGO_BIN_EXE_mizume"));
-    let mut compact = Session::start(process, &["mcp", "--compact"], &graph);
+    let mut compact = Session::open_as("mcp", &graph);
     initialize(&mut compact, "2025-11-25");
     let list = rpc(&mut compact, "tools/list", json!({}));
     let advertised = list["result"]["tools"]
@@ -465,6 +464,8 @@ fn compact_mcp_describes_the_advertised_schema_and_can_show_the_full_schema() {
     );
     assert!(!full.0 && full.1["inputSchema"]["$defs"].get("Node").is_some());
     assert!(concise["inputSchema"]["$defs"].get("Node").is_none());
+    let (_, compact_apply) = tool(&mut compact, "describe", json!({"tool":"apply"}));
+    assert!(compact_apply["inputSchema"]["$defs"].get("Node").is_none());
     let (error, repair) = tool(
         &mut compact,
         "describe",
@@ -484,21 +485,22 @@ fn compact_mcp_describes_the_advertised_schema_and_can_show_the_full_schema() {
     assert!(error && diagnostic(&rejected, "invalid_arguments"));
     compact.close();
 
-    let mut standard = Session::open_as("mcp", &graph);
-    initialize(&mut standard, "2025-11-25");
+    let process = &mut Command::new(env!("CARGO_BIN_EXE_mizume"));
+    let mut explicit_full = Session::start(process, &["mcp", "--full"], &graph);
+    initialize(&mut explicit_full, "2025-11-25");
     assert_eq!(
-        tool(&mut standard, "describe", json!({"tool":"deliver"})),
+        tool(&mut explicit_full, "describe", json!({"tool":"deliver"})),
         full
     );
     assert_eq!(
         tool(
-            &mut standard,
+            &mut explicit_full,
             "describe",
             json!({"tool":"deliver","detail":"compact"})
         ),
         (false, concise)
     );
-    standard.close();
+    explicit_full.close();
 }
 
 #[test]
@@ -506,7 +508,11 @@ fn mcp_describes_accepted_node_and_edit_fields() {
     let temp = tempfile::tempdir().unwrap();
     let mut session = Session::open_as("mcp", &temp.path().join("project.spg.json"));
     initialize(&mut session, "2025-11-25");
-    let (failed, apply) = tool(&mut session, "describe", json!({"tool":"apply"}));
+    let (failed, apply) = tool(
+        &mut session,
+        "describe",
+        json!({"tool":"apply","detail":"full"}),
+    );
     assert!(!failed, "{apply}");
     let edits = &apply["inputSchema"]["properties"]["edits"]["items"];
     let (failed, file_input) = tool(&mut session, "describe", json!({"kind":"with_file_input"}));
@@ -667,7 +673,11 @@ fn mcp_advertises_the_file_read_limits_checked_by_the_kernel() {
     let path = temp.path().join("project.spg.json");
     let mut session = Session::open_as("mcp", &path);
     initialize(&mut session, "2025-11-25");
-    let (failed, apply) = tool(&mut session, "describe", json!({"tool":"apply"}));
+    let (failed, apply) = tool(
+        &mut session,
+        "describe",
+        json!({"tool":"apply","detail":"full"}),
+    );
     assert!(!failed, "{apply}");
     let read_limit = &apply["inputSchema"]["$defs"]["FileReadLimit"];
     let bounds = &read_limit["properties"]["max_bytes"];
@@ -736,7 +746,13 @@ fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
     );
     let listed = rpc(&mut session, "tools/list", json!({}));
     let tools = listed["result"]["tools"].as_array().unwrap();
-    let schema = &tools[3]["inputSchema"];
+    let (error, definition) = tool(
+        &mut session,
+        "describe",
+        json!({"tool":"apply","detail":"full"}),
+    );
+    assert!(!error, "{definition}");
+    let schema = &definition["inputSchema"];
     let definitions = &schema["$defs"];
     let nodes = &definitions["Node"];
     let edit = schema_variant(

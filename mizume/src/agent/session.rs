@@ -24,7 +24,7 @@ impl AgentSession {
         (graph.revision, graph.next_id)
     }
 
-    pub(super) fn tools(&self) -> Value {
+    pub(super) fn tools(&self) -> &'static Value {
         tools(self.catalog)
     }
 
@@ -57,6 +57,6 @@ pub(crate) fn call_once(path: &Path, name: &str, args: Value) -> Outcome<Value> 
         ));
     }
     let mut kernel = Kernel::open(path)?;
-    call(name, args, &mut kernel, None, Catalog::Standard)
+    call(name, args, &mut kernel, None, Catalog::default())
         .ok_or_else(|| failure("unknown_tool", None, name))?
 }

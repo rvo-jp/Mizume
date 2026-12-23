@@ -137,7 +137,7 @@ fn main() -> ExitCode {
     match args.as_slice() {
         [command, path] if command == "session" || command == "mcp" => session(
             Path::new(path),
-            (command == "mcp").then_some(Catalog::Standard),
+            (command == "mcp").then_some(Catalog::default()),
         ),
         [command, flag, path] if command == "mcp" => {
             if let Some(mode) = Catalog::flag(flag) {
@@ -147,7 +147,7 @@ fn main() -> ExitCode {
             }
         }
         [command] if command == "tools" => {
-            println!("{}", agent::tools(Catalog::Standard));
+            println!("{}", agent::tools(Catalog::default()));
             ExitCode::SUCCESS
         }
         [command, flag] if command == "tools" => {

@@ -10,13 +10,13 @@ use super::{
 };
 use crate::native;
 use serde_json::{Value, json};
-use std::ffi::OsStr;
+use std::{ffi::OsStr, sync::OnceLock};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum Catalog {
-    Standard,
-    Full,
+    #[default]
     Compact,
+    Full,
 }
 
 impl Catalog {
@@ -31,7 +31,17 @@ impl Catalog {
     }
 }
 
-pub(crate) fn tools(catalog: Catalog) -> Value {
+pub(crate) fn tools(catalog: Catalog) -> &'static Value {
+    static COMPACT: OnceLock<Value> = OnceLock::new();
+    static FULL: OnceLock<Value> = OnceLock::new();
+    match catalog {
+        Catalog::Compact => &COMPACT,
+        Catalog::Full => &FULL,
+    }
+    .get_or_init(|| build_tools(catalog))
+}
+
+fn build_tools(catalog: Catalog) -> Value {
     let id = json!({"type":"integer","minimum":1,"maximum":u32::MAX});
     let revision = json!({"type":"integer","minimum":0,"maximum":u32::MAX});
     let git_commit = commit_schema();
@@ -128,7 +138,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         if is_apply || is_delivery {
             // The request type supplies the batch bounds. Project the edit items for this catalog.
             let edits = &mut tool["inputSchema"]["properties"]["edits"]["items"];
-            if catalog == Catalog::Compact || (is_delivery && catalog == Catalog::Standard) {
+            if catalog == Catalog::Compact {
                 *edits = json!({"type":"object","required":["op"],"properties":{"op":wire::edit_names()}});
                 tool["description"] = json!(if is_delivery {
                     "Commit and publish the tested executable or library using apply edits. Set dry_run:true to preflight a candidate. Requires a saved example for the emitted artifact. Use describe with edit for one edit or with tool:deliver and detail:full for all definitions."
