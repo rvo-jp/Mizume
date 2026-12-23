@@ -148,9 +148,8 @@ impl BinaryLayouts {
             if !visited.insert(id) {
                 continue;
             }
-            if let Some(owner) = before.nodes.format_owner(id)
-                && (after.nodes.format_owner(id) != Some(owner)
-                    || !Self::preserves(id, before, after))
+            if before.nodes.format_owner(id).is_some()
+                && !Self::preserves_public(id, before, after, Some)
             {
                 return Some(id);
             }
@@ -176,11 +175,25 @@ impl BinaryLayouts {
         None
     }
 
-    fn preserves(id: Id, before: &Graph, after: &Graph) -> bool {
+    pub(crate) fn preserves_public(
+        id: Id,
+        before: &Graph,
+        after: &Graph,
+        relocate: impl Fn(Id) -> Option<Id>,
+    ) -> bool {
+        let Some(target) = relocate(id) else {
+            return false;
+        };
+        let Some(owner) = before.nodes.format_owner(id).and_then(&relocate) else {
+            return false;
+        };
+        if after.nodes.format_owner(target) != Some(owner) {
+            return false;
+        }
         let Some(old) = before.nodes.get(&id) else {
             return true;
         };
-        let Some(new) = after.nodes.get(&id) else {
+        let Some(new) = after.nodes.get(&target) else {
             return false;
         };
         if old.role() != new.role() || Self::name(old) != Self::name(new) {
@@ -190,15 +203,22 @@ impl BinaryLayouts {
             // A draft may contain an incomplete declaration already.
             return true;
         };
-        let Ok(new) = Self::resolve(after, id) else {
+        let Ok(new) = Self::resolve(after, target) else {
             return false;
         };
-        if old.record != new.record {
+        if relocate(old.record) != Some(new.record) {
             return false;
         }
-        let record = before
+        let Some(record) = before
             .record_fields(old.record)
-            .expect("validated source record");
+            .expect("validated source record")
+            .iter()
+            .copied()
+            .map(&relocate)
+            .collect::<Option<Vec<_>>>()
+        else {
+            return false;
+        };
         let next_record = after
             .record_fields(new.record)
             .expect("validated source record");
@@ -211,7 +231,8 @@ impl BinaryLayouts {
             by_stamp
                 .get(&layout.stamp)
                 .is_some_and(|(next, next_writable)| {
-                    writable == next_writable && layout.preserves(next, record, next_record)
+                    writable == next_writable
+                        && layout.preserves(next, &record, next_record, &relocate)
                 })
         })
     }
@@ -225,15 +246,26 @@ impl BinaryLayout {
         }
     }
 
-    fn preserves(&self, next: &Self, record: &[Id], next_record: &[Id]) -> bool {
+    fn preserves(
+        &self,
+        next: &Self,
+        record: &[Id],
+        next_record: &[Id],
+        relocate: impl Fn(Id) -> Option<Id>,
+    ) -> bool {
         self.width == next.width
-            && BTreeMap::from_iter(self.fields.iter().copied())
-                == BTreeMap::from_iter(next.fields.iter().copied())
+            && self.fields.len() == next.fields.len()
+            && {
+                let fields = BTreeMap::from_iter(next.fields.iter().copied());
+                self.fields.iter().all(|&(field, placement)| {
+                    relocate(field).and_then(|id| fields.get(&id)) == Some(&placement)
+                })
+            }
             && {
                 let defaults = BTreeMap::from_iter(next.defaults.iter().copied());
-                self.defaults
-                    .iter()
-                    .all(|(field, value)| defaults.get(field) == Some(value))
+                self.defaults.iter().all(|&(field, value)| {
+                    relocate(field).and_then(|id| defaults.get(&id)) == Some(&value)
+                })
             }
             && self.observation_signatures(record) == next.observation_signatures(next_record)
     }

@@ -187,6 +187,10 @@ impl NodeTable {
         self.memberships().formats.get(&format).copied()
     }
 
+    pub(crate) fn published_formats(&self) -> impl Iterator<Item = Id> {
+        self.memberships().formats.keys().copied()
+    }
+
     pub(crate) fn effect_index(
         &self,
         build: impl FnOnce() -> Arc<EffectIndex>,

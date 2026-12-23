@@ -12,7 +12,7 @@ use crate::{
     },
     identity::{self, Identity, TrackedIds},
     kernel::{Outcome, failure},
-    model::{Graph, Id, Node},
+    model::{BinaryLayoutMember, BinaryLayouts, Graph, Id, Node},
     native,
     review::proofs,
     store::{load_snapshot, parent, save_snapshot, snapshot_name},
@@ -153,7 +153,7 @@ fn merge(
     current_view.check_positional_uses(&resolved)?;
     incoming_view.check_positional_uses(&resolved)?;
 
-    let (mut candidate, mut receipt) = materialize(
+    let (mut candidate, mut receipt, materialized_ids) = materialize(
         &current_view,
         &incoming_view,
         &base_view,
@@ -191,6 +191,21 @@ fn merge(
         candidate.tracked_ids = identity::after_edits(&candidate, first_generated)?;
         receipt.record_changes(current, &candidate);
     }
+    for (branch, parent) in [("current", &current_view), ("incoming", &incoming_view)] {
+        let relocate = |id| materialized_ids.get(&parent.unified[&id]).copied();
+        for format in parent.graph.nodes.published_formats() {
+            if !BinaryLayouts::preserves_public(format, parent.graph, &candidate, relocate) {
+                let name = BinaryLayouts::name(&parent.graph.nodes[&format])
+                    .expect("validated published binary format");
+                return Err(failure(
+                    "merge_binary_format_changed",
+                    relocate(format),
+                    format!("preserve the published binary format {name} from the {branch} branch"),
+                ));
+            }
+        }
+    }
+    drop(materialized_ids);
     proofs::require_portable_postconditions(base, &candidate)?;
     proofs::require_portable_postconditions(current, &candidate)?;
     if proofs::has_checks(&candidate) {
@@ -456,6 +471,29 @@ fn select(
         ));
     }
     if let (
+        Some(Node::BinaryLayoutFamily {
+            name,
+            members: original,
+        }),
+        Some(Node::BinaryLayoutFamily {
+            name: local_name,
+            members: local,
+        }),
+        Some(Node::BinaryLayoutFamily {
+            name: incoming_name,
+            members: incoming,
+        }),
+    ) = (&base, &local, &incoming)
+        && name == local_name
+        && name == incoming_name
+        && let Some(members) = merge_layout_members(original, local, incoming)
+    {
+        return Ok(Some(Node::BinaryLayoutFamily {
+            name: name.clone(),
+            members,
+        }));
+    }
+    if let (
         Some(Node::Module {
             name,
             functions: original_functions,
@@ -514,7 +552,7 @@ fn materialize(
     base: &Indexed<'_>,
     revision: u32,
     resolved: BTreeMap<Id, (Identity, Node)>,
-) -> Outcome<(Graph, Receipt)> {
+) -> Outcome<(Graph, Receipt, BTreeMap<Id, Id>)> {
     let current = local.graph;
     let mut next_id = current.next_id.max(remote.graph.next_id);
     let mut ids = BTreeMap::new();
@@ -596,7 +634,7 @@ fn materialize(
         candidate.nodes.insert(handle, node);
     }
     receipt.removed_nodes = current.nodes.len() + receipt.imported_nodes - candidate.nodes.len();
-    Ok((candidate, receipt))
+    Ok((candidate, receipt, ids))
 }
 
 impl Receipt {
@@ -638,6 +676,41 @@ fn merge_members(base: &[Id], local: &[Id], incoming: &[Id]) -> Option<Vec<Id>> 
             .filter(|id| !positions.contains_key(id) && seen.insert(*id)),
     );
     Some(merged)
+}
+
+fn merge_layout_members(
+    base: &[BinaryLayoutMember],
+    local: &[BinaryLayoutMember],
+    incoming: &[BinaryLayoutMember],
+) -> Option<Vec<BinaryLayoutMember>> {
+    let [base, local, incoming] = [base, local, incoming].map(|members| {
+        BTreeMap::from_iter(
+            members
+                .iter()
+                .map(|member| (member.layout, member.writable)),
+        )
+    });
+    let layouts: BTreeSet<_> = base
+        .keys()
+        .chain(local.keys())
+        .chain(incoming.keys())
+        .copied()
+        .collect();
+    let mut members = Vec::new();
+    for layout in layouts {
+        let (before, left, right) = (base.get(&layout), local.get(&layout), incoming.get(&layout));
+        let choice = if left == right || right == before {
+            left
+        } else if left == before {
+            right
+        } else {
+            return None;
+        };
+        if let Some(&writable) = choice {
+            members.push(BinaryLayoutMember { layout, writable });
+        }
+    }
+    Some(members)
 }
 
 fn exhausted_ids() -> crate::kernel::Failure {
