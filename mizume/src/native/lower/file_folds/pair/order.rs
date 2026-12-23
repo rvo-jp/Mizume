@@ -1,6 +1,6 @@
 use crate::{
     model::{Graph, Id, PairedKeyError, PairedLineInput, PairedLineOrder, Type},
-    native::lower::{FieldLayout, FileFoldCode, Function, LINE_DATA_ERROR, llvm_type, sums},
+    native::lower::{FOLD_DATA_ERROR, FieldLayout, FileFoldCode, Function, llvm_type, sums},
 };
 use std::{collections::BTreeMap, fmt::Write};
 
@@ -235,7 +235,7 @@ reject:
             }
             writeln!(
                 body,
-                r#"  ret i32 {LINE_DATA_ERROR}
+                r#"  ret i32 {FOLD_DATA_ERROR}
 {label}_key_ready:
 {key_address}
   %{label}_key = load {key}, ptr %{label}_key_address"#

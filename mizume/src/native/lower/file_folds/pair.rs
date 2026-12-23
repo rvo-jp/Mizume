@@ -9,7 +9,7 @@ use crate::{
         PairedLineOutcome, PairedLineProjection, Type,
     },
     native::lower::{
-        FieldLayout, FileFoldCode, Function, LINE_DATA_ERROR, LINE_REJECTED, llvm_type,
+        FOLD_DATA_ERROR, FOLD_REJECTED, FieldLayout, FileFoldCode, Function, llvm_type,
     },
 };
 use order::OrderContext;
@@ -376,9 +376,9 @@ pub(in crate::native::lower) fn emit(
     {
         let reject = advancing.expression(reject);
         let rejection = if output.rejected_state.is_some() {
-            LINE_REJECTED
+            FOLD_REJECTED
         } else {
-            LINE_DATA_ERROR
+            FOLD_DATA_ERROR
         };
         writeln!(advancing.body,
             "  br i1 {reject}, label %reject, label %advance_rows\nreject:\n  ret i32 {rejection}\nadvance_rows:").unwrap();

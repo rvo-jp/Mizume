@@ -496,3 +496,98 @@ fn an_artifact_view_verifies_the_candidate_before_preparing_its_destination() {
     assert_eq!(fs::read(temp.path().join("-")).unwrap(), b"named");
     session.close();
 }
+
+#[test]
+fn byte_transforms_distinguish_predicate_rejection_from_capacity() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let mut component: Value = serde_json::from_str(r#"{
+        "format":1,"entry":31,"nodes":{
+        "1":{"kind":"parameter","name":"source","ty":"path"},
+        "2":{"kind":"parameter","name":"destination","ty":"path"},
+        "3":{"kind":"read","binding":1},
+        "4":{"kind":"read","binding":2},
+        "5":{"kind":"i32","value":0},
+        "6":{"kind":"parameter","name":"last","ty":"i32"},
+        "7":{"kind":"parameter","name":"byte","ty":"i32"},
+        "8":{"kind":"read","binding":7},
+        "9":{"kind":"read","binding":6},
+        "10":{"kind":"i32","value":33},
+        "11":{"kind":"binary","op":"equal","left":9,"right":10},
+        "12":{"kind":"read","binding":6},
+        "13":{"kind":"i32","value":63},
+        "14":{"kind":"binary","op":"equal","left":12,"right":13},
+        "15":{"kind":"bool","value":false},
+        "16":{"kind":"bool","value":true},
+        "17":{"kind":"if_value","condition":14,"when_true":15,"when_false":16,"returns":"bool"},
+        "18":{"kind":"read","binding":7},
+        "19":{"kind":"i32","value":0},
+        "20":{"kind":"let","name":"status","ty":"i32","value":19},
+        "21":{"kind":"i32","value":-123},
+        "22":{"kind":"let","name":"rejected_at","ty":"i32","value":21},
+        "23":{"kind":"fold_file","path":3,"initial":5,"state":6,"byte":7,"update":8,
+            "status":20,"max_buffer_bytes":4,"output":{"path":4,"max_bytes":6,"reject_when":11,
+            "accept":17,"rejected_state":22,"on_byte":[{"value":18}],"on_end":[{"value":80,"when":79}],
+            "validation":{"enabled":71,"initial":72,"state":73,"update":76,"accept":77,"reject_when":78}}},
+        "24":{"kind":"discard","value":23},
+        "25":{"kind":"byte_buffer","name":"report"},
+        "26":{"kind":"read","binding":22},
+        "27":{"kind":"append_i32","buffer":25,"value":26},
+        "28":{"kind":"write_stream","buffer":25,"stream":"stdout"},
+        "29":{"kind":"block","statements":[20,22,24,25,27,28]},
+        "30":{"kind":"read","binding":20},
+        "31":{"kind":"function","name":"copy_checked","params":[1,2,70],"body":29,"result":30,"returns":"i32"},
+        "32":{"kind":"requirement","statement":"Bound each input", "targets":[31], "retained":true,
+            "file_read_limits":[{"parameter":1,"max_bytes":16}]},
+        "70":{"kind":"parameter","name":"extra_validation","ty":"bool"},
+        "71":{"kind":"read","binding":70},
+        "72":{"kind":"bool","value":false},
+        "73":{"kind":"parameter","name":"rejected","ty":"bool"},
+        "74":{"kind":"read","binding":7},
+        "75":{"kind":"i32","value":64},
+        "76":{"kind":"binary","op":"equal","left":74,"right":75},
+        "77":{"kind":"bool","value":true},
+        "78":{"kind":"read","binding":73},
+        "79":{"kind":"binary","op":"equal","left":81,"right":82},
+        "80":{"kind":"i32","value":256},
+        "81":{"kind":"read","binding":6},
+        "82":{"kind":"i32","value":37}
+    }}"#).unwrap();
+    let cases = [
+        ("ab", false, 0, "-123", "ab"),
+        ("12345!tail", false, 65, "33", "prior"),
+        ("ab?", false, 65, "63", "prior"),
+        ("abcdefg", false, 65, "-123", "prior"),
+        ("01234567890123456", false, 65, "-123", "prior"),
+        ("ab@", true, 65, "-123", "prior"),
+        ("ab%", true, 65, "-123", "prior"),
+        ("ab!", true, 65, "33", "prior"),
+    ];
+    for (index, (input, validate, code, observed, output)) in cases.into_iter().enumerate() {
+        component["nodes"][(40 + index).to_string()] = json!({"kind":"requirement",
+            "statement":"Report a predicate rejection without conflating it with a capacity failure",
+            "targets":[31],"retained":true,"argv":["input","output",validate.to_string()],"exit_code":code,
+            "streams":{"stdout":observed,"stderr":""},
+            "files":{"setup":{"input":input,"output":"prior"},"expect":{"output":output}}});
+    }
+    fs::write(
+        root.join("observed.component.json"),
+        serde_json::to_vec(&component).unwrap(),
+    )
+    .unwrap();
+    let mut session = Session::open_as("mcp", &root.join("project.spg.json"));
+    initialize(&mut session, "2025-11-25");
+    let (failed, output) = tool(
+        &mut session,
+        "deliver",
+        json!({"revision":0,"output":"copy-checked",
+        "edits":[{"op":"assemble_component","component":"observed.component.json"}]}),
+    );
+    assert!(!failed, "{output}");
+    assert_eq!(
+        output["verified_requirements"].as_array().unwrap().len(),
+        cases.len()
+    );
+    session.close();
+}

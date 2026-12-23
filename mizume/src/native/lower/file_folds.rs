@@ -183,6 +183,14 @@ entry:
     let mut output_done = "";
     let mut output_failed = "";
     let mut validation_code = None;
+    let observes_rejection = output
+        .as_ref()
+        .is_some_and(|output| output.rejected_state.is_some());
+    let refusal = if observes_rejection {
+        super::FOLD_REJECTED
+    } else {
+        super::FOLD_DATA_ERROR
+    };
     if let Some(output) = output {
         let mut emit = Function::new(graph, fields, None, FileFoldCode::default());
         emit_bytes(&mut emit, &output.on_byte);
@@ -194,19 +202,22 @@ entry:
         output_failed = "invalid_output:\n  ret i32 65\n";
         let finish = if !output.on_end.is_empty() || output.accept.is_some() {
             let mut emit = Function::new(graph, fields, None, FileFoldCode::default());
-            if let Some(accept) = output.accept {
+            let rejected = if let Some(accept) = output.accept {
                 let accept = emit.expression(accept);
                 writeln!(
                     emit.body,
-                    "  br i1 {accept}, label %accepted, label %invalid_output\naccepted:"
+                    "  br i1 {accept}, label %accepted, label %predicate_rejected\naccepted:"
                 )
                 .unwrap();
-            }
+                format!("predicate_rejected:\n  ret i32 {refusal}\n")
+            } else {
+                String::new()
+            };
             emit_bytes(&mut emit, &output.on_end);
             module.push_str(&emit.constants);
             writeln!(
                 module,
-                "define internal i32 @mizume.fold.finish.{id}(ptr %state_address, ptr %output, ptr %written) {{\nentry:\n{output_entry}  %param_{state} = load {ty}, ptr %state_address\n{}{output_done}  ret i32 0\n{output_failed}}}",
+                "define internal i32 @mizume.fold.finish.{id}(ptr %state_address, ptr %output, ptr %written) {{\nentry:\n{output_entry}  %param_{state} = load {ty}, ptr %state_address\n{}{output_done}  ret i32 0\n{rejected}{output_failed}}}",
                 emit.body,
             )
             .unwrap();
@@ -234,7 +245,7 @@ entry:
         }
     }
     let mut after_update = String::new();
-    let mut stopped = String::new();
+    let mut termination = String::new();
     if let Some(until) = until {
         emit_until(graph, fields, id, state, until, &ty, module);
         write!(
@@ -243,7 +254,7 @@ entry:
         )
         .unwrap();
         write!(
-            stopped,
+            termination,
             "stopped:\n  store {ty} {next_state}, ptr %state_address\n  ret i32 1\n"
         )
         .unwrap();
@@ -255,7 +266,12 @@ entry:
             "define internal i1 @mizume.fold.reject.{id}({ty} %param_{state}) {{\nentry:\n{}  ret i1 {reject}\n}}",
             check.body).unwrap();
         writeln!(after_update,
-            "  %rejected = call i1 @mizume.fold.reject.{id}({ty} {next_state})\n  br i1 %rejected, label %invalid_output, label %advance").unwrap();
+            "  %rejected = call i1 @mizume.fold.reject.{id}({ty} {next_state})\n  br i1 %rejected, label %predicate_rejected, label %advance").unwrap();
+        termination.push_str("predicate_rejected:\n");
+        if observes_rejection {
+            writeln!(termination, "  store {ty} {next_state}, ptr %state_address").unwrap();
+        }
+        writeln!(termination, "  ret i32 {refusal}").unwrap();
     } else {
         after_update.push_str("  br label %advance");
     }
@@ -301,7 +317,7 @@ advance:
 done:
   store {ty} %param_{state}, ptr %state_address
 {validator_done}{output_done}  ret i32 0
-{stopped}{output_failed}}}
+{termination}{output_failed}}}
 "#,
             update_body = update_code.body
         )

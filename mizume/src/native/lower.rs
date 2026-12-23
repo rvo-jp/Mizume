@@ -32,9 +32,9 @@ use std::{
     fmt::{Arguments, Write},
 };
 
-// This callback code crosses the private line runner ABI and is normalized to 65.
-const LINE_REJECTED: i32 = -1;
-const LINE_DATA_ERROR: i32 = 65;
+// This callback code crosses the private file runner ABI and is normalized to 65.
+const FOLD_REJECTED: i32 = -1;
+const FOLD_DATA_ERROR: i32 = 65;
 // The bytes_limit result of mizume_file_bytes in file_runtime.c.
 const FILE_BYTES_LIMIT_EXCEEDED: i32 = 3;
 
@@ -2258,7 +2258,7 @@ c_done_{id}:
         ).unwrap();
         if let Some(observed) = observed {
             writeln!(self.body,
-                "  %rejected_{id} = icmp eq i32 %file_status_{id}, {LINE_REJECTED}\n  %public_status_{id} = select i1 %rejected_{id}, i32 {LINE_DATA_ERROR}, i32 %file_status_{id}\n  br i1 %rejected_{id}, label %save_rejection_{id}, label %rejection_done_{id}\nsave_rejection_{id}:\n  store {ty} %fold_result_{id}, ptr %slot_{observed}\n  br label %rejection_done_{id}\nrejection_done_{id}:"
+                "  %rejected_{id} = icmp eq i32 %file_status_{id}, {FOLD_REJECTED}\n  %public_status_{id} = select i1 %rejected_{id}, i32 {FOLD_DATA_ERROR}, i32 %file_status_{id}\n  br i1 %rejected_{id}, label %save_rejection_{id}, label %rejection_done_{id}\nsave_rejection_{id}:\n  store {ty} %fold_result_{id}, ptr %slot_{observed}\n  br label %rejection_done_{id}\nrejection_done_{id}:"
             ).unwrap();
             format!("%public_status_{id}")
         } else {

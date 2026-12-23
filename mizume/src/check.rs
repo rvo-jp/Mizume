@@ -5443,8 +5443,7 @@ impl Checker<'_> {
                         );
                     }
                     if let Some(observed) = output.rejected_state
-                        && ((line.is_none() && block.is_none())
-                            || (output.reject_when.is_none() && output.accept.is_none())
+                        && ((output.reject_when.is_none() && output.accept.is_none())
                             || status.is_none()
                             || !valid_rejection_binding(scope, *status, observed, state_ty)
                             || output.line_counts.as_ref().is_some_and(|counts| {
@@ -5454,7 +5453,7 @@ impl Checker<'_> {
                         self.analysis.error(
                             "invalid_rejected_line_state",
                             id,
-                            "use a distinct mutable state binding, a line rejection condition, and a status or typed outcome",
+                            "use a distinct mutable state binding, a rejection condition, and a status or typed outcome",
                         );
                     }
                     if let Some(validation) = &output.validation {
@@ -5598,7 +5597,7 @@ impl Checker<'_> {
                             || !valid_rejection_binding(scope, *status, observed, state_ty))
                     {
                         self.analysis.error("invalid_rejected_line_state", id,
-                            "use a distinct mutable state binding, a line rejection condition, and a status or typed outcome");
+                            "use a distinct mutable state binding, a rejection condition, and a status or typed outcome");
                     }
                     for condition in [output.keep_left, output.keep_right, output.reject_when]
                         .into_iter()
