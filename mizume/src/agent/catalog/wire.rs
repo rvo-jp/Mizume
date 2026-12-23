@@ -87,6 +87,8 @@ pub(super) fn edits() -> &'static Value {
         schema["$defs"]["FileTransform"]["oneOf"] = json!([
             supplied("path"), supplied("artifact"), enabled("stdout"), enabled("candidate")
         ]);
+        schema["$defs"]["FileTransform"]["if"] = enabled("stdout_on_dash");
+        schema["$defs"]["FileTransform"]["then"] = supplied("path");
         schema["$defs"]["FileReadLimit"]["properties"]["scope"]["default"] =
             json!(ReadLimitScope::default());
         schema["$defs"]["FileReadLimit"]["not"] =

@@ -315,6 +315,7 @@ static int interrupt_read;
 static int short_read;
 static int short_write;
 static int fail_close;
+static int fail_truncate;
 static int underreport_size;
 static int read_calls;
 static int expected_reads = -1;
@@ -352,6 +353,13 @@ static int track_stat(int fd, struct stat *info) {
     if (status == 0 && underreport_size) info->st_size = 0;
     return status;
 }
+static int track_truncate(int fd, off_t length) {
+    if (fail_truncate) {
+        errno = EIO;
+        return -1;
+    }
+    return ftruncate(fd, length);
+}
 static ssize_t track_read(int fd, void *data, size_t count) {
     ++read_calls;
     if (fail_read) {
@@ -379,6 +387,7 @@ static _Noreturn void track_exit(int status) {
 #define close track_close
 #define write track_write
 #define fstat track_stat
+#define ftruncate track_truncate
 #define read track_read
 #define _Exit track_exit
 "#,
@@ -400,6 +409,51 @@ static int32_t sum_bytes(void *context, const unsigned char *input, size_t size)
     uint32_t *sum = context;
     for (size_t i = 0; i < size; ++i) *sum += input[i];
     return 0;
+}
+
+static int32_t reject_append(void *context, unsigned char *output, size_t *written) {
+    (void)context;
+    (void)output;
+    (void)written;
+    return bad_data;
+}
+
+static void check_failed_append(void) {
+    for (int rollback_fails = 0; rollback_fails < 2; ++rollback_fails) {
+        char path[] = "spool.XXXXXX";
+        const int fd = track_temporary(path);
+        assert(fd >= 0 && unlink(path) == 0);
+        FILE *spool = fdopen(dup(fd), "rb");
+        assert(spool != NULL);
+        struct scoped_artifact owner = {.output = {.fd = fd, .spool = spool}, .max_bytes = 16};
+        mizume_artifact_append(&owner, (const unsigned char *)"H", 1);
+        const struct transform_plan plan = {
+            .transform = copy_and_count, .max_output = 8, .bytes_per_step = 1,
+            .finish = rollback_fails ? reject_append : NULL,
+        };
+        size_t count = 0;
+        write_calls = 0;
+        short_write = fail_after_short_write = !rollback_fails;
+        fail_truncate = rollback_fails;
+        assert(mizume_file_transform("input", NULL, NULL, &count, 4, NULL, &owner, &plan, 0)
+            == (rollback_fails ? bad_data : io_error));
+        struct stat info;
+        assert(fstat(fd, &info) == 0 && info.st_size == (rollback_fails ? 9 : 1));
+        write_calls = 0;
+        short_write = fail_after_short_write = fail_truncate = 0;
+        mizume_artifact_append(&owner, (const unsigned char *)"R", 1);
+        uint64_t length = 0;
+        int32_t status = 0;
+        const int reader = mizume_artifact_finish(&owner, &length, &status);
+        if (rollback_fails) {
+            assert(status == io_error && reader < 0 && write_calls == 0);
+        } else {
+            char bytes[2];
+            assert(status == 0 && length == 2 && pread(reader, bytes, 2, 0) == 2);
+            assert(memcmp(bytes, "HR", 2) == 0);
+        }
+        assert(fclose(spool) == 0 && descriptors == 0);
+    }
 }
 
 static void check_range_reader(void) {
@@ -443,8 +497,13 @@ static void check_range_reader(void) {
 int main(int argc, char **argv) {
     assert(argc == 2);
     const int range_reader = strcmp(argv[1], "range_reader") == 0;
+    const int failed_append = strcmp(argv[1], "failed_append") == 0;
     if (range_reader) check_range_reader();
-    if (range_reader || strcmp(argv[1], "validated_transform") == 0) {
+    if (failed_append) {
+        check_failed_append();
+        read_calls = 0;
+    }
+    if (range_reader || failed_append || strcmp(argv[1], "validated_transform") == 0) {
         size_t count = 0;
         struct transform_plan plan = {
             .transform = copy_and_count, .max_output = 8, .bytes_per_step = 1,
@@ -499,6 +558,7 @@ int main(int argc, char **argv) {
         ("success", 0),
         ("validated_transform", 0),
         ("range_reader", 0),
+        ("failed_append", 0),
         ("interrupted_read", 0),
         ("short_read", 0),
         ("read_failure", 74),

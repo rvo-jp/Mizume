@@ -353,7 +353,8 @@ fn a_block_candidate_can_patch_its_header_without_knowing_the_delivery_path() {
     session.ok(json!({"op":"commit"}));
     let append = temp.path().join("append");
     session.ok(json!({"op":"compile","output":append}));
-    fs::write(&secondary, [b'x'; 11]).unwrap();
+    // A successful append is shorter than the rejected output it replaces.
+    fs::write(&secondary, [b'x'; 18]).unwrap();
     let execute = || {
         Command::new(&append)
             .args([&input, &secondary, &output])

@@ -5097,7 +5097,7 @@ impl Checker<'_> {
                             self.analysis.error(
                                 "invalid_line_fallback",
                                 id,
-                                "use whole-line selection to a staged file or candidate",
+                                "use whole-line selection to a staged file, candidate or scoped artifact",
                             );
                         }
                         self.check_output_value(fallback.disabled_by, Type::Bool, &update_scope);
