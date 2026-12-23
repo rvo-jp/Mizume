@@ -1,4 +1,4 @@
-"""Finite projection checks for equality and inequality of names."""
+"""Finite checks for scope projection and branch-dependent address placement."""
 
 from itertools import combinations, product
 
@@ -43,6 +43,47 @@ def projected_assignments(assignments, visible, conditions):
     }
 
 
+def check_pinned_placement():
+    pinned = (0, 1)
+    need_two_addresses = [(0, 1, False)]
+    need_new_storage = [(0, 2, False), (1, 2, False)]
+    for slots in range(1, 5):
+        installed = tuple(product(range(slots), repeat=len(pinned)))
+        distinct = projected_assignments(installed, pinned, need_two_addresses)
+        room_for_new = projected_assignments(
+            product(range(slots), repeat=3), pinned, need_new_storage
+        )
+        assert room_for_new == {
+            assignment for assignment in installed if len(set(assignment)) < slots
+        }
+        assert bool(distinct) == bool(room_for_new) == (slots >= 2)
+        assert bool(distinct & room_for_new) == (slots >= 3)
+
+    vertices = tuple(range(4))
+    pairs = tuple(combinations(vertices, 2))
+    checked = 0
+    for selected in product((False, True), repeat=len(pairs)):
+        possible_comparisons = [
+            (left, right, False)
+            for (left, right), observed in zip(pairs, selected)
+            if observed
+        ]
+        for slots in range(1, len(vertices) + 1):
+            installed = tuple(product(range(slots), repeat=len(vertices)))
+            common = set(installed)
+            for comparison in possible_comparisons:
+                common.intersection_update(projected_assignments(installed, vertices, (comparison,)))
+            assert common == {
+                assignment for assignment in installed
+                if all(assignment[left] != assignment[right] for left, right, _ in possible_comparisons)
+            }
+            if all(selected):
+                assert bool(common) == (slots == len(vertices))
+            checked += 1
+    print(f"Common pinned placements agree with graph coloring in {checked} cases.")
+    print("Two slots suffice in each branch separately, but no common pinned placement exists before the branch.")
+
+
 def main():
     visible = (0, 1, 2)
     pairs = tuple(combinations(range(4), 2))
@@ -74,6 +115,7 @@ def main():
 
     print(f"Closed projection and assignment enumeration agree in {checked} cases.")
     print("With only three names, projection requires more than pairwise conditions.")
+    check_pinned_placement()
 
 
 if __name__ == "__main__":
