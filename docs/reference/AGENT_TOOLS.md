@@ -171,6 +171,6 @@ stdio の初期化を行う MCP 2025-11-25 と、その形を共有する旧版�
 
 ## 接続時に渡すツール定義
 
-通常の `mizume mcp PROJECT` と `mizume tools` は、`apply` と `deliver` に編集名と外側の引数を掲載する。個別の編集やノードを選んだら、`describe {"edit":"complete_pinned_result"}` や `describe {"kind":"function"}` で、その定義と参照先の型を取得できる。ツール単位の `describe` は接続時のスキーマを返し、`detail:"full"` を指定すると全定義を返す。接続時にクライアントが編集の各フィールドまで検査する場合は `mizume mcp --full PROJECT` または `mizume tools --full` を使う。両方の接続形式で、Kernel が同じ引数と実行条件を検証する。 [MCP のツール定義](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
+通常の `mizume mcp PROJECT` と `mizume tools` は、`apply` と `deliver` に編集名と外側の引数を掲載する。個別の編集やノードを選んだら、`describe {"edit":"complete_pinned_result"}` や `describe {"kind":"function"}` で、その定義と参照先の型を取得できる。ツール単位の `describe` は接続時のスキーマを返し、`detail:"full"` または `detail:"compact"` を指定すると、その形式を取得できる。接続時にクライアントが編集の各フィールドまで検査する場合は `mizume mcp --full PROJECT` または `mizume tools --full` を使う。縮約版は起動引数 `--compact` でも選べる。Kernel はどちらの形式でも同じ引数と実行条件を検証し、クライアントは `apply` と `deliver` を個別に許可できる。 [MCP のツール定義](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
 
 編集・ノードと8ツールの引数は、Kernel が逆シリアライズする型から生成する。共通型は `$defs` で参照する。真偽値への整数の指定、整数幅の超過、`verify` で通常の検証と `api_case` を混ぜた要求は送信前に検査できる。対象 ID の存在や保持条件は Kernel が検査する。

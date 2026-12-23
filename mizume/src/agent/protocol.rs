@@ -91,6 +91,9 @@ pub(super) enum Request {
         byte_fold: bool,
         native_oracle: Option<crate::refactor::synthesis::Oracle>,
     },
+    /// Construct the wrapping i32 affine expression determined by retained examples.
+    /// An approved reference commit can supply the observations and requires all-input
+    /// equivalence. On insufficient examples the diagnostic requests an independent input.
     CompleteAffine {
         function: Id,
         #[schemars(regex(pattern = crate::history::COMMIT_ID_PATTERN))]

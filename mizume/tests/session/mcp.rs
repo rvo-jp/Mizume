@@ -464,8 +464,16 @@ fn mcp_advertises_a_compact_catalog_by_default_and_can_show_the_full_schema() {
     );
     assert!(!full.0 && full.1["inputSchema"]["$defs"].get("Node").is_some());
     assert!(concise["inputSchema"]["$defs"].get("Node").is_none());
-    let (_, compact_apply) = tool(&mut compact, "describe", json!({"tool":"apply"}));
+    let (error, compact_apply) = tool(&mut compact, "describe", json!({"tool":"apply"}));
+    assert!(!error, "{compact_apply}");
     assert!(compact_apply["inputSchema"]["$defs"].get("Node").is_none());
+    let advertised_apply = list["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tool| tool["name"] == "apply")
+        .unwrap();
+    assert_eq!(&compact_apply, advertised_apply);
     let (error, repair) = tool(
         &mut compact,
         "describe",
@@ -3170,6 +3178,7 @@ fn shell_calls_share_mcp_bodies_revision_guards_and_diagnostics() {
     for (name, args, success) in [
         ("apply", edit.clone(), true),
         ("overview", json!({"names":["fee"]}), true),
+        ("describe", json!({"tool":"apply"}), true),
         ("apply", edit, false),
     ] {
         let mut mcp = Session::open_as("mcp", &left);

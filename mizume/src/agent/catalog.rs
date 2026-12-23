@@ -9,10 +9,12 @@ use super::{
     request_shape,
 };
 use crate::native;
+use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{ffi::OsStr, sync::OnceLock};
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum Catalog {
     #[default]
     Compact,

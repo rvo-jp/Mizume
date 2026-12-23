@@ -240,19 +240,12 @@ enum Describe {
     },
     Tool {
         tool: String,
-        detail: Option<SchemaDetail>,
+        detail: Option<Catalog>,
     },
     Guide {
         #[serde(rename = "tool")]
         _tool: Option<()>,
     },
-}
-
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(rename_all = "snake_case")]
-enum SchemaDetail {
-    Compact,
-    Full,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -481,12 +474,7 @@ fn describe(args: Describe, catalog: Catalog) -> Outcome<Value> {
         Describe::Tool { tool, detail } => (tool, detail),
         Describe::Guide { .. } => return Ok(json!({"nodes": catalog::node_guide()})),
     };
-    let detail = match detail {
-        Some(SchemaDetail::Compact) => Catalog::Compact,
-        Some(SchemaDetail::Full) => Catalog::Full,
-        None => catalog,
-    };
-    tools(detail)
+    tools(detail.unwrap_or(catalog))
         .as_array()
         .expect("the catalog is an array")
         .iter()
