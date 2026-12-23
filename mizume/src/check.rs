@@ -23,8 +23,8 @@ use crate::model::{
     CLengthEncoding, CResourceBorrow, CSignature, CSignatureRef, Delegation, FORMAT, FileEffect,
     FileEffectPolicy, FilePermission, FileReadLimit, Graph, Id, Input, LineIndexKind, Literal,
     MAX_PROTECTED_INPUTS, Membership, Node, PairedLineOrder, PairedLineOutcome, PredicatePin,
-    PublicationSource, RecordFrame, RecordFrameSource, ReturnValue, Role, Type, USAGE_EXIT,
-    predicate_arguments, valid_fixture_argument,
+    PublicationSource, RecordFrame, RecordFrameSource, RecordProjection, ReturnValue, Role, Type,
+    USAGE_EXIT, predicate_arguments, valid_fixture_argument,
 };
 use publication::CheckedPublication;
 use serde::Serialize;
@@ -1393,6 +1393,13 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         id,
                         "use a copyable array element type",
                     );
+                }
+            }
+            Node::RecordProjection { name, .. } => {
+                pending.push((id, 1));
+                check_display_name(analysis, id, name);
+                if let Err(message) = RecordProjection::resolve(graph, id) {
+                    analysis.error("invalid_record_projection", id, message);
                 }
             }
             Node::ChoiceType { name, variants } => {
@@ -3451,6 +3458,28 @@ impl Checker<'_> {
         true
     }
 
+    fn record_projection(
+        &mut self,
+        id: Id,
+        projection: Id,
+        source: Id,
+        scope: &Scope,
+    ) -> Option<RecordProjection> {
+        match RecordProjection::resolve(self.graph, projection) {
+            Ok(projection) => {
+                self.can_access_record(id, projection.source, scope);
+                self.can_access_record(id, projection.view, scope);
+                self.expect(source, Type::Record(projection.source), scope);
+                Some(projection)
+            }
+            Err(message) => {
+                self.analysis
+                    .error("invalid_record_projection", id, message);
+                None
+            }
+        }
+    }
+
     fn record_value(
         &mut self,
         id: Id,
@@ -4182,6 +4211,45 @@ impl Checker<'_> {
                     );
                     None
                 }
+            }
+            Node::ProjectRecord { projection, source } => {
+                let projection = self.record_projection(id, *projection, *source, scope)?;
+                Some(Type::Record(projection.view))
+            }
+            Node::AmendRecordProjection {
+                projection,
+                source,
+                fields,
+                outcome,
+            } => {
+                let projection = self.record_projection(id, *projection, *source, scope)?;
+                let mut selected = [false; 2];
+                for field in fields {
+                    if let Some(position) = projection.row_index(field.field)
+                        && !std::mem::replace(&mut selected[position], true)
+                    {
+                        self.expect(field.value, Type::I64, scope);
+                    } else {
+                        self.analysis.error(
+                            "invalid_projection_update",
+                            id,
+                            "select each field from the declared view at most once",
+                        );
+                    }
+                }
+                if fields.is_empty() {
+                    self.analysis.error(
+                        "invalid_projection_update",
+                        id,
+                        "provide at least one requested observation",
+                    );
+                }
+                if !outcome.has_variants(self.graph, projection.source) {
+                    self.analysis.error("invalid_projection_outcome", id,
+                        "use a sum of an updated source record and an empty unrepresentable variant");
+                    return None;
+                }
+                Some(Type::Sum(outcome.sum))
             }
             Node::PolicyPath(_) => Some(Type::Path),
             Node::Size { .. } => Some(Type::Size),

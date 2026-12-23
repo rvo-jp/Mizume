@@ -10,6 +10,7 @@ mod input_capture;
 mod ordered_lines;
 mod owned_bytes;
 mod owned_outcomes;
+mod record_projections;
 mod returned_output;
 mod streamed_output;
 

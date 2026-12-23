@@ -453,6 +453,8 @@ pub(super) fn emit_library_functions(
             | Node::If { .. }
             | Node::IfValue { .. }
             | Node::IntegerDivision { .. }
+            | Node::ProjectRecord { .. }
+            | Node::AmendRecordProjection { .. }
             | Node::While { .. }
             | Node::StoreElement {
                 status: Some(_), ..

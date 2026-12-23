@@ -9,6 +9,7 @@ mod incoming;
 mod node_table;
 mod predicate;
 mod publication;
+mod record_projection;
 mod signed64;
 mod stream_check;
 
@@ -27,6 +28,8 @@ pub(crate) use publication::{
     OutputPaths, OutputPublication, OutputVerification, PublicationSource, PublicationSuccess,
     ReturnedArtifact,
 };
+pub(crate) use record_projection::{AffineForm, RecordProjection};
+pub use record_projection::{ProjectionOutcome, ProjectionRow};
 pub(crate) use stream_check::StreamCheck;
 
 use crate::check::Analysis;
@@ -2237,6 +2240,13 @@ pub(crate) enum Node {
         name: String,
         fields: Vec<Id>,
     },
+    RecordProjection {
+        name: String,
+        source: Id,
+        view: Id,
+        axes: [Id; 2],
+        rows: [ProjectionRow; 2],
+    },
     RecordField {
         name: String,
         ty: Type,
@@ -2556,6 +2566,17 @@ pub(crate) enum Node {
         value: Id,
         field: Id,
     },
+    ProjectRecord {
+        projection: Id,
+        source: Id,
+    },
+    AmendRecordProjection {
+        projection: Id,
+        source: Id,
+        #[schemars(length(min = 1, max = 2))]
+        fields: Vec<FieldValue>,
+        outcome: ProjectionOutcome,
+    },
     I32 {
         value: i32,
     },
@@ -2808,6 +2829,7 @@ pub enum Role {
     Module,
     CommandLine,
     RecordType,
+    RecordProjection,
     RecordField,
     SumType,
     SumVariant,
@@ -3012,6 +3034,22 @@ macro_rules! node_edges {
             Node::ArrayViewType { element, .. } => {
                 type_reference!(element, $reference);
             }
+            Node::RecordProjection {
+                source,
+                view,
+                axes,
+                rows,
+                ..
+            } => {
+                $reference!(source, Type);
+                $reference!(view, Type);
+                for field in axes {
+                    $reference!(field, Field);
+                }
+                for ProjectionRow { field, .. } in rows {
+                    $reference!(field, Field);
+                }
+            }
             Node::ChoiceType { variants, .. } => {
                 for variant in variants {
                     $child!(variant, ChoiceVariant);
@@ -3157,6 +3195,31 @@ macro_rules! node_edges {
             Node::RecordGet { value, field } => {
                 $child!(value, Expression);
                 $reference!(field, Field);
+            }
+            Node::ProjectRecord { projection, source } => {
+                $reference!(projection, Reference, read);
+                $child!(source, Expression);
+            }
+            Node::AmendRecordProjection {
+                projection,
+                source,
+                fields,
+                outcome,
+            } => {
+                $reference!(projection, Reference, read);
+                $child!(source, Expression);
+                for FieldValue { field, value } in fields {
+                    $reference!(field, Field);
+                    $child!(value, Expression);
+                }
+                let ProjectionOutcome {
+                    sum,
+                    updated,
+                    unrepresentable,
+                } = outcome;
+                $reference!(sum, Type);
+                $reference!(updated, Reference, read);
+                $reference!(unrepresentable, Reference, read);
             }
             Node::ViewLen { view } => {
                 $child!(view, Expression);
@@ -4548,6 +4611,7 @@ impl Node {
             Self::Module { .. } => Role::Module,
             Self::CommandLine { .. } => Role::CommandLine,
             Self::RecordType { .. } => Role::RecordType,
+            Self::RecordProjection { .. } => Role::RecordProjection,
             Self::RecordField { .. } => Role::RecordField,
             Self::SumType { .. } => Role::SumType,
             Self::SumVariant { .. } => Role::SumVariant,
@@ -4606,6 +4670,8 @@ impl Node {
             | Self::MatchSum { .. }
             | Self::RecordValue { .. }
             | Self::RecordGet { .. }
+            | Self::ProjectRecord { .. }
+            | Self::AmendRecordProjection { .. }
             | Self::RecordUpdate { .. }
             | Self::ByteViewLiteral { .. }
             | Self::ViewLen { .. }

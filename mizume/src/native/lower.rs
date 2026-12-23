@@ -1,5 +1,6 @@
 mod arrays;
 mod file_folds;
+mod record_projection;
 mod sha256;
 pub(super) mod sums;
 mod view_bounds;
@@ -2389,6 +2390,17 @@ c_done_{id}:
                     layout.index
                 )
                 .unwrap();
+            }
+            Node::ProjectRecord { projection, source } => {
+                self.project_record(id, *projection, *source)
+            }
+            Node::AmendRecordProjection {
+                projection,
+                source,
+                fields,
+                outcome,
+            } => {
+                self.amend_record_projection(id, *projection, *source, fields, *outcome);
             }
             Node::Size { value } => return value.to_string(),
             Node::F64 { value } => {
