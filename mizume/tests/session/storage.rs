@@ -282,12 +282,15 @@ fn a_module_update_preserves_wire_contracts_for_every_published_stamp() {
     assert!(format.is_u64(), "{imported}");
     let update = |revision, from: &serde_json::Value, to: &serde_json::Value| json!({"revision":revision,"edits":[{"op":"update_module","module":"reader","from":from,"to":to}]});
     let saved = fs::read(&path).unwrap();
+    let mut standalone = initial["nodes"]["9"].clone();
+    standalone["name"] = json!("interval_on_disk");
     for (index, (field, changed)) in [
         ("/nodes/9/fields/0/offset", json!(12)),
         ("/nodes/9/fields/0/endian", json!("little")),
         ("/nodes/8/rows/1/offset", json!(1)),
         ("/nodes/9/observations/0/nonnegative", json!(false)),
         ("/nodes/10/members/0", json!({"layout":9,"writable":true})),
+        ("/nodes/10", standalone),
         ("/nodes/1/formats", json!([])),
     ]
     .into_iter()
@@ -318,6 +321,66 @@ fn a_module_update_preserves_wire_contracts_for_every_published_stamp() {
         "{rejected}"
     );
     assert_eq!(fs::read(&path).unwrap(), saved);
+    session.close();
+}
+
+#[test]
+fn updating_a_module_protects_peer_formats_that_share_its_layouts() {
+    let temp = tempfile::tempdir().unwrap();
+    let initial = json!({"format":1,"revision":1,"next_id":8,"entry":null,"nodes":{
+        "1":{"kind":"module","name":"producer","functions":[],"exports":[],"records":[3],"formats":[5]},
+        "2":{"kind":"record_field","name":"value","ty":"i32"},
+        "3":{"kind":"record_type","name":"measurement","fields":[2]},
+        "4":{"kind":"binary_record_layout","name":"wire","record":3,"width":8,
+            "stamp":[77,90,76,1],"fields":[{"field":2,"offset":4,"endian":"big"}]},
+        "5":{"kind":"binary_layout_family","name":"producer_formats","members":[{"layout":4}]},
+        "6":{"kind":"module","name":"other","functions":[],"exports":[],"formats":[7]},
+        "7":{"kind":"binary_layout_family","name":"other_formats","members":[{"layout":4}]}
+    }});
+    let snapshot = |name: &str, graph: &serde_json::Value| {
+        let bytes = serde_json::to_vec(graph).unwrap();
+        fs::write(temp.path().join(name), &bytes).unwrap();
+        json!({"snapshot":name,"sha256":super::sha256(&bytes)})
+    };
+    let old = snapshot("initial.spg.json", &initial);
+    let mut revised = initial.clone();
+    revised["next_id"] = json!(9);
+    revised["nodes"]["8"] = initial["nodes"]["4"].clone();
+    revised["nodes"]["8"]["name"] = json!("next");
+    revised["nodes"]["8"]["stamp"][3] = json!(2);
+    revised["nodes"]["5"]["members"] = json!([{"layout":4},{"layout":8}]);
+    let good = snapshot("add-new-layout.spg.json", &revised);
+    // The producer could still read its old stamp through 8, but the other
+    // module would silently reinterpret the original layout 4.
+    revised["nodes"]["4"]["stamp"][3] = json!(2);
+    revised["nodes"]["8"]["stamp"][3] = json!(1);
+    let bad = snapshot("move-old-stamp.spg.json", &revised);
+
+    let path = temp.path().join("consumer.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let (failed, imported) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"edits":[
+        {"op":"import_module","module":"other","snapshot":old["snapshot"],"sha256":old["sha256"]}]}),
+    );
+    assert!(!failed, "{imported}");
+    let peer = &imported["refactorings"][0]["imported_module"]["formats"]["other_formats"];
+    let saved = fs::read(&path).unwrap();
+    let update = |to| {
+        json!({"revision":1,"edits":[
+        {"op":"update_module","module":"producer","from":old,"to":to}]})
+    };
+    let (failed, rejected) = tool(&mut session, "apply", update(bad));
+    assert!(
+        failed && diagnostic(&rejected, "module_format_changed"),
+        "{rejected}"
+    );
+    assert_eq!(&rejected["diagnostics"][0]["node"], peer);
+    assert_eq!(fs::read(&path).unwrap(), saved);
+    let (failed, updated) = tool(&mut session, "apply", update(good));
+    assert!(!failed, "{updated}");
     session.close();
 }
 

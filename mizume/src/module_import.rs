@@ -238,15 +238,33 @@ fn update_selected(
     }
     removed.extend(retired_roles);
     let updates = external_bindings(&public_slots, draft, &current, &ids, &used);
+    let mut revised = draft.clone();
     for id in &removed {
-        draft.nodes.remove(id);
+        revised.nodes.remove(id);
     }
-    to.install(draft, &ids, next);
+    to.install(&mut revised, &ids, next);
     for (call, node) in updates {
-        if draft.nodes.contains_key(&call) {
-            draft.nodes.insert(call, node);
+        if revised.nodes.contains_key(&call) {
+            revised.nodes.insert(call, node);
         }
     }
+    let touched = removed
+        .iter()
+        .copied()
+        .chain(ids.values().copied().filter(|id| {
+            draft
+                .nodes
+                .get(id)
+                .is_some_and(|old| old != &revised.nodes[id])
+        }));
+    if let Some(format) = BinaryLayouts::changed_public_format(draft, &revised, touched) {
+        return Err(failure(
+            "module_format_changed",
+            format,
+            "preserve each affected published binary layout, its existing stamps and their write permissions",
+        ));
+    }
+    *draft = revised;
     Ok(UpdatedModule {
         imported: to.receipt(&ids),
         reused_nodes,
@@ -903,17 +921,6 @@ impl<'a> Module<'a> {
         for &record in self.records {
             if !to.records.contains(&record) || !self.preserves_layout(to, record, Layout::Public) {
                 return Err(incompatible(record));
-            }
-        }
-        for &format in self.formats {
-            if !to.formats.contains(&format)
-                || !BinaryLayouts::preserves(format, self.graph, to.graph)
-            {
-                return Err(failure(
-                    "module_format_changed",
-                    local[&format],
-                    "preserve each published binary layout, its existing stamps and their write permissions",
-                ));
             }
         }
         for &id in self.contracts {

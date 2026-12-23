@@ -127,17 +127,59 @@ impl BinaryLayouts {
             .filter_map(move |(layout, writable)| (!write || *writable).then_some(layout))
     }
 
-    /// Compare the existing wire promise using IDs in the producer's graph.
-    pub(crate) fn preserves(id: Id, before: &Graph, after: &Graph) -> bool {
-        let old = &before.nodes[&id];
+    /// Reach published formats through the declarations that determine their wire behavior.
+    pub(crate) fn changed_public_format(
+        before: &Graph,
+        after: &Graph,
+        changed: impl IntoIterator<Item = Id>,
+    ) -> Option<Id> {
+        let incoming = before.incoming();
+        let mut pending: Vec<_> = changed.into_iter().collect();
+        let mut visited = BTreeSet::new();
+        while let Some(id) = pending.pop() {
+            if !visited.insert(id) {
+                continue;
+            }
+            if let Some(owner) = before.nodes.format_owner(id)
+                && (after.nodes.format_owner(id) != Some(owner)
+                    || !Self::preserves(id, before, after))
+            {
+                return Some(id);
+            }
+            if let Some(Node::Module { formats, .. }) = before.nodes.get(&id) {
+                pending.extend(formats);
+            }
+            pending.extend(incoming.to(id).iter().filter_map(|edge| {
+                matches!(
+                    &before.nodes[&edge.source],
+                    Node::RecordType { .. }
+                        | Node::RecordProjection { .. }
+                        | Node::BinaryRecordLayout { .. }
+                        | Node::BinaryLayoutFamily { .. }
+                )
+                .then_some(edge.source)
+            }));
+        }
+        None
+    }
+
+    fn preserves(id: Id, before: &Graph, after: &Graph) -> bool {
+        let Some(old) = before.nodes.get(&id) else {
+            return true;
+        };
         let Some(new) = after.nodes.get(&id) else {
             return false;
         };
         if old.role() != new.role() || Self::name(old) != Self::name(new) {
             return false;
         }
-        let old = Self::resolve(before, id).expect("validated published binary format");
-        let new = Self::resolve(after, id).expect("validated published binary format");
+        let Ok(old) = Self::resolve(before, id) else {
+            // A draft may contain an incomplete declaration already.
+            return true;
+        };
+        let Ok(new) = Self::resolve(after, id) else {
+            return false;
+        };
         if old.record != new.record {
             return false;
         }
