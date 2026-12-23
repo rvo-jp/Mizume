@@ -1,0 +1,12 @@
+[workspace]
+members = ["api", "host", "supplier"]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+version = "1.0.0"
+publish = false
+
+[workspace.dependencies]
+abi_stable = { version = "=0.11.3", default-features = false }
+report-api = { path = "api" }

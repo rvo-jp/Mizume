@@ -1,0 +1,18 @@
+[package]
+name = "report-plugin"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+details = ["report-api/details"]
+reserved-slot = ["report-api/reserved-slot"]
+wide-input = ["report-api/wide-input"]
+changed-count = ["report-api/changed-count"]
+
+[dependencies]
+abi_stable.workspace = true
+report-api.workspace = true
