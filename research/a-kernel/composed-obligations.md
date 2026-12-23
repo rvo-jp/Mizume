@@ -100,6 +100,16 @@ serde_json 1.0.157 の `Value` は、`preserve_order` が有効な場合、デ�
 
 通常の Rust では、整列処理に既知の子だけの `&mut Value` を渡すモジュールにすれば、実行時の文字列から整列先を探す必要をなくせる。配布する feature は `cargo tree -e features` で照合し、既存の CI で両方の順序を観測する非整列入力を使える。独立改訂のたびに利用側の観測範囲を読み直す仕事を減らせるのは、既に所有者が示した観測対象と、実際に組み合わせるアダプタの作用先の対応が、構成または型付き操作から確認できる経路である。公開契約、ビルド、作用先という別々の根拠がここまで揃って初めて、整理した許容・拒否の判定を使える。 [Cargo の feature の由来](https://doc.rust-lang.org/cargo/reference/resolver.html#why-was-that-feature-on-my-dependency-enabled)
 
+### 利用先の設定を列挙せずにイベントの通過判定を保つ
+
+帳票の発行イベントを別モジュールの共通関数へ移す。利用側は別々に `tracing_subscriber::filter::Targets` の設定を持ち、イベントの有効化には `target` と `level` だけを使う。移動前後で同じ発火が起こり、先行するコンパイル時のレベル上限などによる抑止の結果も同じとする。このとき、対応する発火の `(target, level)` が同じなら、任意の `Targets` 設定で通過判定が一致する。target が違えば、長い方の target（同じ長さなら片方）だけをプレフィックスに指定し、既定では無効にする設定で区別できる。target が同じで level が違えば、二つを区別する閾値がある。新しい利用者が同じ種類の設定を追加しても、発行側は改訂した発火点を一度ずつ照合すればよい。維持対象を現行の設定だけに限るなら、各設定に対して既存の `Targets::would_enable` で前後の差を確認できる。 [Targets の照合](https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/targets/struct.Targets.html#method.would_enable)
+
+Rust 1.96.1 と 1.98.1、`tracing 0.1.44`、`tracing-subscriber 0.3.24` で確かめた。固定の `name: "row_written"` と `item = 42u64` を持つ `debug!` を `inventory` から `shared` へ移したところ、旧モジュールだけを有効にする `Targets` の Layer には届かなくなった。移動先で `target:` に旧モジュールのパスを明示し、同じ設定で一件受け取れた。通常の Rust では、安定した target と level を共通マクロに置き、既存の CI で照合できる。旧来の発火点で異なる組を使っているなら、どの旧発火に対応するかが分かる移動で、その組を発火点ごとに引き継げる。実行時に収集した callsite の一覧には未実行の発火点が含まれないため、一覧だけで対象範囲の完備性は確認できない。 [Tracing の Metadata](https://docs.rs/tracing/latest/tracing/struct.Metadata.html)・[callsite の登録](https://docs.rs/tracing-core/latest/tracing_core/callsite/index.html#registering-callsites)
+
+同じ呼び出し箇所、同じ値、同じ明示親を維持した対照も動かした。`info_span!("publish", kind = 1u64)` を `parent:` に渡し、`target: "reporting"` のイベントを一度発火させる。`Targets` の `info,reporting=debug` では、`Span::in_scope` 内外のどちらでも親 `publish` のイベントが一件届いた。`EnvFilter` の `off,[publish{kind=1}]=debug` では、同じ親を指定していても、その span に入った場合にだけ届いた。動的なフィルターに対する根拠には、有効化時の実行コンテキストが加わる。通過後の受取側がソース位置、構造化フィールド、件数などを見る場合には、それらも製品の観測条件に含めて確かめる。 [EnvFilter のディレクティブ](https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html)・[Layer が参照するイベントの親](https://docs.rs/tracing-subscriber/latest/tracing_subscriber/layer/struct.Context.html#method.event_span)・[tracing-mock のイベント検査](https://docs.rs/tracing-mock/latest/tracing_mock/event/struct.ExpectedEvent.html)
+
+従来の Rust でも不変の組を宣言して確認できるため、専用の実行機構は追加しなかった。Kernel の比較対象は、従来のモジュールパスに依存する既存経路の移動で、実ビルドの展開結果とリファクタリングが保持する前後の呼び出しの対応から、必要な定数を引き継ぐ作業になる。発火を分割・統合する変更では対応と件数を確認する。設定の種類や別の観測条件が不明な利用先には、この通過判定の根拠を広げられない。
+
 ## 再現
 
 リポジトリのルートで実行する。
