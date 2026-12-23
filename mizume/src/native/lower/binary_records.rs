@@ -98,10 +98,8 @@ impl Function<'_> {
             .selected(matches!(access, BinaryAccess::Patch(_)))
             .collect();
         let name = format!("binary_{id}");
-        match selected.as_slice() {
-            [] => return self.invalid_binary_access(&name, access),
-            [layout] => return self.access_binary_frame(&name, layout, source, offset, access),
-            _ => {}
+        if selected.is_empty() {
+            return self.invalid_binary_access(&name, access);
         }
         let length = format!("%{name}_family_length");
         writeln!(
@@ -196,7 +194,6 @@ impl Function<'_> {
         source: &str,
         offset: &str,
     ) -> BinaryFrame {
-        let stamp = u32::from_le_bytes(layout.stamp);
         let address = format!("%{name}_address");
         let length = format!("%{name}_length");
         writeln!(
@@ -211,17 +208,6 @@ impl Function<'_> {
 {name}_load:
   %{name}_data = extractvalue {{ ptr, i64 }} {source}, 0
   {address} = getelementptr i8, ptr %{name}_data, i64 {offset}"#
-        )
-        .unwrap();
-        let actual_stamp = format!("%{name}_stamp");
-        UnalignedWord {
-            bits: 32,
-            big_endian: false,
-        }
-        .load(&mut self.body, &actual_stamp, &address, 0);
-        writeln!(
-            self.body,
-            "  %{name}_stamped = icmp eq i32 {actual_stamp}, {stamp}"
         )
         .unwrap();
         let mut record = String::from("zeroinitializer");
@@ -241,7 +227,6 @@ impl Function<'_> {
         }
         let old = format!("{name}_old");
         let (values, mut checks) = self.binary_observations(&old, layout, &record);
-        checks.push(format!("%{name}_stamped"));
         for (index, (placement, value)) in values.iter().enumerate() {
             let word =
                 self.load_binary_word(&format!("{old}_stored_{index}"), &address, *placement);

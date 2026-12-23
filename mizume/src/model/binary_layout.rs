@@ -80,7 +80,7 @@ pub(crate) struct BinaryLayouts {
 }
 
 impl BinaryLayouts {
-    pub(crate) fn resolve(graph: &Graph, id: Id) -> Result<Self, &'static str> {
+    pub(crate) fn resolve(graph: &Graph, id: Id) -> Result<Self, String> {
         let Some(Node::BinaryLayoutFamily { members, .. }) = graph.nodes.get(&id) else {
             let layout = BinaryLayout::resolve(graph, id)?;
             return Ok(Self {
@@ -88,25 +88,26 @@ impl BinaryLayouts {
                 members: vec![(layout, true)],
             });
         };
-        let (first, others) = members
-            .split_first()
-            .ok_or("declare at least one physical layout")?;
-        let first_layout = BinaryLayout::resolve(graph, first.layout)?;
-        let record = first_layout.record;
-        let mut stamps = BTreeSet::from([first_layout.stamp]);
-        let mut layouts = vec![(first_layout, first.writable)];
-        for member in others {
-            let layout = BinaryLayout::resolve(graph, member.layout)?;
-            if record != layout.record {
-                return Err("use the same nominal record for every physical layout");
+        let mut record = None;
+        let mut stamps = BTreeSet::new();
+        let mut layouts = Vec::new();
+        for member in members {
+            let member_error = |message| format!("layout {}: {message}", member.layout);
+            let layout = BinaryLayout::resolve(graph, member.layout).map_err(member_error)?;
+            if *record.get_or_insert(layout.record) != layout.record {
+                return Err(member_error(
+                    "use the same nominal record for every physical layout",
+                ));
             }
             if !stamps.insert(layout.stamp) {
-                return Err("assign each family member a distinct four-byte stamp");
+                return Err(member_error(
+                    "assign each family member a distinct four-byte stamp",
+                ));
             }
             layouts.push((layout, member.writable));
         }
         Ok(Self {
-            record,
+            record: record.ok_or("declare at least one physical layout")?,
             members: layouts,
         })
     }

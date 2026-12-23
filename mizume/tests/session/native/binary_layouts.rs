@@ -47,12 +47,12 @@ fn binary_layouts_rebuild_derived_slots_and_preserve_other_bytes() {
     let original = session.insert(json!({"kind":"read","binding":before}));
     let next = session.insert(json!({"kind":"read","binding":desired}));
     let changed = session.insert(json!({"kind":"record_update","record":interval,"base":original,"fields":[{"field":end,"value":next}]}));
-    let target = session.insert(json!({"kind":"buffer_view","buffer":buffer,"writable":true}));
-    let position = session.insert(json!({"kind":"size","value":0}));
-    let patched = session.insert(json!({"kind":"patch_binary_record","layout":format,"output":target,"offset":position,"value":changed}));
+    let target_view = session.insert(json!({"kind":"buffer_view","buffer":buffer,"writable":true}));
+    let patch_origin = session.insert(json!({"kind":"size","value":0}));
+    let patch_record = session.insert(json!({"kind":"patch_binary_record","layout":format,"output":target_view,"offset":patch_origin,"value":changed}));
     let passed = session.insert(json!({"kind":"i32","value":0}));
     let refused = session.insert(json!({"kind":"i32","value":65}));
-    let edit = session.insert(json!({"kind":"if_value","returns":"i32","condition":patched,"when_true":passed,"when_false":refused}));
+    let edit = session.insert(json!({"kind":"if_value","returns":"i32","condition":patch_record,"when_true":passed,"when_false":refused}));
     let bad = session.insert(json!({"kind":"i32","value":65}));
     let update = session.insert(
         json!({"kind":"match_sum","sum":sum,"value":decoded,"returns":"i32","arms":[
@@ -250,10 +250,31 @@ fn binary_layouts_rebuild_derived_slots_and_preserve_other_bytes() {
     patch_family(&mut session, "legacy_read_only", false);
     session.ok(json!({"op":"begin","revision":5}));
     session.ok(json!({"op":"replace","id":family,"node":family_node(true)}));
+    session.ok(
+        json!({"op":"replace","id":decoded,"node":{"kind":"read_binary_record",
+        "layout":family,"source":read,"offset":origin,
+        "outcome":{"sum":sum,"decoded":valid,"invalid":invalid}}}),
+    );
+    session.ok(
+        json!({"op":"replace","id":patch_record,"node":{"kind":"patch_binary_record",
+        "layout":family,"output":target_view,"offset":patch_origin,"value":changed}}),
+    );
     session.ok(json!({"op":"commit"}));
     patch_family(&mut session, "legacy_write_authorized", true);
-
     session.ok(json!({"op":"begin","revision":6}));
+    session.ok(json!({"op":"set_entry","entry":entry}));
+    session.ok(json!({"op":"commit"}));
+    let read_family = temp.path().join("read_then_patch_family");
+    session.ok(json!({"op":"compile","output":read_family}));
+    check(&read_family, &legacy_bytes, "15", Some(&legacy_patched));
+    check(&read_family, &before, "15", Some(&after));
+    check(&read_family, &before[..23], "15", None);
+    check(&read_family, &before[..3], "15", None);
+    let mut unknown = before;
+    unknown[3] = 3;
+    check(&read_family, &unknown, "15", None);
+
+    session.ok(json!({"op":"begin","revision":7}));
     let conflict = session.insert(layout(1, 12, "little"));
     session.ok(json!({"op":"replace","id":family,"node":{"kind":"binary_layout_family","name":"interval_history",
         "members":[{"layout":legacy},{"layout":conflict}]}}));

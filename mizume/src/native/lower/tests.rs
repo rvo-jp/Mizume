@@ -61,7 +61,10 @@ fn guarded_strides_elide_only_the_reads_inside_each_frame() {
             None,
             Default::default(),
         );
-        assert!(ir.contains("load i16, ptr %addr_20, align 1"));
+        assert!(
+            ir.lines()
+                .any(|line| line.contains(" = load i16, ptr ") && line.ends_with(", align 1"))
+        );
         assert_eq!(ir.contains("label %absent_20"), !proved_in_bounds);
     }
 }
