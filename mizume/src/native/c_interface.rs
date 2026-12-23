@@ -166,12 +166,7 @@ fn temporary_probe() -> Outcome<(tempfile::NamedTempFile, String)> {
     Ok((file, prefix))
 }
 
-fn write_probes(
-    probe: &mut impl Write,
-    prefix: &str,
-    symbols: &[impl AsRef<str>],
-    external_prefix: Option<&str>,
-) -> Outcome<()> {
+fn write_scalar_probes(probe: &mut impl Write, prefix: &str) -> Outcome<()> {
     writeln!(
         probe,
         "#include <stddef.h>
@@ -187,6 +182,15 @@ fn write_probes(
         )
         .map_err(probe_io)?;
     }
+    Ok(())
+}
+
+fn write_prototypes(
+    probe: &mut impl Write,
+    prefix: &str,
+    symbols: &[impl AsRef<str>],
+    external_prefix: Option<&str>,
+) -> Outcome<()> {
     for (index, symbol) in symbols.iter().enumerate() {
         let symbol = symbol.as_ref();
         writeln!(probe, "#ifdef {symbol}\n#error \"Mizume C symbol {symbol} conflicts with a macro\"\n#endif\ntypedef __typeof__({symbol}) {prefix}{index};").map_err(probe_io)?;
@@ -211,7 +215,10 @@ fn inspect_prototypes(
     // The declarations are short but may exceed a pipe buffer in a large
     // library. A temporary source keeps compiler input separate from its output.
     let (mut probe, prefix) = temporary_probe()?;
-    write_probes(&mut probe, &prefix, symbols, None)?;
+    let mut scalars = tempfile::NamedTempFile::new().map_err(probe_io)?;
+    write_scalar_probes(&mut scalars, &prefix)?;
+    scalars.flush().map_err(probe_io)?;
+    write_prototypes(&mut probe, &prefix, symbols, None)?;
     probe.flush().map_err(probe_io)?;
     let mut clang = super::clang_command();
     dump_probe_ast(&mut clang, &prefix);
@@ -225,6 +232,8 @@ fn inspect_prototypes(
             "-ferror-limit=2",
             "-include",
         ])
+        .arg(scalars.path())
+        .arg("-include")
         .arg(source)
         .arg(probe.path())
         .stdin(Stdio::null())
@@ -237,13 +246,14 @@ fn inspect_prototypes(
             String::from_utf8_lossy(&result.stderr),
         ));
     }
-    read_prototypes(&result.stdout, &prefix, symbols)
+    read_prototypes(&result.stdout, &prefix, symbols, true)
 }
 
 fn read_prototypes(
     output: &[u8],
     prefix: &str,
     symbols: &[impl AsRef<str>],
+    expect_scalars: bool,
 ) -> Outcome<Vec<Prototype>> {
     let mut nodes = vec![Value::Null; symbols.len()];
     let mut scalars = BTreeMap::new();
@@ -283,7 +293,7 @@ fn read_prototypes(
             *slot = ast;
         }
     }
-    if scalars.len() != CAbiType::SCALARS.len() {
+    if expect_scalars && scalars.len() != CAbiType::SCALARS.len() {
         return Err(failure(
             "invalid_c_header_probe",
             None,
@@ -494,7 +504,7 @@ fn confirm_declarations(
     if !symbols.is_empty() {
         // Resolve each name before adding our declarations. A compatible
         // C type can still name a different object-file symbol.
-        write_probes(
+        write_prototypes(
             &mut generated,
             &prefix,
             symbols,
@@ -538,7 +548,7 @@ fn confirm_declarations(
         ));
     }
     if !symbols.is_empty() {
-        read_prototypes(&result.stdout, &prefix, symbols)?;
+        read_prototypes(&result.stdout, &prefix, symbols, false)?;
     }
     Ok(())
 }

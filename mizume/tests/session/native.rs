@@ -3007,6 +3007,17 @@ fn a_c_header_round_trips_signed_64_bit_values_on_the_native_target() {
     compiler.env("MIZUME_NATIVE_ARCHIVES", root.canonicalize().unwrap());
     let mut session = Session::start(&mut compiler, &["mcp"], &root.join("graph.spg.json"));
     initialize(&mut session, "2025-11-25");
+    fs::write(
+        root.join("policy.h"),
+        "#include <stdint.h>\nint32_t count(int32_t);\n#pragma GCC poison int64_t\n",
+    )
+    .unwrap();
+    let (failed, inspected) = tool(
+        &mut session,
+        "inspect_c_header",
+        json!({"header":"policy.h","symbols":["count"]}),
+    );
+    assert!(!failed, "{inspected}");
     let (failed, imported) = tool(
         &mut session,
         "apply",
