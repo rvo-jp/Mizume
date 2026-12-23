@@ -11,6 +11,12 @@ write_manifest() {
     printf '[package]\nname = "%s"\nversion = "%s"\nedition = "2024"\npublish = false\n' "$2" "$3" >"$release/$1/Cargo.toml"
 }
 
+if [ "${1:-}" = --extract ]; then
+    . "$fixture/replay-extraction.sh"
+    replay_extraction
+    exit
+fi
+
 for model in legacy canonical reexport; do
     mkdir -p "$release/$model/src"
 done
@@ -149,6 +155,6 @@ case "${1:-}" in
             --bin cargo-promote-dependency --target "$host" --target-dir "$release/tool-target"
         promoter="$release/tool-target/$host/debug/cargo-promote-dependency"
         ;;
-    *) echo 'usage: replay-type-rollout.sh [--batch|--search]' >&2; exit 1 ;;
+    *) echo 'usage: replay-type-rollout.sh [--batch|--search|--extract]' >&2; exit 1 ;;
 esac
 sh "$fixture/replay-retirement.sh" "$release" "$promoter"
