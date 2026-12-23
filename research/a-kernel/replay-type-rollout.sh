@@ -22,10 +22,11 @@ cp "$fixture/model.rs" "$release/canonical/src/lib.rs"
 printf 'pub use core_model::ReportId;\n' >"$release/reexport/src/lib.rs"
 printf '\n[dependencies]\ncore_model = { package = "report-core", path = "../canonical" }\n' >>"$release/reexport/Cargo.toml"
 
-select_release() {
+select_release() (
     actor=$1
     model=$2
     version=$3
+    role=${4:-$actor}
     case "$model" in
         legacy|reexport) identity_package=report-model ;;
         canonical|dual) identity_package=report-core ;;
@@ -35,7 +36,7 @@ select_release() {
     if [ "$model" = dual ]; then model_path=canonical; fi
     write_manifest "$actor" "$actor" "$version"
     printf '\n[dependencies]\nid = { package = "%s", path = "../%s" }\n' "$identity_package" "$model_path" >>"$release/$actor/Cargo.toml"
-    case "$actor" in
+    case "$role" in
         archive|preview)
             if [ "$model" = dual ]; then
                 printf 'legacy = { package = "report-model", path = "../legacy" }\n' >>"$release/$actor/Cargo.toml"
@@ -46,7 +47,13 @@ select_release() {
             fi
             ;;
     esac
-}
+)
+
+if [ "${1:-}" = --search ]; then
+    . "$fixture/replay-search.sh"
+    replay_search
+    exit
+fi
 
 for sender in schedule manual; do
     mkdir -p "$release/$sender/src"
@@ -61,6 +68,7 @@ done
 mkdir -p "$release/app/src" "$release/proof/src"
 write_manifest app handoff-app 0.0.0
 cp "$fixture/check.rs" "$release/app/src/main.rs"
+cp "$fixture/handoff.rs" "$release/app/src/"
 cp "$fixture/channels.rs" "$release/app/src/channels.rs"
 printf '\n[dependencies]\n' >>"$release/app/Cargo.toml"
 for package in schedule manual archive preview; do
@@ -141,6 +149,6 @@ case "${1:-}" in
             --bin cargo-promote-dependency --target "$host" --target-dir "$release/tool-target"
         promoter="$release/tool-target/$host/debug/cargo-promote-dependency"
         ;;
-    *) echo 'usage: replay-type-rollout.sh [--batch]' >&2; exit 1 ;;
+    *) echo 'usage: replay-type-rollout.sh [--batch|--search]' >&2; exit 1 ;;
 esac
 sh "$fixture/replay-retirement.sh" "$release" "$promoter"

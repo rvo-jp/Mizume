@@ -59,6 +59,7 @@ run_locked() {
 for application in alpha beta; do
     write_package "$application" "$application"
     cp "$fixture/check-locked.rs" "$root/$application/src/main.rs"
+    cp "$fixture/handoff.rs" "$root/$application/src/"
     cat >>"$root/$application/Cargo.toml" <<TOML
 
 [dependencies]

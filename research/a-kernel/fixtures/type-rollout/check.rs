@@ -1,9 +1,10 @@
-use std::{any::Any, process::ExitCode};
+use std::process::ExitCode;
+
+mod handoff;
+
+use handoff::{Accept, Emit};
 
 include!("channels.rs");
-
-type Emit = fn(u8) -> Option<Box<dyn Any>>;
-type Accept = fn(&dyn Any) -> Option<u8>;
 
 fn main() -> ExitCode {
     for &(sender, reader) in CHANNELS {
@@ -17,12 +18,9 @@ fn main() -> ExitCode {
             "preview" => preview::accept,
             name => panic!("unknown reader {name}"),
         };
-        for input in u8::MIN..=u8::MAX {
-            let output = emit(input).as_deref().and_then(accept);
-            if output != Some(input) {
-                eprintln!("{sender} -> {reader}: input {input}, output {output:?}");
-                return ExitCode::FAILURE;
-            }
+        if let Err((input, output)) = handoff::verify(emit, accept) {
+            eprintln!("{sender} -> {reader}: input {input}, output {output:?}");
+            return ExitCode::FAILURE;
         }
     }
     println!(
