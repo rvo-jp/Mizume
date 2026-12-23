@@ -20,9 +20,9 @@ use crate::effects::{
     check_requirements as check_file_effect_requirements,
 };
 use crate::model::{
-    ApprovedPostcondition, ArchivePin, ArrayRepeat, BYTE_LIMIT, BinaryLayouts, BlockInput,
-    BlockShape, CAbiType, CArgument, CBufferResult, CLengthEncoding, CResourceBorrow, CSignature,
-    CSignatureRef, Delegation, FORMAT, FileEffect, FileEffectPolicy, FileInputRange,
+    ApprovedPostcondition, ArchivePin, ArrayRepeat, ArtifactOutcome, BYTE_LIMIT, BinaryLayouts,
+    BlockInput, BlockShape, CAbiType, CArgument, CBufferResult, CLengthEncoding, CResourceBorrow,
+    CSignature, CSignatureRef, Delegation, FORMAT, FileEffect, FileEffectPolicy, FileInputRange,
     FilePermission, FileReadLimit, FoldDestination, Graph, Id, Input, LineIndexKind, Literal,
     MAX_PROTECTED_INPUTS, Membership, Node, PairedLineOrder, PairedLineOutcome, PredicatePin,
     PublicationSource, RecordFrame, RecordFrameSource, RecordProjection, ReturnValue, Role, Type,
@@ -621,7 +621,7 @@ fn sum_fixture_matches(
     complete: bool,
     private: bool,
 ) -> bool {
-    if graph.owned_bytes_variant(value.sum).is_some() {
+    if graph.owned_variant(value.sum).is_some() {
         return false;
     }
     match (
@@ -715,6 +715,8 @@ pub struct Analysis {
     output_commit: Option<CheckedPublication>,
     #[serde(skip)]
     json_types: BTreeMap<Id, Type>,
+    #[serde(skip)]
+    artifact_outcomes: BTreeMap<Id, ArtifactOutcome>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -735,6 +737,10 @@ pub enum CheckMode {
 impl Analysis {
     pub(crate) fn json_type(&self, value: Id) -> Type {
         self.json_types[&value]
+    }
+
+    pub(crate) fn artifact_outcome(&self, scope: Id) -> ArtifactOutcome {
+        self.artifact_outcomes[&scope]
     }
 
     fn invalid_fixture(&mut self, node: Id, field: &'static str, index: Option<usize>, name: &str) {
@@ -1206,8 +1212,9 @@ pub(crate) fn entry_types(graph: &Graph, entry: Id) -> Option<Vec<Type>> {
                 .entry_interface()
                 .and_then(|entry| entry.publication_source(output.destination))
                 .is_some_and(|source| matches!(source, PublicationSource::Returned));
-        let staged =
-            matches!(returns, Type::Sum(_)) && variant.is_some() && !graph.can_own_bytes(*returns);
+        let staged = matches!(returns, Type::Sum(_))
+            && variant.is_some()
+            && !graph.result_owns_storage(*returns);
         if !(returned || staged) {
             return None;
         }
@@ -1343,13 +1350,13 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     id,
                     "type must reference a sum declaration",
                 );
-            } else if graph.owned_bytes_variant(sum).is_some()
+            } else if graph.owned_variant(sum).is_some()
                 && !matches!(
                     node,
                     Node::Function { .. } | Node::IfValue { .. } | Node::Hole { .. }
                 )
             {
-                analysis.error("owned_outcome_type", id, "return a byte-owning outcome without storing or passing it as a copyable value");
+                analysis.error("owned_outcome_type", id, "return an outcome that owns storage without storing or passing it as a copyable value");
             }
         }
         match node {
@@ -1406,8 +1413,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     Type::Choice(choice) => graph.choice_variants(choice).is_some(),
                     Type::Record(record) => graph.record_value_type(record) == Some(*element),
                     Type::Sum(sum) => {
-                        graph.sum_variants(sum).is_some()
-                            && graph.owned_bytes_variant(sum).is_none()
+                        graph.sum_variants(sum).is_some() && graph.owned_variant(sum).is_none()
                     }
                     ty => ty.is_native_scalar(),
                 };
@@ -3229,9 +3235,36 @@ impl Checker<'_> {
                     value,
                     extent,
                     body,
+                    failure,
                 } => {
-                    self.expect(*value, Type::OwnedArtifact, scope);
+                    if failure.is_some() {
+                        let outcome = match self.expression(*value, scope) {
+                            Some(Type::Sum(sum)) => self.graph.artifact_outcome(sum),
+                            _ => None,
+                        };
+                        if let Some(outcome) = outcome {
+                            self.analysis.artifact_outcomes.insert(statement, outcome);
+                        } else {
+                            self.analysis.error(
+                                "invalid_artifact_outcome",
+                                statement,
+                                "receive a sum with an owned artifact and i32 failure code",
+                            );
+                        }
+                    } else {
+                        self.expect(*value, Type::OwnedArtifact, scope);
+                    }
                     self.check_artifact_read(statement, *extent, *body, scope);
+                    if let Some(failure) = failure {
+                        self.check_read_parameter(
+                            failure.status,
+                            Type::I32,
+                            "invalid_artifact_status",
+                            scope,
+                        );
+                        self.nested_block(failure.body, scope);
+                        scope.bindings.remove(&failure.status);
+                    }
                 }
                 Node::WithDirectoryInput {
                     path,
@@ -3556,15 +3589,21 @@ impl Checker<'_> {
                 Node::WithBytes { value, .. } if value == expression && ty == Type::OwnedBytes => {
                     return Some(OwnedValueUse::Scope);
                 }
-                Node::WithArtifactValue { value, .. }
-                    if value == expression && ty == Type::OwnedArtifact =>
+                Node::WithArtifactValue {
+                    value, ref failure, ..
+                } if value == expression
+                    && match (failure.is_some(), ty) {
+                        (false, Type::OwnedArtifact) => true,
+                        (true, Type::Sum(sum)) => self.graph.artifact_outcome(sum).is_some(),
+                        _ => false,
+                    } =>
                 {
                     return Some(OwnedValueUse::Scope);
                 }
                 Node::MatchSum { sum, value, .. }
                     if value == expression
                         && ty == Type::Sum(sum)
-                        && self.graph.owned_bytes_variant(sum).is_some() =>
+                        && self.graph.owned_variant(sum).is_some() =>
                 {
                     return Some(OwnedValueUse::Scope);
                 }
@@ -3573,8 +3612,7 @@ impl Checker<'_> {
                     variant,
                     payload: Some(payload),
                 } if payload == expression
-                    && ty == Type::OwnedBytes
-                    && self.graph.owned_bytes_variant(sum) == Some(variant) =>
+                    && self.graph.owned_variant(sum) == Some((variant, ty)) =>
                 {
                     ty = Type::Sum(sum);
                 }
@@ -4114,7 +4152,7 @@ impl Checker<'_> {
 
     fn check_paired_order(&mut self, id: Id, order: &PairedLineOrder, scope: &mut Scope) {
         let key_type = order.key_type(self.graph);
-        if key_type.is_none() || self.graph.owned_bytes_variant(order.sum).is_some() {
+        if key_type.is_none() || self.graph.owned_variant(order.sum).is_some() {
             self.analysis.error(
                 "invalid_paired_line_key",
                 id,
@@ -4157,7 +4195,7 @@ impl Checker<'_> {
         if used.len() != 2
             || self.graph.sum_payload(sum, outcome.complete) != Some(Some(state))
             || self.graph.sum_payload(sum, outcome.failed) != Some(Some(Type::I32))
-            || self.graph.owned_bytes_variant(sum).is_some()
+            || self.graph.owned_variant(sum).is_some()
         {
             self.analysis.error(
                 "invalid_paired_line_outcome",
@@ -4643,13 +4681,26 @@ impl Checker<'_> {
                         .map(|_| Type::ByteView)
                 }
             }
-            Node::BuildArtifact { max_bytes, build } => {
+            Node::BuildArtifact {
+                max_bytes,
+                build,
+                outcome,
+            } => {
                 self.check_artifact_limit(id, *max_bytes);
-                self.check_owned_artifact_use(id);
+                let ty = if let Some(sum) = outcome {
+                    if self.graph.artifact_outcome(*sum).is_none() {
+                        self.analysis.error("invalid_artifact_outcome", id,
+                            "select a sum with two variants carrying an owned artifact and an i32 failure code");
+                    }
+                    Type::Sum(*sum)
+                } else {
+                    Type::OwnedArtifact
+                };
+                self.check_owned_use(id, ty);
                 let mut scope = scope.clone();
                 scope.bindings.insert(id, Binding::ArtifactWriter);
                 self.nested_block(*build, &mut scope);
-                Some(Type::OwnedArtifact)
+                Some(ty)
             }
             Node::SealBytes { buffer } => {
                 if self.owned_value_use(id, Type::OwnedBytes) != Some(OwnedValueUse::Return) {
@@ -5754,14 +5805,26 @@ impl Checker<'_> {
         }
     }
 
-    fn check_owned_artifact_use(&mut self, id: Id) {
-        if self.owned_value_use(id, Type::OwnedArtifact).is_none() {
-            self.analysis.error(
-                "unbound_owned_artifact",
-                id,
-                "receive the owned artifact in with_artifact_value or return it to the caller",
-            );
+    fn check_owned_use(&mut self, id: Id, ty: Type) {
+        if !self.graph.result_owns_storage(ty) || self.owned_value_use(id, ty).is_some() {
+            return;
         }
+        let (code, message) = match ty {
+            Type::OwnedArtifact => (
+                "unbound_owned_artifact",
+                "receive the owned artifact in with_artifact_value or return it to the caller",
+            ),
+            Type::OwnedBytes => (
+                "unbound_owned_bytes",
+                "receive an owned byte value in with_bytes or return it to the caller",
+            ),
+            Type::Sum(_) => (
+                "unbound_owned_outcome",
+                "receive the resource-owning outcome in match_sum or return ownership to the caller",
+            ),
+            _ => unreachable!("only owned storage requires a consuming operation"),
+        };
+        self.analysis.error(code, id, message);
     }
 
     fn call(
@@ -5787,23 +5850,7 @@ impl Checker<'_> {
         };
         let call = args.invocation(params).expect("validated call bindings");
         let args = &call.arguments;
-        if *returns == Type::OwnedArtifact {
-            self.check_owned_artifact_use(id);
-        }
-        if self.graph.can_own_bytes(*returns) && self.owned_value_use(id, *returns).is_none() {
-            let (code, message) = if matches!(returns, Type::Sum(_)) {
-                (
-                    "unbound_owned_outcome",
-                    "receive the byte-owning outcome in match_sum or return ownership to the caller",
-                )
-            } else {
-                (
-                    "unbound_owned_bytes",
-                    "receive an owned byte value in with_bytes or return it to the caller",
-                )
-            };
-            self.analysis.error(code, id, message);
-        }
+        self.check_owned_use(id, *returns);
         if !scope.resources.is_empty() {
             let effects = EffectIndex::of(self.graph, false);
             self.check_resource_invalidation(id, scope, |resource| {

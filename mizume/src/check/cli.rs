@@ -98,7 +98,7 @@ pub(super) fn check(
             else {
                 return false;
             };
-            if graph.owned_bytes_variant(*sum).is_some() {
+            if graph.owned_variant(*sum).is_some() {
                 return false;
             }
             signature_matches(

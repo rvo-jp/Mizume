@@ -186,7 +186,7 @@ pub(super) fn uses_byte_storage(graph: &Graph, node: &Node) -> bool {
                 payload: Some(Type::OwnedBytes),
                 ..
             }
-    ) || matches!(node, Node::MatchSum { sum, .. } if graph.owned_bytes_variant(*sum).is_some())
+    ) || matches!(node, Node::MatchSum { sum, .. } if graph.owned_variant(*sum).is_some_and(|(_, ty)| ty == Type::OwnedBytes))
 }
 
 // GNU/Linux arm64 reports available instructions in the AT_HWCAP (16) entry.
@@ -217,6 +217,14 @@ pub(crate) fn byte_constant(
         write!(module, "\\{byte:02X}").unwrap();
     }
     module.push_str("\"\n");
+}
+
+pub(super) fn uses_artifact_storage(graph: &Graph, node: &Node) -> bool {
+    matches!(
+        node,
+        Node::WithArtifact { .. } | Node::BuildArtifact { .. } | Node::WithArtifactValue { .. }
+    ) || matches!(node, Node::MatchSum { sum, .. }
+            if graph.owned_variant(*sum).is_some_and(|(_, ty)| ty == Type::OwnedArtifact))
 }
 
 fn record_field(graph: &Graph, field: Id) -> (&str, Type) {
@@ -288,7 +296,7 @@ pub(crate) fn functions<'a>(
     let mut choice_writers = BTreeSet::new();
     for (id, node) in nodes {
         uses_buffers |= uses_byte_storage(graph, node);
-        uses_artifacts |= node.owns_artifact_scope();
+        uses_artifacts |= uses_artifact_storage(graph, node);
         match node {
             Node::WithLineIndex { .. } => {
                 uses_line_index = true;
@@ -296,7 +304,7 @@ pub(crate) fn functions<'a>(
             Node::WithFileInput { .. } => {
                 uses_file_ranges = true;
             }
-            Node::BuildArtifact { .. } => builds_owned_artifacts = true,
+            Node::BuildArtifact { outcome: None, .. } => builds_owned_artifacts = true,
             Node::WithDirectoryInput { .. } => {
                 uses_directory_input = true;
             }
@@ -627,7 +635,7 @@ pub(crate) fn llvm_type(ty: Type) -> Cow<'static, str> {
         Type::Path => "{ ptr, ptr }",
         Type::ByteView | Type::ByteOutput => "{ ptr, i64 }",
         Type::OwnedBytes | Type::ArtifactOutput => "ptr",
-        Type::OwnedArtifact => "{ ptr, i32, i64 }",
+        Type::OwnedArtifact => artifacts::VALUE_TYPE,
         Type::ArrayView(_) => arrays::VIEW_TYPE.into(),
         Type::ArtifactView | Type::FileView => file_inputs::READ_VIEW_TYPE,
         Type::LineIndexView(_) => "ptr",
@@ -1195,7 +1203,10 @@ range_body_{id}:"#
                     value,
                     extent,
                     body,
-                } => self.with_artifact_value(id, value, extent, body),
+                    ref failure,
+                } => {
+                    self.with_artifact_value(id, value, extent, body, failure.as_ref());
+                }
                 Node::WithDirectoryInput {
                     path,
                     max_read_bytes,
@@ -2658,7 +2669,18 @@ load_done_{id}:
                 )
                 .unwrap();
             }
-            Node::BuildArtifact { max_bytes, build } => self.build_artifact(id, *max_bytes, *build),
+            Node::BuildArtifact {
+                max_bytes,
+                build,
+                outcome,
+            } => {
+                let outcome = outcome.map(|sum| {
+                    self.graph
+                        .artifact_outcome(sum)
+                        .expect("checked artifact outcome")
+                });
+                self.build_artifact(id, *max_bytes, *build, outcome);
+            }
             Node::SealBytes { buffer } => {
                 self.load_buffer(id, *buffer);
                 // The caller now owns these bytes. The callee still drops its other buffers.

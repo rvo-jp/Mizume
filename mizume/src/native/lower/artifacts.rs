@@ -1,6 +1,24 @@
-use super::{Function, llvm_type};
-use crate::model::{Id, Node, Type};
+use super::{
+    Function,
+    file_inputs::emit_file_view,
+    llvm_type,
+    sums::{emit_payload_check, emit_variant, payload_position},
+};
+use crate::model::{ArtifactFailure, ArtifactOutcome, Id, Node, Type};
 use std::fmt::Write;
+
+pub(super) const VALUE_TYPE: &str = "{ ptr, i32, i64 }";
+
+pub(super) fn emit_owned_view(ir: &mut String, value: &str, register: &str) {
+    let fd = format!("%{register}_fd_source");
+    let extent = format!("%{register}_length");
+    writeln!(ir, "  {fd} = extractvalue {VALUE_TYPE} {value}, 1\n  {extent} = extractvalue {VALUE_TYPE} {value}, 2").unwrap();
+    emit_file_view(ir, register, &fd, &extent, "null", "0");
+}
+
+pub(super) fn drop_owned_value(ir: &mut String, value: &str, register: &str) {
+    writeln!(ir, "  {register} = extractvalue {VALUE_TYPE} {value}, 0\n  call void @mizume_artifact_drop(ptr {register})").unwrap();
+}
 
 impl Function<'_> {
     pub(super) fn artifact_writer(&self, artifact: Id) -> String {
@@ -52,33 +70,119 @@ artifact_failure_{id}:
         .unwrap();
     }
 
-    pub(super) fn build_artifact(&mut self, id: Id, max_bytes: u64, build: Id) {
+    pub(super) fn build_artifact(
+        &mut self,
+        id: Id,
+        max_bytes: u64,
+        build: Id,
+        outcome: Option<ArtifactOutcome>,
+    ) {
         self.open_artifact(id, max_bytes);
         self.block(build);
         self.seal_artifact(id);
-        let ty = llvm_type(Type::OwnedArtifact);
-        let abort = self.file_fold.abort_function();
         writeln!(self.body, r#"  br i1 %artifact_available_{id}, label %artifact_value_{id}, label %artifact_failure_{id}
 artifact_failure_{id}:
   call void @mizume_artifact_drop(ptr %artifact_{id})
-  %artifact_failure_code_{id} = load i32, ptr %artifact_status_{id}
-  call void @{abort}(i32 %artifact_failure_code_{id})
-  unreachable
-artifact_value_{id}:
-  %sealed_extent_{id} = load i64, ptr %artifact_extent_{id}
-  %sealed_owner_{id} = insertvalue {ty} poison, ptr %artifact_{id}, 0
-  %sealed_fd_{id} = insertvalue {ty} %sealed_owner_{id}, i32 %range_fd_{id}, 1
-  %v_{id} = insertvalue {ty} %sealed_fd_{id}, i64 %sealed_extent_{id}, 2"#).unwrap();
-    }
-
-    pub(super) fn with_artifact_value(&mut self, id: Id, value: Id, extent: Id, body: Id) {
-        let value = self.expression(value);
-        let ty = llvm_type(Type::OwnedArtifact);
+  %artifact_failure_code_{id} = load i32, ptr %artifact_status_{id}"#).unwrap();
+        if let Some(outcome) = outcome {
+            emit_variant(
+                self.graph,
+                &mut self.body,
+                outcome.sum,
+                outcome.failed,
+                Some(&format!("%artifact_failure_code_{id}")),
+                &format!("%artifact_failed_{id}"),
+            );
+            writeln!(self.body, "  br label %artifact_result_{id}").unwrap();
+        } else {
+            let abort = self.file_fold.abort_function();
+            writeln!(
+                self.body,
+                "  call void @{abort}(i32 %artifact_failure_code_{id})\n  unreachable"
+            )
+            .unwrap();
+        }
+        let target = if outcome.is_some() {
+            format!("%artifact_ready_{id}")
+        } else {
+            format!("%v_{id}")
+        };
         writeln!(
             self.body,
-            r#"  %artifact_{id} = extractvalue {ty} {value}, 0
-  %range_fd_{id} = extractvalue {ty} {value}, 1
-  %param_{extent} = extractvalue {ty} {value}, 2"#
+            r#"artifact_value_{id}:
+  %sealed_extent_{id} = load i64, ptr %artifact_extent_{id}
+  %sealed_owner_{id} = insertvalue {VALUE_TYPE} poison, ptr %artifact_{id}, 0
+  %sealed_fd_{id} = insertvalue {VALUE_TYPE} %sealed_owner_{id}, i32 %range_fd_{id}, 1
+  {target} = insertvalue {VALUE_TYPE} %sealed_fd_{id}, i64 %sealed_extent_{id}, 2"#
+        )
+        .unwrap();
+        if let Some(outcome) = outcome {
+            emit_variant(
+                self.graph,
+                &mut self.body,
+                outcome.sum,
+                outcome.built,
+                Some(&target),
+                &format!("%artifact_built_{id}"),
+            );
+            let ty = llvm_type(Type::Sum(outcome.sum));
+            writeln!(self.body, "  br label %artifact_result_{id}\nartifact_result_{id}:\n  %v_{id} = phi {ty} [ %artifact_built_{id}, %artifact_value_{id} ], [ %artifact_failed_{id}, %artifact_failure_{id} ]").unwrap();
+        }
+    }
+
+    pub(super) fn with_artifact_value(
+        &mut self,
+        id: Id,
+        value: Id,
+        extent: Id,
+        body: Id,
+        failure: Option<&ArtifactFailure>,
+    ) {
+        let value = self.expression(value);
+        let Some(failure) = failure else {
+            self.read_artifact_value(id, &value, extent, body);
+            return;
+        };
+        let outcome = self
+            .graph
+            .cached_analysis()
+            .expect("checked scopes")
+            .artifact_outcome(id);
+        let sealed = format!("sealed_payload_{id}");
+        let success = emit_payload_check(
+            self.graph,
+            &mut self.body,
+            outcome.sum,
+            outcome.built,
+            &value,
+            &sealed,
+        );
+        writeln!(self.body, "  br i1 {success}, label %artifact_read_{id}, label %artifact_refused_{id}\nartifact_read_{id}:").unwrap();
+        self.read_artifact_value(id, &format!("%{sealed}"), extent, body);
+        let (position, _) = payload_position(self.graph, outcome.sum, outcome.failed);
+        let ty = llvm_type(Type::Sum(outcome.sum));
+        writeln!(
+            self.body,
+            r#"  br label %artifact_done_{id}
+artifact_refused_{id}:
+  %param_{} = extractvalue {ty} {value}, {position}"#,
+            failure.status
+        )
+        .unwrap();
+        self.block(failure.body);
+        writeln!(
+            self.body,
+            "  br label %artifact_done_{id}\nartifact_done_{id}:"
+        )
+        .unwrap();
+    }
+
+    fn read_artifact_value(&mut self, id: Id, value: &str, extent: Id, body: Id) {
+        writeln!(
+            self.body,
+            r#"  %artifact_{id} = extractvalue {VALUE_TYPE} {value}, 0
+  %range_fd_{id} = extractvalue {VALUE_TYPE} {value}, 1
+  %param_{extent} = extractvalue {VALUE_TYPE} {value}, 2"#
         )
         .unwrap();
         self.block(body);

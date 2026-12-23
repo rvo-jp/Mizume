@@ -609,3 +609,112 @@ fn a_sealed_file_result_transfers_ownership_across_modules() {
     );
     invalid.close();
 }
+
+#[test]
+fn a_failed_artifact_build_is_a_recoverable_outcome() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let graph: serde_json::Value = serde_json::from_str(r#"{
+        "format":1,"entry":46,"nodes":{
+        "1":{"kind":"sum_type","name":"FileResult","variants":[2,3]},
+        "2":{"kind":"sum_variant","name":"sealed","payload":"owned_artifact"},
+        "3":{"kind":"sum_variant","name":"failed","payload":"i32"},
+        "4":{"kind":"parameter","name":"enough_space","ty":"bool"},
+        "5":{"kind":"read","binding":4},
+        "6":{"kind":"byte_view_literal","bytes":[112,255,0]},
+        "7":{"kind":"append_artifact","artifact":9,"view":6},
+        "8":{"kind":"block","statements":[7]},
+        "9":{"kind":"build_artifact","max_bytes":3,"build":8,"outcome":1},
+        "10":{"kind":"byte_view_literal","bytes":[112,255,0]},
+        "11":{"kind":"append_artifact","artifact":13,"view":10},
+        "12":{"kind":"block","statements":[11]},
+        "13":{"kind":"build_artifact","max_bytes":2,"build":12,"outcome":1},
+        "14":{"kind":"if_value","condition":5,"when_true":9,"when_false":13,"returns":{"sum":1}},
+        "15":{"kind":"function","name":"try_stage","params":[4],"body":16,"result":14,"returns":{"sum":1}},
+        "16":{"kind":"block","statements":[]},
+        "17":{"kind":"parameter","name":"closed","ty":"artifact_view"},
+        "18":{"kind":"read","binding":17},
+        "19":{"kind":"parameter","name":"extent","ty":"size"},
+        "20":{"kind":"size","value":0},
+        "21":{"kind":"size","value":1},
+        "22":{"kind":"byte_buffer","name":"first","range":{"input":23,"offset":20,"length":21}},
+        "23":{"kind":"with_file_input","artifact":18,"extent":19,"body":24},
+        "24":{"kind":"block","statements":[22,25]},
+        "25":{"kind":"set","binding":26,"value":29},
+        "26":{"kind":"let","name":"tag","ty":"i32","value":27},
+        "27":{"kind":"i32","value":0},
+        "28":{"kind":"i32","value":0},
+        "29":{"kind":"byte_at","buffer":22,"index":28},
+        "30":{"kind":"function","name":"first_byte","params":[17],"body":31,"result":32,"returns":"i32"},
+        "31":{"kind":"block","statements":[26,23]},
+        "32":{"kind":"read","binding":26},
+        "33":{"kind":"parameter","name":"enough_space","ty":"bool"},
+        "34":{"kind":"read","binding":33},
+        "35":{"kind":"call","function":15,"args":[34]},
+        "36":{"kind":"parameter","name":"file","ty":"artifact_view"},
+        "37":{"kind":"read","binding":36},
+        "38":{"kind":"call","function":30,"args":[37]},
+        "39":{"kind":"parameter","name":"error","ty":"i32"},
+        "40":{"kind":"read","binding":39},
+        "41":{"kind":"match_sum","sum":1,"value":35,"returns":"i32","arms":[
+            {"variant":2,"binding":36,"result":38},{"variant":3,"binding":39,"result":40}]},
+        "42":{"kind":"byte_buffer","name":"receipt"},
+        "43":{"kind":"append_i32","buffer":42,"value":41},
+        "44":{"kind":"write_stream","buffer":42,"stream":"stdout"},
+        "45":{"kind":"i32","value":0},
+        "46":{"kind":"function","name":"show_result","params":[33],"body":47,"result":45,"returns":"i32"},
+        "47":{"kind":"block","statements":[42,43,50,53,66,68,44]},
+        "48":{"kind":"requirement","statement":"Observe the sealed payload","targets":[46],"retained":true,
+            "inputs":[true],"exit_code":0,"streams":{"stdout":"112|112","stderr":""}},
+        "49":{"kind":"requirement","statement":"Continue after the stage exceeds its capacity","targets":[46],"retained":true,
+            "inputs":[false],"exit_code":0,"streams":{"stdout":"65|65","stderr":""}},
+        "50":{"kind":"let","name":"scoped_observation","ty":"i32","value":51},
+        "51":{"kind":"i32","value":0},
+        "52":{"kind":"call","function":15,"args":[54]},
+        "53":{"kind":"with_artifact_value","value":52,"extent":55,"body":56,
+            "failure":{"status":61,"body":62}},
+        "54":{"kind":"read","binding":33},
+        "55":{"kind":"parameter","name":"extent","ty":"size"},
+        "56":{"kind":"block","statements":[57]},
+        "57":{"kind":"set","binding":50,"value":58},
+        "58":{"kind":"call","function":30,"args":[59]},
+        "59":{"kind":"artifact_borrow","artifact":53},
+        "61":{"kind":"parameter","name":"status","ty":"i32"},
+        "62":{"kind":"block","statements":[63]},
+        "63":{"kind":"set","binding":50,"value":64},
+        "64":{"kind":"read","binding":61},
+        "66":{"kind":"append_text","buffer":42,"text":"|"},
+        "67":{"kind":"read","binding":50},
+        "68":{"kind":"append_i32","buffer":42,"value":67}
+    }}"#).unwrap();
+    fs::write(
+        root.join("outcome.component.json"),
+        serde_json::to_vec(&graph).unwrap(),
+    )
+    .unwrap();
+    let mut session = Session::open_as("mcp", &root.join("project.spg.json"));
+    initialize(&mut session, "2025-11-25");
+    let (failed, result) = tool(
+        &mut session,
+        "deliver",
+        json!({"revision":0,"output":"show-result",
+        "edits":[{"op":"assemble_component","component":"outcome.component.json","symbols":[3]}]}),
+    );
+    assert!(!failed, "{result}");
+    assert_eq!(result["verified_requirements"].as_array().unwrap().len(), 2);
+    let ids = &result["refactorings"][0]["assembled_component"]["symbols"];
+    let failed_variant = ids["3"].clone();
+    let changed = json!({"kind":"sum_variant","name":"failed","payload":"size"});
+    let (failed, rejected) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,
+        "edits":[{"op":"replace","id":failed_variant,"node":changed}]}),
+    );
+    assert!(
+        failed && diagnostic(&rejected, "invalid_artifact_outcome"),
+        "{rejected}"
+    );
+    session.close();
+}

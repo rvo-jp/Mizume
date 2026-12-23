@@ -229,10 +229,12 @@ impl Graph {
             Node::Function {
                 returns: Type::Sum(sum),
                 ..
-            } => Some(ReturnedArtifact::Outcome {
-                sum: *sum,
-                success: self.owned_bytes_variant(*sum)?,
-            }),
+            } => {
+                let (success, Type::OwnedBytes) = self.owned_variant(*sum)? else {
+                    return None;
+                };
+                Some(ReturnedArtifact::Outcome { sum: *sum, success })
+            }
             _ => None,
         }
     }

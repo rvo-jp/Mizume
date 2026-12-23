@@ -20,20 +20,15 @@ pub(super) fn check_definition(
     let owned = variants
         .iter()
         .filter(|variant| {
-            matches!(
-                graph.nodes.get(variant),
-                Some(Node::SumVariant {
-                    payload: Some(Type::OwnedBytes),
-                    ..
-                })
-            )
+            matches!(graph.nodes.get(variant),
+                Some(Node::SumVariant { payload: Some(ty), .. }) if ty.ownership_loan().is_some())
         })
         .count();
     if owned > 1 {
         analysis.error(
             "multiple_owned_outcomes",
             id,
-            "choose a single byte-owning variant for a returned outcome",
+            "choose a single storage-owning variant for a returned outcome",
         );
     }
     let mut names = BTreeSet::new();
@@ -42,13 +37,15 @@ pub(super) fn check_definition(
             && (name.trim().is_empty()
                 || !names.insert(name)
                 || !payload.is_none_or(|ty| {
-                    ty.is_native_scalar() || matches!(ty, Type::Record(_) | Type::OwnedBytes)
+                    ty.is_native_scalar()
+                        || matches!(ty, Type::Record(_))
+                        || ty.ownership_loan().is_some()
                 }))
         {
             analysis.error(
                 "invalid_sum_variant",
                 variant,
-                "use a distinct nonempty name and an optional scalar, record or owned byte payload",
+                "use a distinct nonempty name and an optional scalar, record or owned resource payload",
             );
         }
     }
@@ -63,7 +60,7 @@ impl Checker<'_> {
         payload: Option<Id>,
         scope: &Scope,
     ) -> Option<Type> {
-        if self.graph.owned_bytes_variant(sum).is_some()
+        if self.graph.owned_variant(sum).is_some()
             && self.owned_value_use(id, Type::Sum(sum)) != Some(OwnedValueUse::Return)
         {
             self.analysis.error(
@@ -142,11 +139,7 @@ impl Checker<'_> {
                     continue;
                 }
                 let mut local = scope.clone();
-                let observed = if ty == Type::OwnedBytes {
-                    Type::ByteView
-                } else {
-                    ty
-                };
+                let observed = ty.ownership_loan().unwrap_or(ty);
                 self.check_read_parameter(binding, observed, "invalid_match_binding", &mut local);
                 self.expect(arm.result, returns, &local);
             } else {

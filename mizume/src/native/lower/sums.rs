@@ -1,5 +1,5 @@
 //! Keep the tag and payload representation private to native lowering.
-use super::{Function, emit_buffer_view, llvm_type};
+use super::{Function, artifacts, emit_buffer_view, llvm_type};
 use crate::model::{Graph, Id, SumArm, Type};
 use std::fmt::Write;
 
@@ -86,8 +86,8 @@ impl Function<'_> {
         let value = self.expression(value);
         let ty = llvm_type(Type::Sum(sum));
         let returns = llvm_type(returns);
-        let owned = self.graph.owned_bytes_variant(sum);
-        if let Some(variant) = owned {
+        let owned = self.graph.owned_variant(sum);
+        if let Some((variant, _)) = owned {
             let (position, _) = payload_position(self.graph, sum, variant);
             writeln!(
                 self.body,
@@ -112,12 +112,22 @@ impl Function<'_> {
             let variant = arm.variant;
             self.match_payload(id, sum, &value, arm);
             let result = self.expression(arm.result);
-            if owned.is_some_and(|variant| arm.variants().any(|candidate| candidate == variant)) {
-                writeln!(
-                    self.body,
-                    "  call void @mizume_bytes_drop(ptr %owned_match_{id})"
-                )
-                .unwrap();
+            if let Some((variant, ty)) = owned
+                && arm.variants().any(|candidate| candidate == variant)
+            {
+                match ty {
+                    Type::OwnedBytes => writeln!(
+                        self.body,
+                        "  call void @mizume_bytes_drop(ptr %owned_match_{id})"
+                    )
+                    .unwrap(),
+                    Type::OwnedArtifact => artifacts::drop_owned_value(
+                        &mut self.body,
+                        &format!("%owned_match_{id}"),
+                        &format!("%drop_owner_{id}_{}", arm.variant),
+                    ),
+                    _ => unreachable!("only owned resources require disposal"),
+                }
             }
             // Nested branching expressions may have ended in a new basic block.
             writeln!(self.body, "  br label %match_edge_{id}_{variant}\nmatch_edge_{id}_{variant}:\n  br label %matched_{id}").unwrap();
@@ -146,6 +156,15 @@ impl Function<'_> {
                 &mut self.body,
                 &format!("%owned_match_{id}"),
                 &format!("%param_{binding}"),
+            );
+            return;
+        }
+        if payload_type == Type::OwnedArtifact {
+            writeln!(self.body, "{branch}:").unwrap();
+            artifacts::emit_owned_view(
+                &mut self.body,
+                &format!("%owned_match_{id}"),
+                &format!("param_{binding}"),
             );
             return;
         }

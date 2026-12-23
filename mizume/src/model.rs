@@ -257,6 +257,20 @@ pub struct FileInputSection {
     pub status: Id,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ArtifactOutcome {
+    pub sum: Id,
+    pub built: Id,
+    pub failed: Id,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ArtifactFailure {
+    pub status: Id,
+    pub body: Id,
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RelativeFileRead {
@@ -383,6 +397,14 @@ impl Type {
         match self {
             Self::I32 => Some(i32::MIN.into()),
             Self::I64 => Some(i64::MIN),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn ownership_loan(self) -> Option<Self> {
+        match self {
+            Self::OwnedBytes => Some(Self::ByteView),
+            Self::OwnedArtifact => Some(Self::ArtifactView),
             _ => None,
         }
     }
@@ -2571,11 +2593,15 @@ pub(crate) enum Node {
         #[schemars(with = "size_value::Wire")]
         max_bytes: u64,
         build: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        outcome: Option<Id>,
     },
     WithArtifactValue {
         value: Id,
         extent: Id,
         body: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        failure: Option<ArtifactFailure>,
     },
     WithDirectoryInput {
         path: Id,
@@ -4203,17 +4229,25 @@ macro_rules! node_edges {
                 $child!(status, Parameter);
                 $child!(on_failure, Block);
             }
-            Node::BuildArtifact { build, .. } => {
+            Node::BuildArtifact { build, outcome, .. } => {
                 $child!(build, Block);
+                if let Some(sum) = outcome {
+                    $reference!(sum, Type);
+                }
             }
             Node::WithArtifactValue {
                 value,
                 extent,
                 body,
+                failure,
             } => {
                 $child!(value, Expression);
                 $child!(extent, Parameter);
                 $child!(body, Block);
+                if let Some(ArtifactFailure { status, body }) = failure {
+                    $child!(status, Parameter);
+                    $child!(body, Block);
+                }
             }
             Node::AppendArtifact { artifact, view } => {
                 $reference!(artifact, Binding);
@@ -4971,13 +5005,6 @@ impl Node {
         }
     }
 
-    pub(crate) fn owns_artifact_scope(&self) -> bool {
-        matches!(
-            self,
-            Self::WithArtifact { .. } | Self::BuildArtifact { .. } | Self::WithArtifactValue { .. }
-        )
-    }
-
     pub fn role(&self) -> Role {
         match self {
             Self::NativeArchive { .. } => Role::NativeArchive,
@@ -5530,23 +5557,26 @@ impl Graph {
         }
     }
 
-    pub(crate) fn owned_bytes_variant(&self, sum: Id) -> Option<Id> {
-        self.sum_variants(sum)?.iter().copied().find(|variant| {
-            matches!(
-                self.nodes.get(variant),
-                Some(Node::SumVariant {
-                    payload: Some(Type::OwnedBytes),
-                    ..
-                })
-            )
-        })
+    pub(crate) fn owned_variant(&self, sum: Id) -> Option<(Id, Type)> {
+        self.sum_payloads(sum)
+            .find(|(_, ty)| ty.ownership_loan().is_some())
     }
 
-    pub(crate) fn can_own_bytes(&self, ty: Type) -> bool {
+    pub(crate) fn artifact_outcome(&self, sum: Id) -> Option<ArtifactOutcome> {
+        if self.sum_variants(sum)?.len() != 2 {
+            return None;
+        }
+        let (built, Type::OwnedArtifact) = self.owned_variant(sum)? else {
+            return None;
+        };
+        let (failed, _) = self.sum_payloads(sum).find(|(_, ty)| *ty == Type::I32)?;
+        Some(ArtifactOutcome { sum, built, failed })
+    }
+
+    pub(crate) fn result_owns_storage(&self, ty: Type) -> bool {
         match ty {
-            Type::OwnedBytes => true,
-            Type::Sum(sum) => self.owned_bytes_variant(sum).is_some(),
-            _ => false,
+            Type::Sum(sum) => self.owned_variant(sum).is_some(),
+            _ => ty.ownership_loan().is_some(),
         }
     }
 
