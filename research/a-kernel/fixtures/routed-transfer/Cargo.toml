@@ -1,0 +1,9 @@
+[package]
+name = "routed-transfer"
+version = "0.0.0"
+edition = "2024"
+
+[dev-dependencies]
+stm = "=0.4.0"
+
+[workspace]
