@@ -163,6 +163,24 @@ Cargo 1.96.1 の一時的なワークスペースで、`rows(&str) -> Vec<u32>` 
 
 反例は、追加したファイルアダプタが `File::create` で最終パスを開き、その上の `BufWriter` を準備用の `Write` として渡す場合である。入力を一度取得し、生成関数と検査の `Result` が従来と同じでも、開いた時点で旧ファイルは切り詰められ、バッファの書出しは拒否確定前や破棄時にも起き得る。追加経路で照合するのは、同じ取得内容が使われること、開く・書き出す・破棄する操作の作用先、発行直前の最終内容と適用規則である。発行時点の規則を要求するなら、検査と公開の間もその版が適用される根拠が要る。共有のトランザクションがこの関係を担えば、Rust 側ですでに条件を集約できる。Kernel の候補は、別々の生成元や外部アダプタの追加で、この根拠を使える経路と確認が必要な経路を既存の契約から導く仕事である。 [File::create](https://doc.rust-lang.org/std/fs/struct.File.html#method.create)、[BufWriter の破棄](https://doc.rust-lang.org/std/io/struct.BufWriter.html)
 
+#### 中断した帳票の送信を再開する
+
+普通の Rust と Tokio では、Future を破棄しても、書込み先と未送信のバイト列を呼び出し元に残せる。`write_all` の途中で Future を破棄し、元のスライスで呼び直すと、既に書き込んだ先頭部分を再送する。`write_all_buf` は書込み先が受け付けた分だけ呼び出し元の `Buf` を進める。同じ連続した出力へ他の書込みを挟まず再開するなら、残ったバイトだけを渡せばよい。非公開のセッション状態に書込み先とバッファを一緒に保持すれば、この条件を共有の入口で管理できる。呼び出しごとの `&mut` からは、次回も同じ接続を使うことや、その間に他の書込みがないことは導けない。 [Tokio の write_all](https://docs.rs/tokio/1.54.1/tokio/io/trait.AsyncWriteExt.html#method.write_all)、[write_all_buf](https://docs.rs/tokio/1.54.1/tokio/io/trait.AsyncWriteExt.html#method.write_all_buf)
+
+[Tokio 1.54.1 の実行対照](fixtures/write-continuation/tests/continuation.rs) は容量3バイトの `duplex` に7バイトの帳票を書き込み、最初の `Pending` で Future を破棄した。先頭からやり直すと3バイトが重複し、バッファの位置を残すと同じストリームでは帳票1件が届いた。途中に別の書込みを挟むとその内容が帳票へ混ざり、同じ変数に新しい接続を代入して残りを渡すと新しい接続には末尾しか届かなかった。さらに、`BufWriter` へ全バイトを書き込むと `Buf` は空になったが、`flush` の前に `BufWriter` を破棄すると内側の出力先には1バイトも届かなかった。 [Tokio の AsyncWrite](https://docs.rs/tokio/1.54.1/tokio/io/trait.AsyncWrite.html#tymethod.poll_write)、[BufWriter](https://docs.rs/tokio/1.54.1/tokio/io/struct.BufWriter.html)
+
+帳票の発行を一件にするには、受取側で何が起きたかを確かめる。実行対照では、受取側が帳票をすべて読み取った後、発行してから接続を閉じる場合と、発行前に接続を閉じる場合を作った。送信側はどちらでも `flush` に成功し、未送信分が0バイトで、応答を受け取らずに EOF となった。この記録だけで再送を選ぶと発行済みの経路で重複し、再送を省くと未発行の経路で帳票が欠ける。同じ操作 ID と内容での再送を一件にまとめ、ID が同じで内容が異なる再送を拒む受取側もメモリ内で動かした。別 ID で同じ帳票を発行する操作は維持した。受取側の再起動も扱う製品では、重複防止の記録と帳票の確定を一緒に永続化し、認める再送期間中は記録を保持する条件が加わる。
+
+同じ接続の再開には、Tokio が持つ未送信分と接続を維持する Rust の入口を使える。接続をまたぐ再開を引き取れるのは、実際の受取側の確定記録を操作に結び付けられる場合か、その受取側が同じ操作を一件にまとめる既存の契約を根拠に再送できる場合である。送信側の型、バッファの位置、成功した書込みや `flush` からその根拠は得られない。複数の独立した出力経路で既存の受領記録や再送契約との対応を解決できる場合に限り、Kernel による照合を比較する。セッションと受取側の操作を共有できる Rust の対照に比べ、追加で省ける作業は今回確認していない。
+
+Rust 1.96.1 と 1.98.1 で検証した。リポジトリのルートで実行する。
+
+```sh
+scratch=$(mktemp -d)
+trap 'rm -r -- "$scratch"' EXIT
+cargo test --locked --manifest-path research/a-kernel/fixtures/write-continuation/Cargo.toml --target-dir "$scratch"
+```
+
 #### 独立した改訂で公開経路が増える場合
 
 「配布用の計測 CSV には単位列を含める」という方針を今後の配布経路にも適用すると決めていたとする。通常の Rust でも、公開先への書込みを共通モジュールが所有し、非公開の生成手続きで作った検査済み値だけを受け取れば、追加した生成元も同じ検査を経る。CI は配布時の設定から登録を列挙し、各経路がその入口を使うことを検査できる。承認が旧版の個別経路に限定されていた場合は、新しい経路の可否を別に判断する。 [Rust の可視性](https://doc.rust-lang.org/reference/visibility-and-privacy.html)、[cargo test](https://doc.rust-lang.org/cargo/commands/cargo-test.html)
