@@ -387,5 +387,17 @@ fn new_binary_records_share_the_layout_and_zero_only_their_reserved_bytes() {
         "{rejected}"
     );
     session.ok(json!({"op":"rollback"}));
+    for symbol in ["memset", "bzero"] {
+        session.ok(json!({"op":"begin","revision":1}));
+        session.insert(json!({"kind":"c_import","symbol":symbol,
+            "signature":{"params":[],"returns":"i32"}}));
+        let rejected = session.ask(json!({"op":"commit"}));
+        assert_eq!(rejected["ok"], false, "{rejected}");
+        assert!(
+            diagnostic(&rejected, "native_runtime_symbol_conflict"),
+            "{rejected}"
+        );
+        session.ok(json!({"op":"rollback"}));
+    }
     session.close();
 }

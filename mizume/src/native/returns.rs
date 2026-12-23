@@ -711,7 +711,7 @@ finish:
         reserved.extend(super::VIEW_COPY_SYMBOLS);
         reserved.push("calloc");
     } else {
-        reserved.extend_from_slice(super::view_copy_symbols(graph));
+        reserved.extend(super::byte_memory_reservations(graph));
     }
     if !boundaries.is_empty() {
         reserved.extend(["dlopen", "dlsym"]);

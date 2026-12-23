@@ -45,7 +45,7 @@ use crate::{
 };
 use serde::Serialize;
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     ffi::OsStr,
     fs, io,
     path::{Path, PathBuf},
@@ -434,18 +434,23 @@ impl StagedLibrary {
 pub(crate) const VIEW_COMPARISON_SYMBOLS: [&str; 2] = ["memcmp", "bcmp"];
 
 // LLVM can turn copies of uniform constants into a fill on the native target.
-pub(crate) const VIEW_COPY_SYMBOLS: [&str; 4] = ["memmove", "memcpy", "memset", "bzero"];
+const VIEW_COPY_SYMBOLS: [&str; 4] = ["memmove", "memcpy", "memset", "bzero"];
 
-fn view_copy_symbols(graph: &Graph) -> &'static [&'static str] {
-    if graph
+pub(crate) fn byte_memory_symbols(node: &Node) -> &'static [&'static str] {
+    match node {
+        Node::ViewCopy { .. } => &VIEW_COPY_SYMBOLS,
+        Node::EncodeBinaryRecord { .. } => &["memset", "bzero"],
+        _ => &[],
+    }
+}
+
+fn byte_memory_reservations(graph: &Graph) -> BTreeSet<&'static str> {
+    graph
         .nodes
         .values()
-        .any(|node| matches!(node, Node::ViewCopy { .. }))
-    {
-        &VIEW_COPY_SYMBOLS
-    } else {
-        &[]
-    }
+        .flat_map(byte_memory_symbols)
+        .copied()
+        .collect()
 }
 
 fn stage_library(
@@ -470,7 +475,7 @@ fn stage_library(
         let names = Host::required()?
             .export_list(crate::model::c_abi::exports(graph).map(|(_, symbol, _, _)| symbol));
         fs::write(&exports, names).map_err(output_failure)?;
-        let mut reserved = view_copy_symbols(graph).to_vec();
+        let mut reserved: Vec<_> = byte_memory_reservations(graph).into_iter().collect();
         if compares_views {
             reserved.extend(VIEW_COMPARISON_SYMBOLS);
         }
@@ -591,6 +596,7 @@ impl StagedBinary {
         .map_err(output_failure)?;
         let location = directory.path().canonicalize().map_err(output_failure)?;
         let mut reserved = executable_reserved_symbols(code.file_runtime, code.compares_views);
+        reserved.extend(byte_memory_reservations(graph));
         if code.loads_arm_hwcap {
             reserved.push("getauxval");
         }

@@ -2245,18 +2245,16 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             format!("byte view comparisons can use the native {symbol} symbol"),
         );
     }
-    if crate::native::VIEW_COPY_SYMBOLS
-        .iter()
-        .any(|symbol| symbols.contains(symbol))
-        && let Some((&copy, _)) = graph
-            .nodes
+    if let Some((operation, symbol)) = graph.nodes.iter().find_map(|(&id, node)| {
+        crate::native::byte_memory_symbols(node)
             .iter()
-            .find(|(_, node)| matches!(node, Node::ViewCopy { .. }))
-    {
+            .find(|&&symbol| symbols.contains(symbol))
+            .map(|symbol| (id, symbol))
+    }) {
         analysis.error(
             "native_runtime_symbol_conflict",
-            copy,
-            "byte view copying can use native memmove, memcpy, memset, and bzero",
+            operation,
+            format!("this byte operation can use the native {symbol} symbol"),
         );
     }
     let before_traversal = analysis.diagnostics.len();
