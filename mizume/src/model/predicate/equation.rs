@@ -122,6 +122,13 @@ impl BoundEquation<'_> {
         })
     }
 
+    pub(crate) fn input_node_count(&self) -> usize {
+        self.inputs
+            .values()
+            .map(|input| 1 + usize::from(input.field.is_some()))
+            .sum()
+    }
+
     /// Check that the selected result has the same calculation and argument bindings.
     pub(crate) fn matches_return(&self, graph: &Graph, target: Id) -> bool {
         let Some(result) = direct_result(graph, target) else {

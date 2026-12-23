@@ -116,6 +116,7 @@ fn result_completion(kernel: &Kernel, selector: &IdOrName, after: Option<Id>) ->
     } else if plan.derivable() == 0 {
         response["status"] = json!("no_result_holes");
     } else {
+        plan.check_capacity(graph)?;
         response["status"] = json!("candidate");
         response["candidate_call"] = json!({"tool":"apply","arguments":{
             "revision":graph.revision,"snapshot_sha256":kernel.snapshot_sha256()?,

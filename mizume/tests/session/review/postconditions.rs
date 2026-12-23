@@ -2945,4 +2945,21 @@ fn a_module_completes_different_results_from_its_retained_contracts_in_one_edit(
     assert_eq!(done["status"], "no_result_holes");
     assert!(done.get("candidate_call").is_none());
     session.close();
+
+    let saturated = dir.path().join("saturated.spg.json");
+    let mut no_ids: Value = serde_json::from_slice(&frozen).unwrap();
+    no_ids["next_id"] = json!(u32::MAX - 1);
+    std::fs::write(&saturated, serde_json::to_vec(&no_ids).unwrap()).unwrap();
+    let mut saturated = Session::open_as("mcp", &saturated);
+    initialize(&mut saturated, "2025-11-25");
+    let (failed, rejected) = tool(
+        &mut saturated,
+        "overview",
+        json!({"view":"result_completion","module":module}),
+    );
+    assert!(
+        failed && super::super::diagnostic(&rejected, "id_exhausted"),
+        "{rejected}"
+    );
+    saturated.close();
 }

@@ -138,6 +138,23 @@ impl ModulePlan<'_> {
     pub(crate) fn derivable(&self) -> usize {
         self.assignments.len()
     }
+
+    pub(crate) fn check_capacity(&self, graph: &Graph) -> Outcome<()> {
+        let nodes_needed: usize = self
+            .assignments
+            .iter()
+            .map(|(_, recipe)| recipe.node_count())
+            .sum();
+        let available = (u32::MAX - graph.next_id) as usize;
+        if nodes_needed > available {
+            return Err(failure(
+                "id_exhausted",
+                None,
+                "no more node IDs are available",
+            ));
+        }
+        Ok(())
+    }
 }
 
 enum ResultRecipe<'graph> {
@@ -150,6 +167,20 @@ enum ResultRecipe<'graph> {
 }
 
 impl ResultRecipe<'_> {
+    // The result root replaces the existing Hole, so only contained nodes need fresh IDs.
+    fn node_count(&self) -> usize {
+        match self {
+            Self::Call(equation) => equation.input_node_count(),
+            Self::Record { fields, .. } => {
+                usize::from(!fields.is_empty())
+                    + fields
+                        .iter()
+                        .map(|(_, equation)| 1 + equation.input_node_count())
+                        .sum::<usize>()
+            }
+        }
+    }
+
     fn build(self, trial: &mut Graph) -> Outcome<Node> {
         match self {
             Self::Call(equation) => build_call(trial, &equation),
@@ -219,6 +250,7 @@ fn complete_module(graph: &mut Graph, module: Id) -> Outcome<Completion> {
     if completed_functions == 0 {
         return Err(expected_hole(module));
     }
+    plan.check_capacity(graph)?;
     let mut trial = graph.clone();
     for (hole, recipe) in plan.assignments {
         let result = recipe.build(&mut trial)?;
