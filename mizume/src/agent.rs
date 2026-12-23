@@ -238,9 +238,13 @@ struct Recover {
 enum Describe {
     Edit {
         edit: String,
+        #[schemars(length(min = 1))]
+        field: Option<Vec<String>>,
     },
     Node {
         kind: String,
+        #[schemars(length(min = 1))]
+        field: Option<Vec<String>>,
     },
     Tool {
         tool: String,
@@ -465,16 +469,8 @@ fn guard_snapshot(kernel: &Kernel, revision: u32, expected: Option<&str>) -> Out
 
 fn describe(args: Describe, catalog: Catalog) -> Outcome<Value> {
     let (name, detail) = match args {
-        Describe::Edit { edit } => {
-            let schema = catalog::item_schema("op", &edit)
-                .ok_or_else(|| failure("unknown_edit", None, edit.clone()))?;
-            return Ok(json!({"edit":edit,"inputSchema":schema}));
-        }
-        Describe::Node { kind } => {
-            let schema = catalog::item_schema("kind", &kind)
-                .ok_or_else(|| failure("unknown_node_kind", None, kind.clone()))?;
-            return Ok(json!({"kind":kind,"inputSchema":schema}));
-        }
+        Describe::Edit { edit, field } => return describe_item("edit", "op", edit, field),
+        Describe::Node { kind, field } => return describe_item("kind", "kind", kind, field),
         Describe::Tool { tool, detail } => (tool, detail),
         Describe::Guide { .. } => return Ok(json!({"nodes": catalog::node_guide()})),
     };
@@ -485,6 +481,31 @@ fn describe(args: Describe, catalog: Catalog) -> Outcome<Value> {
         .find(|tool| tool["name"] == name)
         .cloned()
         .ok_or_else(|| failure("unknown_tool", None, name))
+}
+
+fn describe_item(
+    selector: &str,
+    tag: &str,
+    name: String,
+    field: Option<Vec<String>>,
+) -> Outcome<Value> {
+    use catalog::SchemaLookupError;
+    let schema = catalog::item_schema(tag, &name, field.as_deref()).map_err(|error| match error {
+        SchemaLookupError::UnknownItem => {
+            let code = if tag == "kind" { "unknown_node_kind" } else { "unknown_edit" };
+            failure(code, None, &name)
+        }
+        SchemaLookupError::UnknownField => failure("unknown_schema_field", None,
+            "select a nonempty path to a declared object property; describe the enclosing field if it has several forms"),
+    })?;
+    let mut result = json!({(selector):name});
+    if let Some(field) = field {
+        result["field"] = json!(field);
+        result["fieldSchema"] = schema;
+    } else {
+        result["inputSchema"] = schema;
+    }
+    Ok(result)
 }
 
 fn with_args<T: serde::de::DeserializeOwned>(

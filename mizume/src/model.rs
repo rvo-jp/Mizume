@@ -2597,8 +2597,14 @@ pub(crate) enum Node {
         max_bytes: u64,
         build: Id,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(
+            description = "Sum type with one owned_artifact payload and one i32 failure payload. The Kernel selects both variants by type."
+        )]
         outcome: Option<Id>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(
+            description = "Optional i32 expression evaluated after build in its local scope. Requires outcome. Zero accepts the artifact. Storage failure takes precedence over this status."
+        )]
         finish_status: Option<Id>,
     },
     WithArtifactValue {
@@ -2606,6 +2612,9 @@ pub(crate) enum Node {
         extent: Id,
         body: Id,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(
+            description = "For a typed artifact outcome, execute this body with the i32 status bound when construction fails."
+        )]
         failure: Option<ArtifactFailure>,
     },
     WithDirectoryInput {

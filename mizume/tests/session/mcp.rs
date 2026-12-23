@@ -554,6 +554,47 @@ fn mcp_describes_accepted_node_and_edit_fields() {
             .any(|option| { option["required"] == json!(["artifact"]) })
     );
     assert_eq!(destinations["then"]["required"], json!(["path"]));
+    let (failed, observed) = tool(
+        &mut session,
+        "describe",
+        json!({"kind":"fold_file","field":["output","rejected_state"]}),
+    );
+    assert!(!failed, "{observed}");
+    assert_eq!(observed["field"], json!(["output", "rejected_state"]));
+    let definitions = &fold["inputSchema"]["$defs"];
+    let mut expected = definitions["FileTransform"]["properties"]["rejected_state"].clone();
+    expected["$defs"] = json!({"Id": definitions["Id"]});
+    assert_eq!(observed["fieldSchema"], expected);
+    assert!(observed["inputSchema"].is_null());
+    let (failed, emissions) = tool(
+        &mut session,
+        "describe",
+        json!({"kind":"fold_file","field":["output","on_end"]}),
+    );
+    assert!(!failed, "{emissions}");
+    assert_eq!(
+        emissions["fieldSchema"]["$defs"]["FileEmission"],
+        fold["inputSchema"]["$defs"]["FileEmission"]
+    );
+    assert!(emissions["fieldSchema"]["$defs"]["BlockInput"].is_null());
+    let (failed, edit_field) = tool(
+        &mut session,
+        "describe",
+        json!({"edit":"assemble_component","field":["component"]}),
+    );
+    assert!(!failed, "{edit_field}");
+    assert_eq!(edit_field["fieldSchema"]["type"], "string");
+    for field in [json!([]), json!(["output", "missing"])] {
+        let (failed, rejected) = tool(
+            &mut session,
+            "describe",
+            json!({"kind":"fold_file","field":field}),
+        );
+        assert!(
+            failed && diagnostic(&rejected, "unknown_schema_field"),
+            "{rejected}"
+        );
+    }
     let (failed, pair) = tool(&mut session, "describe", json!({"kind":"fold_line_pair"}));
     assert!(!failed, "{pair}");
     let destinations = &pair["inputSchema"]["$defs"]["PairedLineOutput"];

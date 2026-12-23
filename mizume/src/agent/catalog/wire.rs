@@ -6,7 +6,7 @@ use crate::{
 };
 use schemars::{JsonSchema, generate::SchemaSettings};
 use serde_json::{Map, Value, json};
-use std::{fmt::Write, sync::OnceLock};
+use std::{collections::BTreeSet, fmt::Write, sync::OnceLock};
 
 pub(super) fn generate<T: JsonSchema>() -> Value {
     let mut schema = SchemaSettings::draft2020_12()
@@ -217,19 +217,67 @@ pub(super) fn edit_names() -> Value {
     json!({"enum":names})
 }
 
-pub(in crate::agent) fn item_schema(tag: &str, name: &str) -> Option<Value> {
+pub(in crate::agent) enum SchemaLookupError {
+    UnknownItem,
+    UnknownField,
+}
+
+pub(in crate::agent) fn item_schema(
+    tag: &str,
+    name: &str,
+    field: Option<&[String]>,
+) -> Result<Value, SchemaLookupError> {
     let schema = if tag == "kind" {
         &edits()["$defs"]["Node"]
     } else {
         edits()
     };
     let mut shape = schema["oneOf"]
-        .as_array()?
+        .as_array()
+        .expect("wire item variants")
         .iter()
-        .find(|variant| variant["properties"][tag]["const"] == name)?
-        .clone();
-    attach_definitions(&mut shape);
-    Some(shape)
+        .find(|variant| variant["properties"][tag]["const"] == name)
+        .ok_or(SchemaLookupError::UnknownItem)?;
+    if let Some(field) = field {
+        if field.is_empty() {
+            return Err(SchemaLookupError::UnknownField);
+        }
+        for name in field {
+            shape = schema_property(shape, name).ok_or(SchemaLookupError::UnknownField)?;
+        }
+    }
+    let mut result = shape.clone();
+    if result.is_object() {
+        attach_definitions(&mut result);
+    }
+    Ok(result)
+}
+
+fn schema_property<'a>(mut schema: &'a Value, name: &str) -> Option<&'a Value> {
+    let mut followed = BTreeSet::new();
+    loop {
+        if let Some(properties) = schema.get("properties") {
+            return properties.get(name);
+        }
+        if let Some(reference) = schema.get("$ref").and_then(Value::as_str) {
+            let key = reference.strip_prefix("#/$defs/")?;
+            if !followed.insert(key) {
+                return None;
+            }
+            schema = edits()["$defs"].get(key)?;
+            continue;
+        }
+        // Nullable wrappers have one actual shape. A choice between shapes
+        // is left for the caller to inspect at the enclosing field.
+        let alternatives = schema.get("anyOf")?.as_array()?;
+        let mut shapes = alternatives
+            .iter()
+            .filter(|candidate| candidate["type"] != "null");
+        schema = shapes.next()?;
+        if shapes.next().is_some() {
+            return None;
+        }
+    }
 }
 
 pub(super) fn reference(name: &str) -> Value {
