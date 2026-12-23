@@ -530,8 +530,20 @@ fn mcp_describes_accepted_node_and_edit_fields() {
         json!([
             {"required":["path"],"properties":{"path":{"not":{"type":"null"}}}},
             {"required":["relative"],"properties":{"relative":{"not":{"type":"null"}}}},
-            {"required":["artifact"],"properties":{"artifact":{"not":{"type":"null"}}}}
+            {"required":["artifact"],"properties":{"artifact":{"not":{"type":"null"}}}},
+            {"required":["view"],"properties":{"view":{"not":{"type":"null"}}}},
+            {"required":["section"],"properties":{"section":{"not":{"type":"null"}}}}
         ])
+    );
+    let (failed, fold) = tool(&mut session, "describe", json!({"kind":"fold_file"}));
+    assert!(!failed, "{fold}");
+    assert_eq!(
+        fold["inputSchema"]["oneOf"][1]["required"],
+        json!(["range"])
+    );
+    assert_eq!(
+        fold["inputSchema"]["not"]["allOf"][1]["required"],
+        json!(["stdin_max_bytes"])
     );
     for selection in [
         json!({"kind":"policy_path"}),

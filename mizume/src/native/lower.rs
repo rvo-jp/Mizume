@@ -14,6 +14,7 @@ use arrays::ArrayStorage;
 use file_folds::{
     LineContext, emit_file_fold, emit_fold_schedules, fold_state_type, validation_layout,
 };
+pub(super) use file_inputs::emit_file_view;
 
 use super::{FoldPlan, entry, fold_lookup, fold_parallel};
 use crate::{

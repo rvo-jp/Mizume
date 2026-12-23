@@ -90,7 +90,7 @@ int main(void) {
     assert(descriptor > STDERR_FILENO && extent == 7);
     int stdin_copy;
     assert(open_fold_input(NULL, 1, &stdin_copy) == io_error);
-    struct bytes *range = mizume_bytes_range(NULL, descriptor, NULL, extent, 3, 4);
+    struct bytes *range = mizume_bytes_range(NULL, descriptor, NULL, extent, 3, 4, 0);
     assert(range->len == 4 && memcmp(range->data, "load", 4) == 0);
     mizume_bytes_drop(range);
     mizume_range_close(descriptor);

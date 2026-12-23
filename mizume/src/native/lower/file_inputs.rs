@@ -6,6 +6,25 @@ use std::fmt::{Arguments, Write};
 
 pub(super) const READ_VIEW_TYPE: &str = "{ i32, i64, ptr, i64 }";
 
+pub(in crate::native) fn emit_file_view(
+    ir: &mut String,
+    register: &str,
+    fd: &str,
+    extent: &str,
+    budget: &str,
+    base: &str,
+) {
+    let ty = READ_VIEW_TYPE;
+    writeln!(
+        ir,
+        r#"  %{register}_fd = insertvalue {ty} poison, i32 {fd}, 0
+  %{register}_extent = insertvalue {ty} %{register}_fd, i64 {extent}, 1
+  %{register}_budget = insertvalue {ty} %{register}_extent, ptr {budget}, 2
+  %{register} = insertvalue {ty} %{register}_budget, i64 {base}, 3"#
+    )
+    .unwrap();
+}
+
 struct ReadBinding {
     fd: String,
     extent: String,
@@ -82,15 +101,14 @@ impl Function<'_> {
             base,
             budget,
         } = self.file_range_binding(input);
-        let ty = READ_VIEW_TYPE;
-        writeln!(
-            self.body,
-            r#"  %loan_fd_{id} = insertvalue {ty} poison, i32 {fd}, 0
-  %loan_extent_{id} = insertvalue {ty} %loan_fd_{id}, i64 {extent}, 1
-  %loan_budget_{id} = insertvalue {ty} %loan_extent_{id}, ptr {budget}, 2
-  %v_{id} = insertvalue {ty} %loan_budget_{id}, i64 {base}, 3"#
-        )
-        .unwrap();
+        emit_file_view(
+            &mut self.body,
+            &format!("v_{id}"),
+            &fd,
+            &extent,
+            &budget,
+            &base,
+        );
     }
 
     pub(super) fn with_relative_file_input(

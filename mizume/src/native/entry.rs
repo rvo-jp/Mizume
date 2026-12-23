@@ -1,4 +1,6 @@
-use super::lower::{byte_constant, emit_buffer_view, llvm_type, sums::emit_payload_check};
+use super::lower::{
+    byte_constant, emit_buffer_view, emit_file_view, llvm_type, sums::emit_payload_check,
+};
 use crate::{
     check::Buildable,
     effects::{EffectIndex, ReadBudgets},
@@ -408,7 +410,15 @@ fn emit_publication_verification(
         let (limit, shared) =
             candidate_limit.expect("an artifact view borrows a streamed candidate");
         allocate_budget(ir, "candidate_budget", true);
-        writeln!(ir, "  %candidate_size = alloca i64\n  %candidate_fd = call i32 @mizume_output_view(ptr %candidate_size, ptr %candidate_budget, ptr %candidate_budget_remaining, i64 {limit}, ptr {shared})\n  %candidate_length = load i64, ptr %candidate_size\n  %candidate_loaded = insertvalue {ty} poison, i32 %candidate_fd, 0\n  %candidate_sized = insertvalue {ty} %candidate_loaded, i64 %candidate_length, 1\n  %candidate_budgeted = insertvalue {ty} %candidate_sized, ptr %candidate_budget, 2\n  %candidate_ref = insertvalue {ty} %candidate_budgeted, i64 0, 3").unwrap();
+        writeln!(ir, "  %candidate_size = alloca i64\n  %candidate_fd = call i32 @mizume_output_view(ptr %candidate_size, ptr %candidate_budget, ptr %candidate_budget_remaining, i64 {limit}, ptr {shared})\n  %candidate_length = load i64, ptr %candidate_size").unwrap();
+        emit_file_view(
+            ir,
+            "candidate_ref",
+            "%candidate_fd",
+            "%candidate_length",
+            "%candidate_budget",
+            "0",
+        );
     } else {
         if let Some((limit, shared)) = candidate_limit {
             allocate_budget(ir, "candidate_budget", true);

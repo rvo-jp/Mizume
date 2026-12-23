@@ -77,7 +77,12 @@ pub(super) fn edits() -> &'static Value {
         let supplied = |field: &str| {
             json!({"required": [field], "properties": {field: {"not": {"type": "null"}}}})
         };
-        file_input["oneOf"] = json!([supplied("path"), supplied("relative"), supplied("artifact")]);
+        file_input["oneOf"] = json!([
+            supplied("path"), supplied("relative"), supplied("artifact"), supplied("view"), supplied("section")
+        ]);
+        let fold = variant(&mut schema["$defs"]["Node"], "kind", "fold_file");
+        fold["oneOf"] = json!([supplied("path"), supplied("range")]);
+        fold["not"] = json!({"allOf":[supplied("range"),supplied("stdin_max_bytes")]});
         schema["$defs"]["FileReadLimit"]["properties"]["scope"]["default"] =
             json!(ReadLimitScope::default());
         schema["$defs"]["FileReadLimit"]["not"] =

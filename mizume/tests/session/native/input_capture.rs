@@ -1561,6 +1561,35 @@ fn a_borrowed_file_keeps_identity_and_budget_across_module_calls() {
     session.ok(json!({"op":"replace","id":length,"node":{"kind":"size","value":3}}));
     session.ok(json!({"op":"commit"}));
     section(&mut session, "forbid_access_to_sibling_bytes", 65);
+
+    session.ok(json!({"op":"begin","revision":6}));
+    for (id, value) in [(&inner_offset, 4), (&inner_width, 0), (&length, 0)] {
+        session.ok(json!({"op":"replace","id":id,"node":{"kind":"size","value":value}}));
+    }
+    session.ok(json!({"op":"commit"}));
+    section(&mut session, "empty_section_at_end", 0);
+    session.ok(json!({"op":"begin","revision":7}));
+    session.ok(json!({"op":"replace","id":inner_offset,"node":{"kind":"size","value":5}}));
+    session.ok(json!({"op":"commit"}));
+    section(&mut session, "empty_section_outside_parent", 65);
+
+    let read_limit = |max_bytes| {
+        json!({"kind":"requirement","retained":true,"targets":[entry],
+        "statement":"Nested reads use the original invocation budget", "file_read_limits":[
+            {"parameter":path,"max_bytes":max_bytes,"scope":"per_invocation"}]})
+    };
+    session.ok(json!({"op":"begin","revision":8}));
+    for (id, value) in [(&inner_offset, 1), (&inner_width, 2), (&length, 1)] {
+        session.ok(json!({"op":"replace","id":id,"node":{"kind":"size","value":value}}));
+    }
+    let limit = session.insert(read_limit(3));
+    session.ok(json!({"op":"commit"}));
+    section(&mut session, "two_reads_and_close", i32::from(b'c'));
+    session.ok(json!({"op":"begin","revision":9}));
+    session.ok(json!({"op":"set_requirement_retained","id":limit,"retained":false}));
+    session.ok(json!({"op":"replace","id":limit,"node":read_limit(1)}));
+    session.ok(json!({"op":"commit"}));
+    section(&mut session, "nested_loan_spends_original_budget", 65);
     session.close();
     let mut mcp = Session::open_as("mcp", &project);
     initialize(&mut mcp, "2025-11-25");
