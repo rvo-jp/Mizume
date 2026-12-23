@@ -32,22 +32,36 @@ const MAX_GUARDED_WORK: usize = 200_000;
 
 #[derive(Clone, Copy, Debug, Ord, PartialOrd, Eq, PartialEq)]
 enum Signal {
-    Effect(FileEffect),
+    Observed(Effect),
     OutputWrite,
-    CandidateWrite,
-    CandidateRead,
-    ArtifactWrite,
-    FileViewRead,
-    StreamRead,
-    StreamWrite,
     StandardOutputWrite,
     FoldStdout,
     UntrackedPublicationRead(FileEffect),
     CheckedSave,
     MissingPublicationCandidate,
-    ExternalCall,
     ResourceInvalidation(Id),
-    Hole,
+}
+
+impl Signal {
+    fn file(kind: FileEffect) -> Self {
+        Self::Observed(Effect::File(kind))
+    }
+}
+
+/// Effects exposed in program observations. Internal analysis facts are signals only.
+#[derive(Clone, Copy, Debug, Ord, PartialOrd, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Effect {
+    Pending,
+    ExternalCall,
+    StreamRead,
+    StreamWrite,
+    CandidateRead,
+    CandidateWrite,
+    ArtifactWrite,
+    FileViewRead,
+    #[serde(untagged)]
+    File(FileEffect),
 }
 
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -58,35 +72,11 @@ pub(crate) struct EffectWitness {
     pub first_call: Option<Id>,
 }
 
-#[derive(Serialize)]
-pub(crate) struct FunctionEffects {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub read: Option<EffectWitness>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub read_relative: Option<EffectWitness>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub write: Option<EffectWitness>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub pending: Option<EffectWitness>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub external_call: Option<EffectWitness>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub stream_write: Option<EffectWitness>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub stream_read: Option<EffectWitness>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub candidate_write: Option<EffectWitness>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub candidate_read: Option<EffectWitness>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub artifact_write: Option<EffectWitness>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub file_view_read: Option<EffectWitness>,
-}
+pub(crate) type FunctionEffects = BTreeMap<Effect, EffectWitness>;
 
 #[derive(Debug)]
 pub(crate) struct EffectIndex {
-    witnesses: BTreeMap<(Id, Signal), EffectWitness>,
+    witnesses: BTreeMap<Id, BTreeMap<Signal, EffectWitness>>,
     callers: BTreeMap<Id, Vec<(Id, Id)>>,
     operations: Vec<Operation>,
     entry_path_checks: BTreeMap<Id, EffectWitness>,
@@ -144,7 +134,7 @@ impl EffectIndex {
     /// Reverse propagation visits each call edge once per kind of evidence.
     fn build(graph: &Graph) -> Self {
         let mut callers = BTreeMap::<Id, Vec<(Id, Id)>>::new();
-        let mut witnesses = BTreeMap::<_, EffectWitness>::new();
+        let mut witnesses = BTreeMap::<Id, BTreeMap<_, EffectWitness>>::new();
         let mut operations = Vec::new();
         let mut policy_sites = Vec::new();
         for (&function, node) in &graph.nodes {
@@ -182,9 +172,15 @@ impl EffectIndex {
                                 operation: id,
                                 first_call: None,
                             };
-                            let entry = witnesses.entry((function, signal)).or_insert(witness);
+                            let entry = witnesses
+                                .entry(function)
+                                .or_default()
+                                .entry(signal)
+                                .or_insert(witness);
                             entry.operation = entry.operation.min(id);
-                            if let (Signal::Effect(kind), Some(path)) = (signal, path) {
+                            if let (Signal::Observed(Effect::File(kind)), Some(path)) =
+                                (signal, path)
+                            {
                                 operations.push(Operation {
                                     kind,
                                     path,
@@ -199,11 +195,13 @@ impl EffectIndex {
             }
         }
 
-        let mut wave = VecDeque::from_iter(witnesses.keys().copied());
+        let mut wave = VecDeque::from_iter(witnesses.iter().flat_map(|(&function, effects)| {
+            effects.keys().map(move |&signal| (function, signal))
+        }));
         while let Some((callee, signal)) = wave.pop_front() {
-            let origin = witnesses[&(callee, signal)];
+            let origin = witnesses[&callee][&signal];
             for &(caller, call) in callers.get(&callee).into_iter().flatten() {
-                if let Entry::Vacant(slot) = witnesses.entry((caller, signal)) {
+                if let Entry::Vacant(slot) = witnesses.entry(caller).or_default().entry(signal) {
                     slot.insert(EffectWitness {
                         first_call: Some(call),
                         ..origin
@@ -248,7 +246,9 @@ impl EffectIndex {
             {
                 // A staged publication can finish without supplying a required candidate.
                 witnesses
-                    .entry((*function, Signal::MissingPublicationCandidate))
+                    .entry(*function)
+                    .or_default()
+                    .entry(Signal::MissingPublicationCandidate)
                     .or_insert(witness);
             }
             if !publication.has_path_checks() {
@@ -258,17 +258,16 @@ impl EffectIndex {
             entry_path_checks.insert(*function, witness);
             // The executable wrapper performs these checks after the entry
             // function returns. Internal calls do not have these effects.
-            witnesses
-                .entry((*function, Signal::CheckedSave))
-                .or_insert(witness);
+            let entry = witnesses.entry(*function).or_default();
+            entry.entry(Signal::CheckedSave).or_insert(witness);
             if publication.has_unconditional_path_checks() {
-                witnesses
-                    .entry((*function, Signal::StreamWrite))
+                entry
+                    .entry(Signal::Observed(Effect::StreamWrite))
                     .or_insert(witness);
             }
             if !inputs.is_empty() {
-                witnesses
-                    .entry((*function, Signal::Effect(FileEffect::Read)))
+                entry
+                    .entry(Signal::file(FileEffect::Read))
                     .or_insert(witness);
             }
             operations.extend(inputs.iter().copied().map(|path| Operation {
@@ -306,94 +305,65 @@ impl EffectIndex {
         affected
     }
 
+    fn signal(&self, function: Id, signal: Signal) -> Option<EffectWitness> {
+        self.witnesses.get(&function)?.get(&signal).copied()
+    }
+
+    pub(crate) fn witness(&self, function: Id, effect: Effect) -> Option<EffectWitness> {
+        self.signal(function, Signal::Observed(effect))
+    }
+
     pub(crate) fn effect(&self, function: Id, kind: FileEffect) -> Option<EffectWitness> {
-        self.witnesses
-            .get(&(function, Signal::Effect(kind)))
-            .copied()
+        self.witness(function, Effect::File(kind))
+    }
+
+    pub(crate) fn has_any(&self, function: Id, effects: &[Effect]) -> bool {
+        self.witnesses.get(&function).is_some_and(|witnesses| {
+            effects
+                .iter()
+                .any(|&effect| witnesses.contains_key(&Signal::Observed(effect)))
+        })
     }
 
     pub(crate) fn resource_invalidation(&self, function: Id, resource: Id) -> Option<Id> {
-        self.witnesses
-            .get(&(function, Signal::ResourceInvalidation(resource)))
+        self.signal(function, Signal::ResourceInvalidation(resource))
             .map(|witness| witness.operation)
     }
 
+    fn observed(&self, function: Id) -> impl Iterator<Item = (Effect, EffectWitness)> + '_ {
+        self.witnesses
+            .get(&function)
+            .into_iter()
+            .flatten()
+            .filter_map(|(&signal, &witness)| match signal {
+                Signal::Observed(effect) => Some((effect, witness)),
+                _ => None,
+            })
+    }
+
     pub(crate) fn report(&self, function: Id) -> FunctionEffects {
-        FunctionEffects {
-            read: self.effect(function, FileEffect::Read),
-            read_relative: self.effect(function, FileEffect::ReadRelative),
-            write: self.effect(function, FileEffect::Write),
-            pending: self.witnesses.get(&(function, Signal::Hole)).copied(),
-            candidate_write: self.candidate_write(function),
-            candidate_read: self
-                .witnesses
-                .get(&(function, Signal::CandidateRead))
-                .copied(),
-            artifact_write: self.artifact_write(function),
-            file_view_read: self
-                .witnesses
-                .get(&(function, Signal::FileViewRead))
-                .copied(),
-            stream_read: self.witnesses.get(&(function, Signal::StreamRead)).copied(),
-            stream_write: self
-                .witnesses
-                .get(&(function, Signal::StreamWrite))
-                .copied(),
-            external_call: self
-                .witnesses
-                .get(&(function, Signal::ExternalCall))
-                .copied(),
-        }
+        self.observed(function).collect()
     }
 
     pub(crate) fn can_route_fold_to_stdout(&self, function: Id) -> bool {
-        self.witnesses.contains_key(&(function, Signal::FoldStdout))
+        self.signal(function, Signal::FoldStdout).is_some()
     }
 
     pub(crate) fn writes_standard_output(&self, function: Id) -> bool {
         self.can_route_fold_to_stdout(function)
-            || self
-                .witnesses
-                .contains_key(&(function, Signal::StandardOutputWrite))
+            || self.signal(function, Signal::StandardOutputWrite).is_some()
     }
 
     pub(crate) fn checked_save(&self, function: Id) -> Option<EffectWitness> {
-        self.witnesses
-            .get(&(function, Signal::CheckedSave))
-            .copied()
+        self.signal(function, Signal::CheckedSave)
     }
 
     pub(crate) fn writes_output(&self, function: Id) -> bool {
-        self.witnesses
-            .contains_key(&(function, Signal::OutputWrite))
-    }
-
-    pub(crate) fn candidate_write(&self, function: Id) -> Option<EffectWitness> {
-        self.witnesses
-            .get(&(function, Signal::CandidateWrite))
-            .copied()
-    }
-
-    pub(crate) fn artifact_write(&self, function: Id) -> Option<EffectWitness> {
-        self.witnesses
-            .get(&(function, Signal::ArtifactWrite))
-            .copied()
+        self.signal(function, Signal::OutputWrite).is_some()
     }
 
     pub(crate) fn is_pure(&self, function: Id) -> bool {
-        let report = self.report(function);
-        report.read.is_none()
-            && report.read_relative.is_none()
-            && report.write.is_none()
-            && report.pending.is_none()
-            && report.external_call.is_none()
-            && report.stream_read.is_none()
-            && report.stream_write.is_none()
-            && report.candidate_write.is_none()
-            && report.candidate_read.is_none()
-            && report.artifact_write.is_none()
-            && report.file_view_read.is_none()
-            && !self.writes_output(function)
+        self.observed(function).next().is_none() && !self.writes_output(function)
     }
 }
 
@@ -440,9 +410,8 @@ pub(crate) fn check_publication_reads(graph: &Graph, requirement: Id) -> Option<
         .find_map(|effect| {
             let signal = Signal::UntrackedPublicationRead(effect);
             index
-                .witnesses
-                .get(&(target, signal))
-                .map(|&witness| (effect, witness))
+                .signal(target, signal)
+                .map(|witness| (effect, witness))
         });
     let (code, message, effect, witness) = if let Some((effect, witness)) = unsupported {
         (
@@ -452,7 +421,7 @@ pub(crate) fn check_publication_reads(graph: &Graph, requirement: Id) -> Option<
             witness,
         )
     } else {
-        if index.witnesses.contains_key(&(target, Signal::Hole)) {
+        if index.witness(target, Effect::Pending).is_some() {
             return None;
         }
         let site = index
@@ -492,8 +461,10 @@ pub(crate) fn assess_call_file_policy(
     }
     // An inactive branch may still reference a Hole or bring in a native
     // initializer that runs independently of the call.
-    let report = index.report(target);
-    match (report.pending, report.external_call) {
+    match (
+        index.witness(target, Effect::Pending),
+        index.witness(target, Effect::ExternalCall),
+    ) {
         (Some(witness), _) => FilePolicyResult::Unknown {
             witness,
             effect: None,
@@ -620,13 +591,16 @@ pub(crate) fn assess_file_policy(
             }
         }
     }
-    let report = index.report(target);
     unresolved
         .or_else(|| {
-            report
-                .external_call
+            index
+                .witness(target, Effect::ExternalCall)
                 .map(|witness| (witness, "external_call"))
-                .or_else(|| report.pending.map(|witness| (witness, "hole")))
+                .or_else(|| {
+                    index
+                        .witness(target, Effect::Pending)
+                        .map(|witness| (witness, "hole"))
+                })
                 .map(|(witness, reason)| Unknown {
                     witness,
                     effect: None,
@@ -771,7 +745,7 @@ fn classify(graph: &Graph, node: &Node) -> impl Iterator<Item = (Signal, Option<
                     path: Some(path), ..
                 }
                 | Node::WithFileBytes { path, .. } => {
-                    Some((Signal::Effect(FileEffect::Read), Some(*path)))
+                    Some((Signal::file(FileEffect::Read), Some(*path)))
                 }
                 Node::WithFileInput {
                     artifact: Some(source),
@@ -780,24 +754,26 @@ fn classify(graph: &Graph, node: &Node) -> impl Iterator<Item = (Signal, Option<
                 | Node::AppendArtifactRange { source, .. }
                     if !matches!(graph.nodes.get(source), Some(Node::ArtifactBorrow { .. })) =>
                 {
-                    Some((Signal::CandidateRead, None))
+                    Some((Signal::Observed(Effect::CandidateRead), None))
                 }
                 Node::WithDirectoryInput { path, .. } => {
-                    Some((Signal::Effect(FileEffect::ReadRelative), Some(*path)))
+                    Some((Signal::file(FileEffect::ReadRelative), Some(*path)))
                 }
-                Node::WithFileInput { view: Some(_), .. } => Some((Signal::FileViewRead, None)),
+                Node::WithFileInput { view: Some(_), .. } => {
+                    Some((Signal::Observed(Effect::FileViewRead), None))
+                }
                 Node::SaveBytes { path, .. } => {
-                    Some((Signal::Effect(FileEffect::Write), Some(*path)))
+                    Some((Signal::file(FileEffect::Write), Some(*path)))
                 }
                 Node::ViewWriteByte { .. }
                 | Node::ViewCopy { .. }
                 | Node::PatchBinaryRecord { .. }
                 | Node::EncodeBinaryRecord { .. } => Some((Signal::OutputWrite, None)),
-                Node::WriteStream { .. } => Some((Signal::StreamWrite, None)),
+                Node::WriteStream { .. } => Some((Signal::Observed(Effect::StreamWrite), None)),
                 Node::UnsafeCCall { .. } | Node::WithCResource { .. } => {
-                    Some((Signal::ExternalCall, None))
+                    Some((Signal::Observed(Effect::ExternalCall), None))
                 }
-                Node::Hole { .. } => Some((Signal::Hole, None)),
+                Node::Hole { .. } => Some((Signal::Observed(Effect::Pending), None)),
                 _ => None,
             },
             None,
@@ -811,9 +787,9 @@ fn classify(graph: &Graph, node: &Node) -> impl Iterator<Item = (Signal, Option<
     .flatten();
     let execution = execution.flat_map(move |item| {
         let untracked = match item.0 {
-            Signal::Effect(effect @ (FileEffect::Read | FileEffect::ReadRelative))
-                if !tracks_publication_read =>
-            {
+            Signal::Observed(Effect::File(
+                effect @ (FileEffect::Read | FileEffect::ReadRelative),
+            )) if !tracks_publication_read => {
                 Some((Signal::UntrackedPublicationRead(effect), None))
             }
             _ => None,
@@ -835,10 +811,10 @@ fn classify(graph: &Graph, node: &Node) -> impl Iterator<Item = (Signal, Option<
         .chain(
             protected
                 .iter()
-                .map(|&input| (Signal::Effect(FileEffect::Read), Some(input))),
+                .map(|&input| (Signal::file(FileEffect::Read), Some(input))),
         )
-        .chain(regular_destination.map(|path| (Signal::Effect(FileEffect::Read), Some(path))))
-        .chain(candidate.then_some((Signal::CandidateWrite, None)))
+        .chain(regular_destination.map(|path| (Signal::file(FileEffect::Read), Some(path))))
+        .chain(candidate.then_some((Signal::Observed(Effect::CandidateWrite), None)))
         .chain(
             (matches!(
                 node,
@@ -846,10 +822,10 @@ fn classify(graph: &Graph, node: &Node) -> impl Iterator<Item = (Signal, Option<
                     | Node::AppendArtifact { .. }
                     | Node::AppendArtifactRange { .. }
             ) || matches!(node, Node::FoldFile { output: Some(output), .. } if output.artifact.is_some()))
-                .then_some((Signal::ArtifactWrite, None)),
+                .then_some((Signal::Observed(Effect::ArtifactWrite), None)),
         )
         .chain(checked.then_some((Signal::CheckedSave, None)))
-        .chain((checked || checked_contents).then_some((Signal::StreamWrite, None)))
+        .chain((checked || checked_contents).then_some((Signal::Observed(Effect::StreamWrite), None)))
 }
 
 fn fold_signals(
@@ -860,12 +836,11 @@ fn fold_signals(
 ) -> [Option<(Signal, Option<Id>)>; 6] {
     let stdout = output.is_some_and(|(_, stream)| stream);
     [
-        source.map(|id| (Signal::Effect(FileEffect::Read), Some(id))),
-        second_source.map(|path| (Signal::Effect(FileEffect::Read), Some(path))),
-        output
-            .and_then(|(path, _)| path.map(|path| (Signal::Effect(FileEffect::Write), Some(path)))),
-        stdin.then_some((Signal::StreamRead, None)),
-        stdout.then_some((Signal::StreamWrite, None)),
+        source.map(|id| (Signal::file(FileEffect::Read), Some(id))),
+        second_source.map(|path| (Signal::file(FileEffect::Read), Some(path))),
+        output.and_then(|(path, _)| path.map(|path| (Signal::file(FileEffect::Write), Some(path)))),
+        stdin.then_some((Signal::Observed(Effect::StreamRead), None)),
+        stdout.then_some((Signal::Observed(Effect::StreamWrite), None)),
         stdout.then_some((Signal::FoldStdout, None)),
     ]
 }

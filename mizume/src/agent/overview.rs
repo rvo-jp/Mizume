@@ -6,7 +6,7 @@ use super::{
     request_cursor, with_args,
 };
 use crate::{
-    effects::{EffectIndex, EffectScope},
+    effects::{Effect, EffectIndex, EffectScope},
     kernel::{Kernel, Outcome, failure},
     model::{BoundArgumentValue, DeclarationKind, FileEffect, Graph, Id, Node, PredicatePin},
     refactor::{IdOrName, pinned_result, resolve_module},
@@ -497,7 +497,7 @@ fn project_file_effects(scope: &EffectScope<'_>, include_paths: bool, summary: &
             "read":scope.file_uses(FileEffect::Read),
             "write":scope.file_uses(FileEffect::Write),
         });
-        if effects.read_relative.is_some() {
+        if effects.contains_key(&Effect::File(FileEffect::ReadRelative)) {
             file_paths["read_relative"] = json!(scope.file_uses(FileEffect::ReadRelative));
         }
         summary["file_paths"] = file_paths;

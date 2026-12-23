@@ -1,7 +1,7 @@
 //! Prove that a direct call takes the same pure branch in two validated graphs.
 use super::{bool_parameter_position, forwarding};
 use crate::{
-    effects::EffectIndex,
+    effects::{Effect, EffectIndex},
     model::same_function_slice,
     model::{Delegation, Graph, Id, Input, Node},
 };
@@ -27,12 +27,12 @@ impl<'a> UnchangedDispatches<'a> {
         // imports. Both complete wrappers must be free of them.
         if !dispatches.is_empty() && before.has_native_imports() {
             let index = EffectIndex::of(before, false);
-            dispatches.retain(|&id, _| index.report(id).external_call.is_none());
+            dispatches.retain(|&id, _| index.witness(id, Effect::ExternalCall).is_none());
         }
         let effects = (!dispatches.is_empty() && candidate.has_native_imports())
             .then(|| EffectIndex::of(candidate, false));
         if let Some(index) = &effects {
-            dispatches.retain(|&id, _| index.report(id).external_call.is_none());
+            dispatches.retain(|&id, _| index.witness(id, Effect::ExternalCall).is_none());
         }
         Self {
             before,

@@ -2,7 +2,7 @@
 mod booleans;
 
 use super::{
-    EffectIndex, EffectWitness, FilePolicyResult, MAX_GUARDED_WORK, Signal, assess_access,
+    Effect, EffectIndex, EffectWitness, FilePolicyResult, MAX_GUARDED_WORK, Signal, assess_access,
     assess_file_policy, classify,
     paths::{FileUse, Origins, PathIndex},
 };
@@ -85,7 +85,7 @@ pub(super) fn assess(
     }
     // A linked library can have a constructor independent of the runtime branch.
     let mut unknown = (graph.entry == Some(target))
-        .then(|| index.report(target).external_call)
+        .then(|| index.witness(target, Effect::ExternalCall))
         .flatten()
         .map(|witness| FilePolicyResult::Unknown {
             witness,
@@ -114,7 +114,7 @@ pub(super) fn assess(
         let node = &graph.nodes[&step.node];
         for (signal, path) in classify(graph, node) {
             match signal {
-                Signal::Effect(effect) => {
+                Signal::Observed(Effect::File(effect)) => {
                     let witness = step.witness();
                     let outcome = assess_access(target, effect, witness, allowed, || {
                         let path = path.expect("a file operation has a path");
@@ -135,14 +135,14 @@ pub(super) fn assess(
                         }
                     }
                 }
-                Signal::ExternalCall => {
+                Signal::Observed(Effect::ExternalCall) => {
                     unknown.get_or_insert(FilePolicyResult::Unknown {
                         witness: step.witness(),
                         effect: None,
                         reason: "external_call",
                     });
                 }
-                Signal::Hole => {
+                Signal::Observed(Effect::Pending) => {
                     unknown.get_or_insert(FilePolicyResult::Unknown {
                         witness: step.witness(),
                         effect: None,

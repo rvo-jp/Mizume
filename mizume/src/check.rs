@@ -16,7 +16,8 @@ use crate::diagnostic::{
 };
 use crate::digest::is_sha256;
 use crate::effects::{
-    self, EffectIndex, PendingFileEffects, check_requirements as check_file_effect_requirements,
+    self, Effect, EffectIndex, PendingFileEffects,
+    check_requirements as check_file_effect_requirements,
 };
 use crate::model::{
     ApprovedPostcondition, ArchivePin, ArrayRepeat, BYTE_LIMIT, BinaryLayouts, BlockInput,
@@ -1123,7 +1124,7 @@ impl<'a> Buildable<'a> {
             || effects.checked_save(self.entry).is_some();
         let report_file_limit = fold_stdout
             || effects.effect(self.entry, FileEffect::Write).is_some()
-            || effects.artifact_write(self.entry).is_some()
+            || effects.witness(self.entry, Effect::ArtifactWrite).is_some()
             || self
                 .transactional_output
                 .as_ref()

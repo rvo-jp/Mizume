@@ -1,7 +1,7 @@
 //! Compare public C declarations and report parameter reorders within a tracked graph.
 use super::AlignedBase;
 use crate::{
-    effects::EffectIndex,
+    effects::{Effect, EffectIndex},
     model::c_abi::exports,
     model::{CAbiType, CArgument, CSignatureRef, Graph, Id, Node},
 };
@@ -26,7 +26,8 @@ pub(super) fn shared_library_examples(
             return false;
         }
         let effects = EffectIndex::of(graph, false);
-        exports(graph).any(|(_, _, function, _)| effects.report(function).external_call.is_some())
+        exports(graph)
+            .any(|(_, _, function, _)| effects.witness(function, Effect::ExternalCall).is_some())
     });
     if !links_native {
         return Vec::new();

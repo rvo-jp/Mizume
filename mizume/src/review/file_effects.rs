@@ -1,6 +1,6 @@
 use super::{AlignedBase, Boundary, BoundaryEvidence, Item};
 use crate::{
-    effects::{EffectIndex, EffectWitness},
+    effects::{Effect, EffectIndex, EffectWitness},
     model::{FileEffect, Graph, Id, Node},
 };
 use serde::Serialize;
@@ -36,11 +36,10 @@ impl Observed {
             unreachable!("a public boundary refers to a validated function");
         };
         let mut observed = Self::default();
-        let report = index.report(function);
-        if report.pending.is_some() {
+        if index.witness(function, Effect::Pending).is_some() {
             observed.unknown.insert(Uncertainty::Hole);
         }
-        if report.external_call.is_some() {
+        if index.witness(function, Effect::ExternalCall).is_some() {
             observed.unknown.insert(Uncertainty::ExternalCall);
         }
         let paths = index.paths().expect("the comparison indexes file paths");

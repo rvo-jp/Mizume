@@ -1,7 +1,8 @@
 mod modes;
 
 use super::{
-    EffectIndex, FilePolicyResult, MAX_GUARDED_WORK, assess_file_policy, assess_file_policy_under,
+    Effect, EffectIndex, FilePolicyResult, MAX_GUARDED_WORK, assess_file_policy,
+    assess_file_policy_under,
     paths::direct_paths,
     policy::{PermissionSet, ResolvedCondition, ScopedPolicy, scopes},
 };
@@ -506,11 +507,10 @@ fn call_routes(
         else {
             unreachable!("incoming edges have a function target");
         };
-        let effects = index.report(callee);
-        if *returns == Type::Path || effects.external_call.is_some() {
+        if *returns == Type::Path || index.witness(callee, Effect::ExternalCall).is_some() {
             continue;
         }
-        let resolved = effects.pending.is_none()
+        let resolved = index.witness(callee, Effect::Pending).is_none()
             && !FileEffect::ALL
                 .iter()
                 .any(|&effect| paths.has_use(callee, effect, None));

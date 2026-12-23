@@ -5,10 +5,10 @@ use super::{
 };
 use crate::{
     check::validate,
-    effects::EffectIndex,
+    effects::{Effect, EffectIndex},
     kernel::{Outcome, failure, insert_node},
     model::same_function_slice,
-    model::{Delegation, FieldValue, Graph, Id, Node, ReturnValue, Type},
+    model::{Delegation, FieldValue, FileEffect, Graph, Id, Node, ReturnValue, Type},
     native::observe_records,
 };
 use serde::{Deserialize, Serialize};
@@ -230,13 +230,17 @@ fn check_observation_source(base: &Graph, draft: &Graph, legacy: Id) -> Outcome<
             "the function and its dependencies must match the committed revision",
         ));
     }
-    let effects = EffectIndex::of(base, false).report(legacy);
-    if effects.external_call.is_some()
-        || effects.stream_write.is_some()
-        || effects.read.is_some()
-        || effects.write.is_some()
-        || effects.pending.is_some()
-    {
+    let effects = EffectIndex::of(base, false);
+    if effects.has_any(
+        legacy,
+        &[
+            Effect::ExternalCall,
+            Effect::StreamWrite,
+            Effect::File(FileEffect::Read),
+            Effect::File(FileEffect::Write),
+            Effect::Pending,
+        ],
+    ) {
         return Err(failure(
             "unsupported_observation_source",
             legacy,

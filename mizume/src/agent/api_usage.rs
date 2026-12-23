@@ -2,11 +2,11 @@ mod file_proofs;
 
 use crate::{
     check::{example_target_matches, return_value_compatible},
-    effects::{EffectIndex, FilePolicyResult, assess_call_file_policy},
+    effects::{Effect, EffectIndex, FilePolicyResult, assess_call_file_policy},
     kernel::{Kernel, Outcome, failure},
     model::{
-        BooleanCondition, FileEffectPolicy, FilePermission, Graph, Id, Input, Literal, Membership,
-        Node, ReturnValue, Type,
+        BooleanCondition, FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Input, Literal,
+        Membership, Node, ReturnValue, Type,
     },
     native,
 };
@@ -879,12 +879,17 @@ pub(super) fn observe_case(kernel: &Kernel, args: NativeCase) -> Outcome<Value> 
         Node::CExport { function, .. } => function,
         _ => target,
     };
-    let effects = EffectIndex::of(graph, false).report(function);
-    if effects.read.is_some()
-        || effects.write.is_some()
-        || effects.external_call.is_some()
-        || effects.pending.is_some()
-    {
+    let effects = EffectIndex::of(graph, false);
+    if effects.has_any(
+        function,
+        &[
+            Effect::File(FileEffect::Read),
+            Effect::File(FileEffect::Write),
+            Effect::ExternalCall,
+            Effect::Pending,
+        ],
+    ) {
+        let effects = effects.report(function);
         return Ok(
             json!({"revision":graph.revision,"target":target,"status":"blocked_effects","effects":effects}),
         );

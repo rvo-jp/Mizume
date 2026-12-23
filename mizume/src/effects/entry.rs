@@ -1,6 +1,6 @@
 //! Narrow a file-effect projection when the selected CLI mode directly forwards arguments.
 use super::{
-    EffectIndex, EffectWitness, FunctionEffects, Signal,
+    Effect, EffectIndex, EffectWitness, FunctionEffects, Signal,
     paths::{FileUse, UsePage},
 };
 use crate::model::{CliChoice, EntryInterface, FileEffect, Graph, Id, Node};
@@ -47,9 +47,7 @@ impl EffectIndex {
     }
 
     fn publication_stream_effect(&self, entry: Id) -> Option<PublicationStreamEffect> {
-        self.witnesses
-            .get(&(entry, Signal::MissingPublicationCandidate))
-            .copied()
+        self.signal(entry, Signal::MissingPublicationCandidate)
             .map(PublicationStreamEffect::MissingCandidate)
             .or_else(|| {
                 self.publication_stream
@@ -81,7 +79,7 @@ impl EffectIndex {
         // selected. Effects from the whole entry remain authoritative there.
         // Fixed publication checks can access paths outside the selected call.
         let output_checks = self.entry_path_checks.get(&entry.entry).copied();
-        if self.report(entry.entry).external_call.is_some()
+        if self.witness(entry.entry, Effect::ExternalCall).is_some()
             || output_checks.is_some_and(|witness| {
                 graph
                     .output_paths(&graph.nodes[&witness.operation])
@@ -144,27 +142,12 @@ impl EffectScope<'_> {
     pub(crate) fn report(&self) -> FunctionEffects {
         let mut effects = self.index.report(self.function);
         if let Some(forwarded) = &self.forwarded {
-            for witness in [
-                &mut effects.read,
-                &mut effects.read_relative,
-                &mut effects.write,
-                &mut effects.pending,
-                &mut effects.stream_read,
-                &mut effects.stream_write,
-                &mut effects.external_call,
-                &mut effects.candidate_write,
-                &mut effects.candidate_read,
-                &mut effects.artifact_write,
-                &mut effects.file_view_read,
-            ]
-            .into_iter()
-            .flatten()
-            {
+            for witness in effects.values_mut() {
                 witness.first_call = Some(forwarded.call);
             }
         }
         if let Some((_, witness)) = self.publication_output {
-            effects.write = Some(witness);
+            effects.insert(Effect::File(FileEffect::Write), witness);
         }
         let wrapper = match self.publication_stream_effect {
             Some(
@@ -172,13 +155,16 @@ impl EffectScope<'_> {
                 | PublicationStreamEffect::ArtifactStream(witness),
             ) => Some(witness),
             Some(PublicationStreamEffect::InputAlias(witness))
-                if effects.read.is_some() && effects.write.is_some() =>
+                if effects.contains_key(&Effect::File(FileEffect::Read))
+                    && effects.contains_key(&Effect::File(FileEffect::Write)) =>
             {
                 Some(witness)
             }
             _ => None,
         };
-        effects.stream_write = effects.stream_write.or(wrapper);
+        if let Some(witness) = wrapper {
+            effects.entry(Effect::StreamWrite).or_insert(witness);
+        }
         effects
     }
 

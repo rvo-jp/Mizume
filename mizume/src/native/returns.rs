@@ -14,7 +14,7 @@ use crate::{
     diagnostic::{
         CandidateExecution, Diagnostic, Execution, FunctionResult, OutputCheck, ReturnBoundary,
     },
-    effects::EffectIndex,
+    effects::{Effect, EffectIndex},
     kernel::{Outcome, failure},
     model::{Binary64, Graph, Id, Input, Literal, Node, ReturnValue, Substitution, Type},
     model::{c_abi::c_export, same_function_slice},
@@ -327,7 +327,7 @@ pub(super) fn run_group_with_mode(
         return run_linked_batch(graph, substitute, examples, mode, probes, library, false);
     }
     let effects = EffectIndex::of(graph, false);
-    let external = |id| effects.report(id).external_call.is_some();
+    let external = |id| effects.witness(id, Effect::ExternalCall).is_some();
     let replacement_external = substitute.is_some_and(|alias| external(alias.replacement));
     let mut batches = BTreeMap::<Linkage, (Vec<usize>, Vec<_>)>::new();
     for (position, &example) in examples.iter().enumerate() {

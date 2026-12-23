@@ -15,7 +15,7 @@ use crate::{
         CallSynthesisEvidence, ComputedSynthesisExample, Diagnostic, Execution,
         NativeSynthesisFailure, SeparatingExample, SynthesisPhase, SynthesisReturn,
     },
-    effects::EffectIndex,
+    effects::{Effect, EffectIndex},
     kernel::{Outcome, failure},
     model::{
         CallArguments, FileEffectPolicy, FilePermission, Graph, Id, Input, Node, ReturnValue, Type,
@@ -59,11 +59,10 @@ fn matching_exports(
         .filter(|&id| {
             signature_matches(graph, id, returns, types.iter().copied())
                 && if allow_files {
-                    let found = effects.report(id);
-                    found.pending.is_none()
-                        && found.external_call.is_none()
-                        && found.stream_write.is_none()
-                        && !effects.writes_output(id)
+                    !effects.has_any(
+                        id,
+                        &[Effect::Pending, Effect::ExternalCall, Effect::StreamWrite],
+                    ) && !effects.writes_output(id)
                 } else {
                     effects.is_pure(id)
                 }

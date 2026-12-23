@@ -2,7 +2,7 @@
 use super::{Analysis, can_call, signature_matches};
 use crate::{
     diagnostic::{Diagnostic, PendingCondition},
-    effects::{self, EffectIndex, FilePolicyResult, PendingFileEffects},
+    effects::{self, Effect, EffectIndex, FilePolicyResult, PendingFileEffects},
     model::{
         FileEffect, FilePermission, Graph, Id, MAX_PROTECTED_INPUTS, Membership, Node, OutputPaths,
         PublicationSource, PublicationSuccess, Type,
@@ -44,7 +44,10 @@ pub(super) fn check_effects(
             .output_commit
             .as_ref()
             .filter(|publication| matches!(publication.source, PublicationSource::Streamed));
-        match (EffectIndex::of(graph, false).candidate_write(entry), staged) {
+        match (
+            EffectIndex::of(graph, false).witness(entry, Effect::CandidateWrite),
+            staged,
+        ) {
             (Some(witness), None) => analysis.error(
                 "invalid_candidate_output",
                 witness.operation,
@@ -219,15 +222,16 @@ fn check_publication_verifier(
         })
         .collect();
     let index = EffectIndex::of(graph, true);
-    let report = index.report(verify.function);
     let mut diagnostic = Diagnostic::new(
         "output_verifier_effects",
         requirement,
         "a publication verifier may read the candidate and protected inputs and report diagnostics to standard error",
     );
     if !index.writes_standard_output(verify.function)
-        && report.stream_read.is_none()
-        && report.candidate_write.is_none()
+        && !index.has_any(
+            verify.function,
+            &[Effect::StreamRead, Effect::CandidateWrite],
+        )
     {
         match effects::assess_file_policy(index, verify.function, &allowed) {
             FilePolicyResult::Satisfied => return,
