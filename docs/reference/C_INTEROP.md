@@ -227,9 +227,9 @@ GNU/Linux arm64の実行ファイルでは、SHAとCRCが起動時に一度取�
 
 `c_resource` にポインタの種類 `c_tag`、ポインタを返す `acquire`、同じポインタを受け取る `release` を指定する。`c_tag` には C の構造体タグを使う。TurboJPEG の `tjhandle` のように宣言を解決すると `void *` になる場合は `"c_tag":"void"` を使う。借用には引き続き対応する資源の ID と有効なスコープが必要となる。`import_c_header` は `void *` と構造体ポインタや `const void *` を区別する。 [TurboJPEG の直接接続](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/TURBOJPEG_MODE_STATE.md#ハンドル内に移った画像ヘッダー情報)
 
-取得の引数型は `acquire_params` に順番どおり指定する。スカラーの `i32`、`u32`、`size`、`f64` と、読み取り専用の `const_bytes`、`const_u8_bytes`、`const_char_bytes` を使える。バイト引数は `byte_view` を受け取り、C のポインタと直後の `size_t` に展開する。空のビューではヌルポインタもあり得る。C アダプターは取得呼び出しが戻る前にバイト列の使用を終える。取得後にも必要な場合は外部側で内容をコピーする。
+取得の引数型は `acquire_params` に順番どおり指定する。スカラーの `i32`、`u32`、`i64`、`size`、`f64` と、読み取り専用の `const_bytes`、`const_u8_bytes`、`const_char_bytes` を使える。バイト引数は `byte_view` を受け取り、C のポインタと直後の `size_t` に展開する。空のビューではヌルポインタもあり得る。C アダプターは取得呼び出しが戻る前にバイト列の使用を終える。取得後にも必要な場合は外部側で内容をコピーする。
 
-`acquire_params` の省略時は引数を取らない。`release_returns` は `i32`、`u32`、`size` のいずれかで、省略時は `void`。資源の `archive` は取得・解放・借用呼び出しに共通の版を指定する。
+`acquire_params` の省略時は引数を取らない。`release_returns` は `i32`、`u32`、`i64`、`size` のいずれかで、省略時は `void`。資源の `archive` は取得・解放・借用呼び出しに共通の版を指定する。
 
 `{"kind":"with_c_resource","resource":17,"args":[27],"body":31,"on_unavailable":34}` は式 27 を外側の範囲で評価し、取得を一度呼ぶ。`args` の個数と型は宣言に合わせ、取得に引数がなければ省略できる。複数の式は指定順に一度ずつ評価する。非ヌルならブロック 31 を実行してから同じハンドルの解放を一度呼び、ヌルならブロック 34 を実行する。ブロックを入れ子にすると、通常の実行では内側から順に解放する。取得失敗後の戻り値や別の処理は、呼び出す側がブロック 34 で決める。
 

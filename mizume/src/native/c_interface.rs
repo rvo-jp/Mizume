@@ -18,11 +18,9 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     io::Write,
     path::{Component, Path, PathBuf},
-    process::Stdio,
+    process::{Command, Stdio},
 };
 
-const PROBE_PREFIX: &str = "mizume_abi_probe_";
-const SCALAR_PROBE_PREFIX: &str = "mizume_abi_probe_scalar_";
 pub(crate) const MAX_SYMBOLS: usize = 32;
 
 #[derive(Serialize)]
@@ -152,24 +150,57 @@ fn project_header(directory: &Path, header: &str) -> Outcome<PathBuf> {
     Ok(source)
 }
 
-fn write_scalar_probes(probe: &mut impl Write) -> Outcome<()> {
+fn temporary_probe() -> Outcome<(tempfile::NamedTempFile, String)> {
+    // Keep synthetic names out of the namespace of the supplied header.
+    let file = tempfile::Builder::new()
+        .prefix("mizume_abi_probe_")
+        .rand_bytes(16)
+        .tempfile()
+        .map_err(probe_io)?;
+    let name = file
+        .path()
+        .file_name()
+        .and_then(|name| name.to_str())
+        .expect("the probe basename uses an ASCII prefix and suffix");
+    let prefix = format!("{name}_");
+    Ok((file, prefix))
+}
+
+fn write_probes(
+    probe: &mut impl Write,
+    prefix: &str,
+    symbols: &[impl AsRef<str>],
+    external_prefix: Option<&str>,
+) -> Outcome<()> {
     writeln!(
         probe,
         "#include <stddef.h>
 #include <stdint.h>"
     )
     .map_err(probe_io)?;
-    // Resolve standard typedefs with the same compiler and target that see
-    // the external prototype. Equal width alone does not make C types compatible.
+    // Read the native typedefs from the compiler that sees the external declarations.
     for (index, kind) in CAbiType::SCALARS.into_iter().enumerate() {
         writeln!(
             probe,
-            "typedef {} {SCALAR_PROBE_PREFIX}{index};",
+            "typedef {} {prefix}scalar_{index};",
             kind.c_spelling()
         )
         .map_err(probe_io)?;
     }
+    for (index, symbol) in symbols.iter().enumerate() {
+        let symbol = symbol.as_ref();
+        writeln!(probe, "#ifdef {symbol}\n#error \"Mizume C symbol {symbol} conflicts with a macro\"\n#endif\ntypedef __typeof__({symbol}) {prefix}{index};").map_err(probe_io)?;
+        if let Some(external_prefix) = external_prefix {
+            writeln!(probe, "extern {prefix}{index} {symbol} __asm__(\"{external_prefix}{symbol}\");\nstatic {prefix}{index} *const {prefix}address_{index} __attribute__((used)) = &{symbol};").map_err(probe_io)?;
+        }
+    }
     Ok(())
+}
+
+fn dump_probe_ast(clang: &mut Command, prefix: &str) {
+    clang
+        .args(["-Xclang", "-ast-dump=json", "-Xclang"])
+        .arg(format!("-ast-dump-filter={prefix}"));
 }
 
 fn inspect_prototypes(
@@ -179,15 +210,12 @@ fn inspect_prototypes(
 ) -> Outcome<Vec<Prototype>> {
     // The declarations are short but may exceed a pipe buffer in a large
     // library. A temporary source keeps compiler input separate from its output.
-    let mut probe = tempfile::NamedTempFile::new().map_err(probe_io)?;
-    write_scalar_probes(&mut probe)?;
-    for (index, symbol) in symbols.iter().enumerate() {
-        writeln!(probe,
-            "#ifdef {symbol}\n#error \"Mizume C symbol {symbol} conflicts with a macro\"\n#endif\ntypedef __typeof__({symbol}) {PROBE_PREFIX}{index};"
-        ).map_err(probe_io)?;
-    }
+    let (mut probe, prefix) = temporary_probe()?;
+    write_probes(&mut probe, &prefix, symbols, None)?;
     probe.flush().map_err(probe_io)?;
-    let result = super::clang_command()
+    let mut clang = super::clang_command();
+    dump_probe_ast(&mut clang, &prefix);
+    let result = clang
         .current_dir(directory)
         .args([
             "-std=c17",
@@ -195,10 +223,6 @@ fn inspect_prototypes(
             "c",
             "-fsyntax-only",
             "-ferror-limit=2",
-            "-Xclang",
-            "-ast-dump=json",
-            "-Xclang",
-            "-ast-dump-filter=mizume_abi_probe_",
             "-include",
         ])
         .arg(source)
@@ -213,10 +237,14 @@ fn inspect_prototypes(
             String::from_utf8_lossy(&result.stderr),
         ));
     }
-    read_prototypes(&result.stdout, symbols)
+    read_prototypes(&result.stdout, &prefix, symbols)
 }
 
-fn read_prototypes(output: &[u8], symbols: &[impl AsRef<str>]) -> Outcome<Vec<Prototype>> {
+fn read_prototypes(
+    output: &[u8],
+    prefix: &str,
+    symbols: &[impl AsRef<str>],
+) -> Outcome<Vec<Prototype>> {
     let mut nodes = vec![Value::Null; symbols.len()];
     let mut scalars = BTreeMap::new();
     for ast in serde_json::Deserializer::from_slice(output).into_iter::<Value>() {
@@ -224,11 +252,14 @@ fn read_prototypes(output: &[u8], symbols: &[impl AsRef<str>]) -> Outcome<Vec<Pr
             ast.map_err(|error| failure("invalid_c_header_probe", None, error.to_string()))?;
         let Some(name) = ast["name"]
             .as_str()
+            .and_then(|name| name.strip_prefix(prefix))
             .filter(|_| ast["kind"] == "TypedefDecl")
         else {
             continue;
         };
-        if let Some(index) = probe_index(name, SCALAR_PROBE_PREFIX)
+        if let Some(index) = name
+            .strip_prefix("scalar_")
+            .and_then(|suffix| suffix.parse::<usize>().ok())
             && let Some(&kind) = CAbiType::SCALARS.get(index)
             && let Some(canonical) = ast["inner"]
                 .as_array()
@@ -237,7 +268,11 @@ fn read_prototypes(output: &[u8], symbols: &[impl AsRef<str>]) -> Outcome<Vec<Pr
         {
             scalars.insert(canonical, kind);
         }
-        if let Some(slot) = probe_index(name, PROBE_PREFIX).and_then(|index| nodes.get_mut(index)) {
+        if let Some(slot) = name
+            .parse::<usize>()
+            .ok()
+            .and_then(|index| nodes.get_mut(index))
+        {
             if !slot.is_null() {
                 return Err(failure(
                     "invalid_c_header_probe",
@@ -260,10 +295,6 @@ fn read_prototypes(output: &[u8], symbols: &[impl AsRef<str>]) -> Outcome<Vec<Pr
         .zip(&nodes)
         .map(|(symbol, node)| prototype(symbol.as_ref(), node, &scalars))
         .collect()
-}
-
-fn probe_index(name: &str, prefix: &str) -> Option<usize> {
-    name.strip_prefix(prefix)?.parse().ok()
 }
 
 pub(crate) fn confirm(
@@ -459,19 +490,16 @@ fn confirm_declarations(
     pinned: bool,
 ) -> Outcome<()> {
     let source = project_header(directory, header)?;
-    let mut generated = tempfile::NamedTempFile::new().map_err(probe_io)?;
+    let (mut generated, prefix) = temporary_probe()?;
     if !symbols.is_empty() {
-        write_scalar_probes(&mut generated)?;
-        // Resolve each name in the supplied header before adding our declarations.
-        // A compatible C type can still name a different object-file symbol.
-        let prefix = Host::required()?.symbol_prefix();
-        for (index, symbol) in symbols.iter().enumerate() {
-            writeln!(
-                generated,
-                "#ifdef {symbol}\n#error \"Mizume C symbol {symbol} conflicts with a macro\"\n#endif\ntypedef __typeof__({symbol}) {PROBE_PREFIX}{index};\nextern {PROBE_PREFIX}{index} {symbol} __asm__(\"{prefix}{symbol}\");\nstatic {PROBE_PREFIX}{index} *const mizume_abi_address_{index} __attribute__((used)) = &{symbol};"
-            )
-            .map_err(probe_io)?;
-        }
+        // Resolve each name before adding our declarations. A compatible
+        // C type can still name a different object-file symbol.
+        write_probes(
+            &mut generated,
+            &prefix,
+            symbols,
+            Some(Host::required()?.symbol_prefix()),
+        )?;
     }
     generated
         .write_all(declaration.as_bytes())
@@ -482,14 +510,8 @@ fn confirm_declarations(
         clang.env_remove("CPATH").env_remove("C_INCLUDE_PATH");
     }
     if !symbols.is_empty() {
-        clang.args([
-            "-Werror=undefined-internal",
-            "-Werror=ignored-attributes",
-            "-Xclang",
-            "-ast-dump=json",
-            "-Xclang",
-            "-ast-dump-filter=mizume_abi_probe_",
-        ]);
+        clang.args(["-Werror=undefined-internal", "-Werror=ignored-attributes"]);
+        dump_probe_ast(&mut clang, &prefix);
     }
     let result = clang
         .current_dir(directory)
@@ -516,7 +538,7 @@ fn confirm_declarations(
         ));
     }
     if !symbols.is_empty() {
-        read_prototypes(&result.stdout, symbols)?;
+        read_prototypes(&result.stdout, &prefix, symbols)?;
     }
     Ok(())
 }
