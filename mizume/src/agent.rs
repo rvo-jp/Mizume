@@ -105,6 +105,7 @@ impl Match {
                 Self::Name { name },
                 Node::Module { name: actual, .. }
                 | Node::RecordType { name: actual, .. }
+                | Node::ArrayViewType { name: actual, .. }
                 | Node::ChoiceType { name: actual, .. }
                 | Node::SumType { name: actual, .. }
                 | Node::ChoiceVariant { name: actual, .. }

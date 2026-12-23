@@ -964,23 +964,34 @@ impl<'a> Module<'a> {
                     .collect(),
             });
             for ty in types.chain([*returns]) {
-                match ty {
-                    Type::Record(record) | Type::BorrowedRecord(record)
-                        if !self.same_layout(to, record) =>
-                    {
-                        return Err(incompatible(record));
-                    }
-                    Type::Sum(sum) if !self.same_sum(to, sum) => {
-                        return Err(incompatible(sum));
-                    }
-                    Type::Choice(choice) if !self.same_choice(to, choice) => {
-                        return Err(incompatible(choice));
-                    }
-                    _ => {}
+                if let Some(changed) = self.changed_public_type(to, ty) {
+                    return Err(incompatible(changed));
                 }
             }
         }
         Ok(slots)
+    }
+
+    fn changed_public_type(&self, to: &Self, ty: Type) -> Option<Id> {
+        match ty {
+            Type::Record(record) | Type::BorrowedRecord(record) => {
+                (!self.same_layout(to, record)).then_some(record)
+            }
+            Type::Sum(sum) => (!self.same_sum(to, sum)).then_some(sum),
+            Type::Choice(choice) => (!self.same_choice(to, choice)).then_some(choice),
+            Type::ArrayView(view) => {
+                if self.graph.nodes.get(&view) != to.graph.nodes.get(&view) {
+                    Some(view)
+                } else {
+                    let element = self
+                        .graph
+                        .array_view_element(view)
+                        .expect("checked array view");
+                    self.changed_public_type(to, element)
+                }
+            }
+            _ => None,
+        }
     }
 
     fn preserves_role(&self, to: &Self, before: Id, after: Id) -> bool {

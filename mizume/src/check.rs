@@ -1297,10 +1297,6 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             );
         }
         if let Some(Type::ArrayView(view)) = node.declared_type() {
-            let parameter = matches!(node, Node::Parameter { .. })
-                && graph.incoming().to(id).iter().any(|edge| {
-                    matches!(&graph.nodes[&edge.source], Node::Function { params, .. } if params.contains(&id))
-                });
             if graph.array_view_element(view).is_none() {
                 analysis.error(
                     "invalid_array_view_type",
@@ -1308,7 +1304,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     "select a declared array view type",
                 );
             }
-            if !parameter && !matches!(node, Node::Hole { .. }) {
+            if !matches!(node, Node::Parameter { .. } | Node::Hole { .. }) {
                 analysis.error(
                     "escaping_array_view",
                     id,
@@ -2253,6 +2249,11 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             Some(Node::BufferView { .. }) if role == Role::Expression && !immediate_view(parent, child) => {
                 analysis.error("escaping_buffer_view", child,
                     "use a local buffer view directly as a call argument or the input of a checked view operation");
+            }
+            Some(Node::Parameter { ty: Type::ArrayView(_), .. })
+                if role == Role::Parameter && !matches!(parent, Node::Function { .. }) =>
+            {
+                analysis.error("escaping_array_view", child, "use a read-only array view as a function parameter");
             }
             Some(Node::ArrayBorrow { .. })
                 if role == Role::Expression && !matches!(parent, Node::Call { .. }) =>
@@ -3385,6 +3386,20 @@ impl Checker<'_> {
     }
 
     fn expect(&mut self, id: Id, expected: Type, scope: &Scope) {
+        if let Node::ArrayBorrow { array } = self.graph.nodes[&id] {
+            let element = self.array_element_type(id, array, scope, false);
+            if let (Some(ty), Type::ArrayView(view)) = (element, expected)
+                && self.graph.array_view_element(view) == Some(ty)
+            {
+                return;
+            }
+            self.analysis.error(
+                "invalid_array_view",
+                id,
+                "pass the local array to a view parameter with the same element type",
+            );
+            return;
+        }
         if let Some(actual) = self.expression(id, scope)
             && actual != expected
         {
@@ -4382,20 +4397,13 @@ impl Checker<'_> {
             Node::ArrayLen { array } => self
                 .array_element_type(id, *array, scope, true)
                 .map(|_| Type::I32),
-            Node::ArrayBorrow { array, view } => {
-                let element = self.array_element_type(id, *array, scope, false);
-                if let Some(ty) = element
-                    && self.graph.array_view_element(*view) == Some(ty)
-                {
-                    Some(Type::ArrayView(*view))
-                } else {
-                    self.analysis.error(
-                        "invalid_array_view",
-                        id,
-                        "borrow the array as a view with the same element type",
-                    );
-                    None
-                }
+            Node::ArrayBorrow { .. } => {
+                self.analysis.error(
+                    "invalid_array_view",
+                    id,
+                    "borrow directly for a typed call parameter",
+                );
+                None
             }
             Node::ByteAt { buffer, index } => {
                 self.expect(*index, Type::I32, scope);

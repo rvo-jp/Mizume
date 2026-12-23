@@ -2586,7 +2586,6 @@ pub(crate) enum Node {
     },
     ArrayBorrow {
         array: Id,
-        view: Id,
     },
     ByteAt {
         buffer: Id,
@@ -3966,9 +3965,8 @@ macro_rules! node_edges {
             Node::Read { binding } => {
                 $reference!(binding, Binding, read);
             }
-            Node::ArrayBorrow { array, view } => {
+            Node::ArrayBorrow { array } => {
                 $reference!(array, Binding, read);
-                $reference!(view, Type);
             }
             Node::ArrayLen { array } => {
                 $reference!(array, Binding);

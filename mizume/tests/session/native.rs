@@ -1287,7 +1287,7 @@ fn runtime_array_redeclarations_use_the_current_checked_length() {
         json!({"kind":"function","name":"relay","params":[forwarded],
         "body":relay_body,"result":observation,"returns":{"record":record}}),
     );
-    let loan = session.insert(json!({"kind":"array_borrow","array":values,"view":shape}));
+    let loan = session.insert(json!({"kind":"array_borrow","array":values}));
     let summary = session.insert(json!({"kind":"call","function":relay,"args":[loan]}));
     let output = session.insert(json!({"kind":"byte_buffer","name":"report"}));
     let report =

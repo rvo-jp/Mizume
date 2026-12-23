@@ -603,7 +603,7 @@ pub(crate) fn llvm_type(ty: Type) -> Cow<'static, str> {
         Type::Path => "{ ptr, ptr }",
         Type::ByteView | Type::ByteOutput => "{ ptr, i64 }",
         Type::OwnedBytes => "ptr",
-        Type::ArrayView(_) => "{ ptr, i32 }".into(),
+        Type::ArrayView(_) => arrays::VIEW_TYPE.into(),
         Type::ArtifactView => "{ i32, i64, ptr }",
         Type::LineIndexView(_) => "ptr",
         Type::Record(record) | Type::BorrowedRecord(record) => {

@@ -190,6 +190,84 @@ fn module_update_keeps_and_reuses_a_retained_policy_unlinked_from_its_definition
 }
 
 #[test]
+fn a_module_update_preserves_the_element_type_of_a_public_array_view() {
+    let temp = tempfile::tempdir().unwrap();
+    let initial = json!({"format":1,"revision":1,"next_id":7,"entry":null,"nodes":{
+        "1":{"kind":"array_view_type","name":"counts","element":"i32"},
+        "2":{"kind":"parameter","name":"counts","ty":{"array_view":1}},
+        "3":{"kind":"block","statements":[]},
+        "4":{"kind":"i32","value":0},
+        "5":{"kind":"function","name":"inspect","params":[2],"body":3,"result":4,"returns":"i32"},
+        "6":{"kind":"module","name":"reader","functions":[5],"exports":[5]}
+    }});
+    let snapshot = |name: &str, graph: &serde_json::Value| {
+        let bytes = serde_json::to_vec(graph).unwrap();
+        fs::write(temp.path().join(name), &bytes).unwrap();
+        json!({"snapshot":name,"sha256":super::sha256(&bytes)})
+    };
+    let old = snapshot("old.spg.json", &initial);
+    let mut revised = initial;
+    revised["revision"] = json!(2);
+    revised["nodes"]["4"]["value"] = json!(1);
+    let compatible = snapshot("revised.spg.json", &revised);
+    revised["revision"] = json!(3);
+    revised["nodes"]["1"]["element"] = json!("i64");
+    let incompatible = snapshot("changed.spg.json", &revised);
+
+    let path = temp.path().join("consumer.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let (failed, imported) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"edits":[{"op":"import_module","module":"reader",
+            "snapshot":old["snapshot"],"sha256":old["sha256"]}]}),
+    );
+    assert!(!failed, "{imported}");
+    let (failed, updated) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":[{"op":"update_module","module":"reader",
+            "from":old,"to":compatible}]}),
+    );
+    assert!(!failed, "{updated}");
+    let saved = fs::read(&path).unwrap();
+    let graph: serde_json::Value = serde_json::from_slice(&saved).unwrap();
+    let view: u32 = graph["nodes"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .find(|(_, node)| node["kind"] == "array_view_type")
+        .unwrap()
+        .0
+        .parse()
+        .unwrap();
+    let (failed, lookup) = tool(
+        &mut session,
+        "nodes",
+        json!({"subtree":view,"matching":{"name":"counts"}}),
+    );
+    assert!(!failed, "{lookup}");
+    assert_eq!(
+        lookup["subtree"]["nodes"].as_array().unwrap().len(),
+        1,
+        "{lookup}"
+    );
+    let (failed, rejected) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":2,"edits":[{"op":"update_module","module":"reader",
+            "from":compatible,"to":incompatible}]}),
+    );
+    assert!(
+        failed && diagnostic(&rejected, "module_api_changed"),
+        "{rejected}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), saved);
+    session.close();
+}
+
+#[test]
 fn a_module_update_preserves_existing_public_parameter_roles() {
     let temp = tempfile::tempdir().unwrap();
     let old = json!({"format":1,"revision":1,"next_id":5,"entry":null,"nodes":{

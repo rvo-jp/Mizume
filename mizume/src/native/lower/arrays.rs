@@ -3,6 +3,8 @@ use super::{Function, llvm_type};
 use crate::model::{ArrayRepeat, Graph, Id, Node, Type};
 use std::{borrow::Cow, fmt::Write};
 
+pub(super) const VIEW_TYPE: &str = "{ ptr, i32 }";
+
 #[derive(Default)]
 pub(super) struct ArrayStorage {
     live: usize,
@@ -195,7 +197,7 @@ initialize_{id}:
         ) {
             writeln!(
                 self.body,
-                "  %length_{at} = extractvalue {{ ptr, i32 }} %param_{array}, 1"
+                "  %length_{at} = extractvalue {VIEW_TYPE} %param_{array}, 1"
             )
             .unwrap();
             format!("%length_{at}")
@@ -208,7 +210,7 @@ initialize_{id}:
         let length = self.array_length(array, id);
         writeln!(
             self.body,
-            "  %array_view_{id} = insertvalue {{ ptr, i32 }} poison, ptr %data_{array}, 0\n  %v_{id} = insertvalue {{ ptr, i32 }} %array_view_{id}, i32 {length}, 1"
+            "  %array_view_{id} = insertvalue {VIEW_TYPE} poison, ptr %data_{array}, 0\n  %v_{id} = insertvalue {VIEW_TYPE} %array_view_{id}, i32 {length}, 1"
         ).unwrap();
     }
 
@@ -242,7 +244,7 @@ index_{id}:"#
                 let pointer = format!("%view_data_{id}");
                 writeln!(
                     self.body,
-                    "  {pointer} = extractvalue {{ ptr, i32 }} %param_{array}, 0"
+                    "  {pointer} = extractvalue {VIEW_TYPE} %param_{array}, 0"
                 )
                 .unwrap();
                 (llvm_type(element), pointer)
