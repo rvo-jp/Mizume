@@ -519,7 +519,7 @@ pub(crate) fn functions<'a>(
         module.push_str(concat!(
             "declare i32 @mizume_range_open(ptr, ptr)\n",
             "declare void @mizume_range_close(i32)\n",
-            "declare ptr @mizume_bytes_range(ptr, i32, ptr, i64, i64, i64)\n",
+            "declare ptr @mizume_bytes_range(ptr, i32, ptr, i64, i64, i64, i64)\n",
         ));
     }
     if uses_artifacts {
@@ -1174,6 +1174,12 @@ range_body_{id}:"#
                     body,
                     ..
                 } => self.with_relative_file_input(id, relative, extent, body),
+                Node::WithFileInput {
+                    section: Some(ref section),
+                    extent,
+                    body,
+                    ..
+                } => self.with_file_section(id, section, extent, body),
                 Node::WithArtifact { .. } => self.with_artifact(id),
                 Node::WithDirectoryInput {
                     path,
@@ -1438,22 +1444,8 @@ directory_unavailable_{id}:"#
             "  %buffer_{id} = alloca ptr\n  store ptr null, ptr %buffer_{id}"
         )
         .unwrap();
-        if let Some(FileInputRange {
-            input,
-            offset,
-            length,
-        }) = range
-        {
-            let offset = self.expression(*offset);
-            let length = self.expression(*length);
-            let (extent, budget) = self.file_range_binding(*input);
-            self.load_buffer(id, id);
-            writeln!(
-                self.body,
-                r#"  %new_bytes_{id} = call ptr @mizume_bytes_range(ptr %bytes_{id}, i32 %range_fd_{input}, ptr {budget}, i64 %param_{extent}, i64 {offset}, i64 {length})
-  store ptr %new_bytes_{id}, ptr %buffer_{id}"#
-            )
-            .unwrap();
+        if let Some(range) = range {
+            self.read_range_bytes(id, range);
             return;
         }
         if let Some(RelativeFileRead {

@@ -672,7 +672,13 @@ struct fold_input_range {
     uint64_t extent;
     uint64_t offset;
     uint64_t length;
+    uint64_t base;
 };
+
+static int contains_file_range(uint64_t base, uint64_t extent, uint64_t offset, uint64_t length) {
+    return base <= INT64_MAX && extent <= INT64_MAX - base
+        && offset <= extent && length <= extent - offset;
+}
 
 struct fold_reader {
     struct read_budget *budget;
@@ -695,15 +701,15 @@ static int open_fold_reader(const char *path, struct read_budget *budget,
     if (range->fd < 0) {
         return io_error;
     }
-    if (range->extent > INT64_MAX || range->offset > range->extent
-            || range->length > range->extent - range->offset || range->length > SIZE_MAX
+    if (!contains_file_range(range->base, range->extent, range->offset, range->length)
+            || range->length > SIZE_MAX
             || (budget != NULL && range->length > available_budget(budget, SIZE_MAX))) {
         return bad_data;
     }
     reader->fd = range->fd;
     reader->limit = (size_t)range->length;
-    reader->position = range->offset;
-    reader->end = range->offset + range->length;
+    reader->position = range->base + range->offset;
+    reader->end = reader->position + range->length;
     reader->positioned = 1;
     return 0;
 }
@@ -740,7 +746,7 @@ void mizume_artifact_append_range(struct scoped_artifact *artifact, int fd, stru
     if (artifact->status != 0) {
         return;
     }
-    if (extent > INT64_MAX || offset > extent || length > extent - offset
+    if (!contains_file_range(0, extent, offset, length)
         || length > artifact->max_bytes - artifact->length
         || (budget != NULL && length > available_budget(budget, INT64_MAX))) {
         artifact->status = bad_data;
@@ -883,8 +889,8 @@ void mizume_range_close(int fd) {
 }
 
 struct bytes *mizume_bytes_range(struct bytes *old, int fd, struct read_budget *budget,
-                                 uint64_t extent, uint64_t offset, uint64_t length) {
-    if (offset > extent || length > extent - offset
+                                 uint64_t extent, uint64_t offset, uint64_t length, uint64_t base) {
+    if (!contains_file_range(base, extent, offset, length)
         || length > available_budget(budget, byte_limit)) {
         mizume_abort(bad_data);
     }
@@ -895,7 +901,7 @@ struct bytes *mizume_bytes_range(struct bytes *old, int fd, struct read_budget *
     }
     while (buffer->len < length) {
         const ssize_t count = read_at(fd, buffer->data + buffer->len,
-                                      (size_t)length - buffer->len, offset + buffer->len);
+                                      (size_t)length - buffer->len, base + offset + buffer->len);
         if (count <= 0) {
             mizume_abort(io_error);
         }

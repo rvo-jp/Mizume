@@ -3136,23 +3136,44 @@ impl Checker<'_> {
                     path,
                     artifact,
                     view,
+                    section,
                     relative,
                     extent,
                     body,
                 } => {
-                    match (path, artifact, view, relative) {
-                        (Some(path), None, None, None) => self.expect(*path, Type::Path, scope),
-                        (None, None, None, Some(relative)) => {
+                    match (path, artifact, view, section, relative) {
+                        (Some(path), None, None, None, None) => {
+                            self.expect(*path, Type::Path, scope)
+                        }
+                        (None, None, None, None, Some(relative)) => {
                             self.check_relative_source(statement, relative, scope);
                         }
-                        (None, Some(artifact), None, None) => {
+                        (None, Some(artifact), None, None, None) => {
                             self.expect(*artifact, Type::ArtifactView, scope)
                         }
-                        (None, None, Some(view), None) => self.expect(*view, Type::FileView, scope),
+                        (None, None, Some(view), None, None) => {
+                            self.expect(*view, Type::FileView, scope)
+                        }
+                        (None, None, None, Some(section), None) => {
+                            self.check_file_range(statement, &section.range, scope);
+                            if !matches!(
+                                scope.bindings.get(&section.status),
+                                Some(Binding::Scalar {
+                                    ty: Type::I32,
+                                    mutable: true
+                                })
+                            ) {
+                                self.analysis.error(
+                                    "invalid_file_section_status",
+                                    statement,
+                                    "store the section status in an in-scope mutable i32",
+                                );
+                            }
+                        }
                         _ => self.analysis.error(
                             "conflicting_file_inputs",
                             statement,
-                            "choose one named input, file view, or artifact view",
+                            "choose one named input, borrowed view, or file section",
                         ),
                     }
                     let Node::Parameter { name, ty, .. } = &self.graph.nodes[extent] else {

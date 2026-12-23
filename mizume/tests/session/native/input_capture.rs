@@ -1417,11 +1417,11 @@ fn a_borrowed_file_keeps_identity_and_budget_across_module_calls() {
     let replace_name = session.insert(json!({"kind":"read","binding":path}));
     let replace =
         session.insert(json!({"kind":"save_bytes","buffer":replacement,"path":replace_name}));
-    let first = session.insert(json!({"kind":"file_borrow","input":opened}));
-    let first = session.insert(json!({"kind":"call","function":reader,"args":[first]}));
+    let first_loan = session.insert(json!({"kind":"file_borrow","input":opened}));
+    let first = session.insert(json!({"kind":"call","function":reader,"args":[first_loan]}));
     let first = session.insert(json!({"kind":"discard","value":first}));
-    let second = session.insert(json!({"kind":"file_borrow","input":opened}));
-    let second = session.insert(json!({"kind":"call","function":reader,"args":[second]}));
+    let second_loan = session.insert(json!({"kind":"file_borrow","input":opened}));
+    let second = session.insert(json!({"kind":"call","function":reader,"args":[second_loan]}));
     let status_value = session.insert(json!({"kind":"i32","value":1}));
     let status =
         session.insert(json!({"kind":"let","name":"status","ty":"i32","value":status_value}));
@@ -1514,8 +1514,53 @@ fn a_borrowed_file_keeps_identity_and_budget_across_module_calls() {
         .unwrap();
     let binary = temp.path().join("relative_limit");
     session.ok(json!({"op":"compile","output":binary}));
-    let output = Command::new(binary).arg(directory).output().unwrap();
+    let output = Command::new(binary).arg(&directory).output().unwrap();
     assert_eq!(output.status.code(), Some(65), "{output:?}");
+
+    session.ok(json!({"op":"begin","revision":4}));
+    let file = b"abcdefg";
+    fs::write(directory.join("relative.bin"), file).unwrap();
+    session
+        .ok(json!({"op":"replace","id":expected_length,"node":{"kind":"size","value":file.len()}}));
+    session.ok(json!({"op":"replace","id":length,"node":{"kind":"size","value":1}}));
+    let outer_section = session.insert(json!({"kind":"discard","value":result}));
+    let outer_length =
+        session.insert(json!({"kind":"parameter","name":"section_length","ty":"size"}));
+    let skip = session.insert(json!({"kind":"size","value":1}));
+    let width = session.insert(json!({"kind":"size","value":4}));
+    let selected = session.insert(json!({"kind":"block","statements":[first,save]}));
+    let inner_length =
+        session.insert(json!({"kind":"parameter","name":"selected_length","ty":"size"}));
+    let inner_offset = session.insert(json!({"kind":"size","value":1}));
+    let inner_width = session.insert(json!({"kind":"size","value":2}));
+    let inner = session.insert(json!({"kind":"with_file_input","section":{"status":status,
+        "range":{"input":outer_section,"offset":inner_offset,"length":inner_width}},
+        "extent":inner_length,"body":selected}));
+    let descend = session.insert(json!({"kind":"block","statements":[inner]}));
+    session.ok(
+        json!({"op":"replace","id":outer_section,"node":{"kind":"with_file_input",
+        "section":{"status":status,"range":{"input":opened,"offset":skip,"length":width}},
+        "extent":outer_length,"body":descend}}),
+    );
+    for loan in [first_loan, second_loan] {
+        session.ok(json!({"op":"replace","id":loan,"node":{"kind":"file_borrow","input":inner}}));
+    }
+    session.ok(
+        json!({"op":"replace","id":inside,"node":{"kind":"block","statements":[outer_section]}}),
+    );
+    session.ok(json!({"op":"commit"}));
+    let section = |session: &mut Session, name, expected| {
+        let program = temp.path().join(name);
+        session.ok(json!({"op":"compile","output":program}));
+        let output = Command::new(program).arg(&directory).output().unwrap();
+        assert_eq!(output.status.code(), Some(expected), "{output:?}");
+        assert_eq!(fs::read(directory.join("relative.bin")).unwrap(), file);
+    };
+    section(&mut session, "nested_sections", i32::from(b'c'));
+    session.ok(json!({"op":"begin","revision":5}));
+    session.ok(json!({"op":"replace","id":length,"node":{"kind":"size","value":3}}));
+    session.ok(json!({"op":"commit"}));
+    section(&mut session, "forbid_access_to_sibling_bytes", 65);
     session.close();
     let mut mcp = Session::open_as("mcp", &project);
     initialize(&mut mcp, "2025-11-25");

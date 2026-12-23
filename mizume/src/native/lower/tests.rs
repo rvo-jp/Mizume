@@ -405,6 +405,9 @@ static int32_t sum_bytes(void *context, const unsigned char *input, size_t size)
 static void check_range_reader(void) {
     const int fd = track_open("input", O_RDONLY);
     assert(fd >= 0 && lseek(fd, 4, SEEK_SET) == 4);
+    struct bytes *section = mizume_bytes_range(NULL, fd, NULL, 2, 1, 1, 2);
+    assert(section->len == 1 && section->data[0] == 't');
+    mizume_bytes_drop(section);
     struct fold_input_range range = {.fd = fd, .extent = 8, .offset = 1, .length = 3};
     uint64_t remaining = 6;
     struct read_budget budget = {.per_read = 3, .remaining = &remaining};

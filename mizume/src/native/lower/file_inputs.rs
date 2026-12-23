@@ -1,8 +1,17 @@
 use super::{Function, entry, llvm_type};
-use crate::model::{BYTE_LIMIT, FileInputRange, Id, Node, RelativeFileRead, Type};
+use crate::model::{
+    BYTE_LIMIT, FileInputRange, FileInputSection, Id, Node, RelativeFileRead, Type,
+};
 use std::fmt::{Arguments, Write};
 
-pub(super) const READ_VIEW_TYPE: &str = "{ i32, i64, ptr }";
+pub(super) const READ_VIEW_TYPE: &str = "{ i32, i64, ptr, i64 }";
+
+struct ReadBinding {
+    fd: String,
+    extent: String,
+    base: String,
+    budget: String,
+}
 
 impl Function<'_> {
     pub(super) fn with_named_file_input(&mut self, id: Id, source: Id, extent: Id, body: Id) {
@@ -54,7 +63,8 @@ impl Function<'_> {
             self.body,
             r#"  %{prefix}_fd_{id} = extractvalue {ty} {source}, 0
   %{extent} = extractvalue {ty} {source}, 1
-  %{prefix}_budget_{id} = extractvalue {ty} {source}, 2"#
+  %{prefix}_budget_{id} = extractvalue {ty} {source}, 2
+  %{prefix}_base_{id} = extractvalue {ty} {source}, 3"#
         )
         .unwrap();
     }
@@ -66,13 +76,19 @@ impl Function<'_> {
     }
 
     pub(super) fn borrow_input_view(&mut self, id: Id, input: Id) {
-        let (extent, budget) = self.file_range_binding(input);
+        let ReadBinding {
+            fd,
+            extent,
+            base,
+            budget,
+        } = self.file_range_binding(input);
         let ty = READ_VIEW_TYPE;
         writeln!(
             self.body,
-            r#"  %loan_fd_{id} = insertvalue {ty} poison, i32 %range_fd_{input}, 0
-  %loan_extent_{id} = insertvalue {ty} %loan_fd_{id}, i64 %param_{extent}, 1
-  %v_{id} = insertvalue {ty} %loan_extent_{id}, ptr {budget}, 2"#
+            r#"  %loan_fd_{id} = insertvalue {ty} poison, i32 {fd}, 0
+  %loan_extent_{id} = insertvalue {ty} %loan_fd_{id}, i64 {extent}, 1
+  %loan_budget_{id} = insertvalue {ty} %loan_extent_{id}, ptr {budget}, 2
+  %v_{id} = insertvalue {ty} %loan_budget_{id}, i64 {base}, 3"#
         )
         .unwrap();
     }
@@ -114,28 +130,109 @@ relative_file_done_{id}:"#
         .unwrap();
     }
 
-    pub(super) fn file_range_binding(&self, input: Id) -> (Id, String) {
-        match self.graph.nodes[&input] {
-            Node::WithFileInput { extent, .. } => (extent, format!("%range_budget_{input}")),
-            Node::WithArtifact { extent, .. } => (extent, "null".to_owned()),
+    fn file_range_binding(&self, input: Id) -> ReadBinding {
+        let (extent, base, budget) = match &self.graph.nodes[&input] {
+            Node::WithFileInput {
+                extent,
+                artifact,
+                view,
+                section,
+                ..
+            } => {
+                let base = if artifact.is_some() || view.is_some() || section.is_some() {
+                    format!("%range_base_{input}")
+                } else {
+                    "0".to_owned()
+                };
+                (*extent, base, format!("%range_budget_{input}"))
+            }
+            Node::WithArtifact { extent, .. } => (*extent, "0".to_owned(), "null".to_owned()),
             _ => unreachable!("the opened input has been checked"),
+        };
+        ReadBinding {
+            fd: format!("%range_fd_{input}"),
+            extent: format!("%param_{extent}"),
+            base,
+            budget,
         }
     }
 
-    pub(super) fn fold_input_range(&mut self, id: Id, range: &FileInputRange) -> String {
-        let input = range.input;
+    pub(super) fn with_file_section(
+        &mut self,
+        id: Id,
+        section: &FileInputSection,
+        extent: Id,
+        body: Id,
+    ) {
+        let offset = self.expression(section.range.offset);
+        let length = self.expression(section.range.length);
+        let ReadBinding {
+            fd,
+            extent: limit,
+            base,
+            budget,
+        } = self.file_range_binding(section.range.input);
+        let status = section.status;
+        writeln!(
+            self.body,
+            r#"  %section_offset_ok_{id} = icmp ule i64 {offset}, {limit}
+  %section_available_bytes_{id} = sub i64 {limit}, {offset}
+  %section_length_ok_{id} = icmp ule i64 {length}, %section_available_bytes_{id}
+  %section_contained_{id} = and i1 %section_offset_ok_{id}, %section_length_ok_{id}
+  %section_open_{id} = icmp sge i32 {fd}, 0
+  %section_ready_{id} = and i1 %section_contained_{id}, %section_open_{id}
+  %section_bounds_status_{id} = select i1 %section_contained_{id}, i32 0, i32 65
+  %section_status_{id} = select i1 %section_open_{id}, i32 %section_bounds_status_{id}, i32 74
+  store i32 %section_status_{id}, ptr %slot_{status}
+  br i1 %section_ready_{id}, label %section_body_{id}, label %section_done_{id}
+section_body_{id}:
+  %range_fd_{id} = freeze i32 {fd}
+  %range_budget_{id} = freeze ptr {budget}
+  %range_base_{id} = add i64 {base}, {offset}
+  %param_{extent} = freeze i64 {length}"#
+        )
+        .unwrap();
+        self.block(body);
+        writeln!(
+            self.body,
+            "  br label %section_done_{id}\nsection_done_{id}:"
+        )
+        .unwrap();
+    }
+
+    pub(super) fn read_range_bytes(&mut self, id: Id, range: &FileInputRange) {
         let offset = self.expression(range.offset);
         let length = self.expression(range.length);
-        let (extent, budget) = self.file_range_binding(input);
-        let ty = "{ i32, i64, i64, i64 }";
+        let ReadBinding {
+            fd,
+            extent,
+            base,
+            budget,
+        } = self.file_range_binding(range.input);
+        self.load_buffer(id, id);
+        writeln!(self.body, r#"  %new_bytes_{id} = call ptr @mizume_bytes_range(ptr %bytes_{id}, i32 {fd}, ptr {budget}, i64 {extent}, i64 {offset}, i64 {length}, i64 {base})
+  store ptr %new_bytes_{id}, ptr %buffer_{id}"#).unwrap();
+    }
+
+    pub(super) fn fold_input_range(&mut self, id: Id, range: &FileInputRange) -> String {
+        let offset = self.expression(range.offset);
+        let length = self.expression(range.length);
+        let ReadBinding {
+            fd,
+            extent,
+            base,
+            budget,
+        } = self.file_range_binding(range.input);
+        let ty = "{ i32, i64, i64, i64, i64 }";
         writeln!(self.allocas, "  %fold_input_range_{id} = alloca {ty}").unwrap();
         writeln!(
             self.body,
-            r#"  %fold_range_file_{id} = insertvalue {ty} poison, i32 %range_fd_{input}, 0
-  %fold_range_extent_{id} = insertvalue {ty} %fold_range_file_{id}, i64 %param_{extent}, 1
+            r#"  %fold_range_file_{id} = insertvalue {ty} poison, i32 {fd}, 0
+  %fold_range_extent_{id} = insertvalue {ty} %fold_range_file_{id}, i64 {extent}, 1
   %fold_range_offset_{id} = insertvalue {ty} %fold_range_extent_{id}, i64 {offset}, 2
   %fold_range_length_{id} = insertvalue {ty} %fold_range_offset_{id}, i64 {length}, 3
-  store {ty} %fold_range_length_{id}, ptr %fold_input_range_{id}"#
+  %fold_range_base_{id} = insertvalue {ty} %fold_range_length_{id}, i64 {base}, 4
+  store {ty} %fold_range_base_{id}, ptr %fold_input_range_{id}"#
         )
         .unwrap();
         format!("ptr null, ptr {budget}, ptr %fold_input_range_{id}")

@@ -252,6 +252,13 @@ pub struct FileInputRange {
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct FileInputSection {
+    pub range: FileInputRange,
+    pub status: Id,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct RelativeFileRead {
     pub directory: Id,
     pub name: Id,
@@ -2482,6 +2489,8 @@ pub(crate) enum Node {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         view: Option<Id>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        section: Option<FileInputSection>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         relative: Option<Box<RelativeFileRead>>,
         extent: Id,
         body: Id,
@@ -4067,6 +4076,7 @@ macro_rules! node_edges {
                 path,
                 artifact,
                 view,
+                section,
                 relative,
                 extent,
                 body,
@@ -4079,6 +4089,21 @@ macro_rules! node_edges {
                 }
                 if let Some(view) = view {
                     $child!(view, Expression);
+                }
+                if let Some(FileInputSection {
+                    range:
+                        FileInputRange {
+                            input,
+                            offset,
+                            length,
+                        },
+                    status,
+                }) = section
+                {
+                    $reference!(input, Binding, read);
+                    $child!(offset, Expression);
+                    $child!(length, Expression);
+                    $reference!(status, Binding);
                 }
                 relative_source_edges!(relative);
                 $child!(extent, Parameter);
