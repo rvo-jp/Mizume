@@ -45,10 +45,19 @@ fn branch_merge_combines_independently_published_binary_versions() {
     let tracked: Value = serde_json::from_slice(&tracked.stdout).unwrap();
     let revision = tracked["revision"].as_u64().unwrap();
 
-    let add = |path: &Path, version, public| {
+    let add = |path: &Path, version, public: bool| {
         fs::copy(&base, path).unwrap();
         let mut edit = Session::open(path);
         edit.ok(json!({"op":"begin","revision":revision}));
+        let introduced_field = public.then(|| {
+            let field_id =
+                edit.insert(json!({"kind":"record_field","name":"unit","ty":"i32","default":12}));
+            edit.ok(
+                json!({"op":"replace","id":record,"node":{"kind":"record_type","name":"record",
+                "fields":[field,field_id]}}),
+            );
+            field_id
+        });
         let added = edit.insert(physical(version, "big"));
         let revised = family_node(json!([{"layout":old},{"layout":added,"writable":true}]));
         edit.ok(json!({"op":"replace","id":family,"node":revised}));
@@ -57,10 +66,10 @@ fn branch_merge_combines_independently_published_binary_versions() {
         }
         edit.ok(json!({"op":"commit"}));
         edit.close();
-        added
+        (added, introduced_field)
     };
-    let local_layout = add(&local, 2, false);
-    assert_eq!(add(&incoming, 3, true), local_layout);
+    let local_layout = add(&local, 2, false).0;
+    assert_eq!(add(&incoming, 3, true).1, Some(local_layout.clone()));
     let merge = |right: &Path| {
         let result = Command::new(binary)
             .arg("merge-driver")
@@ -80,6 +89,13 @@ fn branch_merge_combines_independently_published_binary_versions() {
     let (success, refused) = merge(&alternate);
     assert!(
         !success && diagnostic(&refused, "merge_binary_format_changed"),
+        "{refused}"
+    );
+    assert_eq!(fs::read(&local).unwrap(), before);
+    add(&alternate, 2, false);
+    let (success, refused) = merge(&alternate);
+    assert!(
+        !success && diagnostic(&refused, "invalid_binary_record_layout"),
         "{refused}"
     );
     assert_eq!(fs::read(&local).unwrap(), before);
@@ -104,4 +120,7 @@ fn branch_merge_combines_independently_published_binary_versions() {
     assert_eq!(exports[0], family);
     assert_eq!(nodes[exports[1].to_string()]["stamp"][3], 3);
     assert_eq!(nodes[local_layout.to_string()]["stamp"][3], 2);
+    let relocated = &nodes[record.to_string()]["fields"][1];
+    assert_ne!(relocated, &local_layout);
+    assert_eq!(nodes[relocated.to_string()]["default"], 12);
 }

@@ -2,6 +2,17 @@ use super::{Session, diagnostic, empty_block, entry, initialize, insert, tool};
 use serde_json::{Value, json};
 use std::fs;
 
+#[cfg(any(
+    all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(
+        target_os = "linux",
+        any(target_arch = "aarch64", target_arch = "x86_64"),
+        target_env = "gnu"
+    )
+))]
 mod wire_formats;
 
 #[cfg(any(

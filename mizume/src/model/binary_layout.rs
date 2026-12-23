@@ -140,7 +140,11 @@ impl BinaryLayouts {
         before: &Graph,
         after: &Graph,
         changed: impl IntoIterator<Item = Id>,
+        relocate: impl Fn(Id) -> Option<Id>,
     ) -> Option<Id> {
+        if before.nodes.published_formats().next().is_none() {
+            return None;
+        }
         let incoming = before.incoming();
         let mut pending: Vec<_> = changed.into_iter().collect();
         let mut visited = BTreeSet::new();
@@ -149,17 +153,17 @@ impl BinaryLayouts {
                 continue;
             }
             if before.nodes.format_owner(id).is_some()
-                && !Self::preserves_public(id, before, after, Some)
+                && !Self::preserves_public(id, before, after, &relocate)
             {
                 return Some(id);
             }
             if let Some(Node::Module { formats, .. }) = before.nodes.get(&id) {
-                pending.extend(
-                    formats
-                        .iter()
-                        .copied()
-                        .filter(|&format| after.nodes.format_owner(format) != Some(id)),
-                );
+                let owner = relocate(id);
+                pending.extend(formats.iter().copied().filter(|&format| {
+                    owner.is_none()
+                        || relocate(format).and_then(|format| after.nodes.format_owner(format))
+                            != owner
+                }));
             }
             pending.extend(incoming.to(id).iter().filter_map(|edge| {
                 matches!(
@@ -175,7 +179,7 @@ impl BinaryLayouts {
         None
     }
 
-    pub(crate) fn preserves_public(
+    fn preserves_public(
         id: Id,
         before: &Graph,
         after: &Graph,

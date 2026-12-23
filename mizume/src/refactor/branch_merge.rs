@@ -134,18 +134,28 @@ fn merge(
     let mut incoming_view = Indexed::new(incoming, incoming_ids, &keys);
     index_reordered_signatures(&mut base_view, &mut current_view, &mut incoming_view);
     let mut resolved = BTreeMap::new();
+    let mut changed_current = Vec::new();
+    let mut changed_incoming = Vec::new();
     for (&identity, &key) in &keys {
         let label = current_view
             .handle(key)
             .or_else(|| incoming_view.handle(key))
             .or_else(|| base_view.handle(key))
             .expect("union identities have a source");
-        if let Some(node) = select(
-            label,
-            base_view.node_for_merge(key),
-            current_view.node_for_merge(key),
-            incoming_view.node_for_merge(key),
-        )? {
+        let local = current_view.node_for_merge(key);
+        let remote = incoming_view.node_for_merge(key);
+        let selected = select(label, &base_view.node_for_merge(key), &local, &remote)?;
+        if selected != local
+            && let Some(id) = current_view.handle(key)
+        {
+            changed_current.push(id);
+        }
+        if selected != remote
+            && let Some(id) = incoming_view.handle(key)
+        {
+            changed_incoming.push(id);
+        }
+        if let Some(node) = selected {
             resolved.insert(key, (identity, node));
         }
     }
@@ -191,18 +201,21 @@ fn merge(
         candidate.tracked_ids = identity::after_edits(&candidate, first_generated)?;
         receipt.record_changes(current, &candidate);
     }
-    for (branch, parent) in [("current", &current_view), ("incoming", &incoming_view)] {
+    for (branch, parent, changed) in [
+        ("current", &current_view, changed_current),
+        ("incoming", &incoming_view, changed_incoming),
+    ] {
         let relocate = |id| materialized_ids.get(&parent.unified[&id]).copied();
-        for format in parent.graph.nodes.published_formats() {
-            if !BinaryLayouts::preserves_public(format, parent.graph, &candidate, relocate) {
-                let name = BinaryLayouts::name(&parent.graph.nodes[&format])
-                    .expect("validated published binary format");
-                return Err(failure(
-                    "merge_binary_format_changed",
-                    relocate(format),
-                    format!("preserve the published binary format {name} from the {branch} branch"),
-                ));
-            }
+        if let Some(format) =
+            BinaryLayouts::changed_public_format(parent.graph, &candidate, changed, relocate)
+        {
+            let name = BinaryLayouts::name(&parent.graph.nodes[&format])
+                .expect("validated published binary format");
+            return Err(failure(
+                "merge_binary_format_changed",
+                relocate(format),
+                format!("preserve the published binary format {name} from the {branch} branch"),
+            ));
         }
     }
     drop(materialized_ids);
@@ -436,9 +449,9 @@ fn index_reordered_signatures(
 
 fn select(
     id: Id,
-    base: Option<Node>,
-    local: Option<Node>,
-    incoming: Option<Node>,
+    base: &Option<Node>,
+    local: &Option<Node>,
+    incoming: &Option<Node>,
 ) -> Outcome<Option<Node>> {
     if matches!(base, Some(Node::Requirement { retained: true, .. }))
         && (local != base || incoming != base)
@@ -458,10 +471,10 @@ fn select(
         return Err(conflict(id));
     }
     if local == incoming || incoming == base {
-        return Ok(local);
+        return Ok(local.clone());
     }
     if local == base {
-        return Ok(incoming);
+        return Ok(incoming.clone());
     }
     if base.is_some() && (local.is_none() || incoming.is_none()) {
         return Err(failure(
@@ -483,7 +496,7 @@ fn select(
             name: incoming_name,
             members: incoming,
         }),
-    ) = (&base, &local, &incoming)
+    ) = (base, local, incoming)
         && name == local_name
         && name == incoming_name
         && let Some(members) = merge_layout_members(original, local, incoming)
@@ -525,16 +538,16 @@ fn select(
         && name == local_name
         && name == remote_name
         && let Some(functions) =
-            merge_members(&original_functions, &local_functions, &remote_functions)
-        && let Some(exports) = merge_members(&original_exports, &local_exports, &remote_exports)
-        && let Some(records) = merge_members(&original_records, &local_records, &remote_records)
-        && let Some(opaque_records) = merge_members(&original_opaque, &local_opaque, &remote_opaque)
+            merge_members(original_functions, local_functions, remote_functions)
+        && let Some(exports) = merge_members(original_exports, local_exports, remote_exports)
+        && let Some(records) = merge_members(original_records, local_records, remote_records)
+        && let Some(opaque_records) = merge_members(original_opaque, local_opaque, remote_opaque)
         && let Some(contracts) =
-            merge_members(&original_contracts, &local_contracts, &remote_contracts)
-        && let Some(formats) = merge_members(&original_formats, &local_formats, &remote_formats)
+            merge_members(original_contracts, local_contracts, remote_contracts)
+        && let Some(formats) = merge_members(original_formats, local_formats, remote_formats)
     {
         return Ok(Some(Node::Module {
-            name,
+            name: name.clone(),
             functions,
             exports,
             records,

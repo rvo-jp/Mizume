@@ -257,7 +257,7 @@ fn update_selected(
                 .get(id)
                 .is_some_and(|old| old != &revised.nodes[id])
         }));
-    if let Some(format) = BinaryLayouts::changed_public_format(draft, &revised, touched) {
+    if let Some(format) = BinaryLayouts::changed_public_format(draft, &revised, touched, Some) {
         return Err(failure(
             "module_format_changed",
             format,
