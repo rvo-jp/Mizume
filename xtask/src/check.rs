@@ -70,26 +70,37 @@ fn smoke(source: &Path, binary: &Path) -> Result<()> {
         )?,
         "MCP initialization and tool discovery",
     )?;
-    let mut responses = serde_json::Deserializer::from_slice(&mcp).into_iter::<Value>();
-    let initialization = responses
-        .next()
-        .context("MCP initialization response missing")??;
+    let mut responses = std::str::from_utf8(&mcp)?.lines();
+    let initialization: Value = serde_json::from_str(
+        responses
+            .next()
+            .context("MCP initialization response missing")?,
+    )
+    .context("invalid MCP initialization response")?;
     ensure!(
         initialization["id"] == 1
             && initialization["result"]["serverInfo"] == json!({"name":"mizume","version":version}),
         "CLI and MCP report different identities"
     );
-    let catalog = responses
-        .next()
-        .context("MCP tool discovery response missing")??;
+    let catalog: Value = serde_json::from_str(
+        responses
+            .next()
+            .context("MCP tool discovery response missing")?,
+    )
+    .context("invalid MCP tool discovery response")?;
     ensure!(
-        catalog["id"] == 2
-            && catalog["result"]["tools"]
-                .as_array()
-                .is_some_and(|tools| { tools.iter().any(|tool| tool["name"] == "describe") })
-            && responses.next().is_none(),
+        catalog["id"] == 2 && catalog.get("error").is_none(),
+        "unexpected MCP tool discovery reply (id {}, error {})",
+        catalog["id"],
+        catalog["error"]
+    );
+    ensure!(
+        catalog["result"]["tools"]
+            .as_array()
+            .is_some_and(|tools| tools.iter().any(|tool| tool["name"] == "describe")),
         "MCP did not list the describe tool after initialization"
     );
+    ensure!(responses.next().is_none(), "unexpected extra MCP response");
 
     Ok(())
 }
