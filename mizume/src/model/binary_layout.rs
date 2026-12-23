@@ -147,7 +147,12 @@ impl BinaryLayouts {
                 return Some(id);
             }
             if let Some(Node::Module { formats, .. }) = before.nodes.get(&id) {
-                pending.extend(formats);
+                pending.extend(
+                    formats
+                        .iter()
+                        .copied()
+                        .filter(|&format| after.nodes.format_owner(format) != Some(id)),
+                );
             }
             pending.extend(incoming.to(id).iter().filter_map(|edge| {
                 matches!(

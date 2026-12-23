@@ -206,7 +206,7 @@ fn a_module_update_preserves_wire_contracts_for_every_published_stamp() {
             "stamp":[77,90,76,1],"fields":[{"field":2,"offset":4,"endian":"big"},
             {"field":3,"offset":8,"endian":"little"}],
             "observations":[{"projection":8,"field":6,"offset":16,"endian":"little","nonnegative":true}]},
-        "10":{"kind":"binary_layout_family","name":"interval_on_disk","members":[{"layout":9}]}
+        "10":{"kind":"binary_layout_family","name":"interval_on_disk","members":[{"layout":9,"writable":true}]}
     }});
     let snapshot = |name: &str, graph: &serde_json::Value| {
         let bytes = serde_json::to_vec(graph).unwrap();
@@ -231,7 +231,8 @@ fn a_module_update_preserves_wire_contracts_for_every_published_stamp() {
         {"field":6,"factors":[1,-1],"offset":0},{"field":5,"factors":[0,1],"offset":0}]);
     revised["nodes"]["4"]["fields"] = json!([2, 3, 12]);
     revised["nodes"]["12"] = json!({"kind":"record_field","name":"edition","ty":"i32","default":1});
-    revised["nodes"]["10"]["members"] = json!([{"layout":11,"writable":true},{"layout":9}]);
+    revised["nodes"]["10"]["members"] =
+        json!([{"layout":11,"writable":true},{"layout":9,"writable":true}]);
     let newer = snapshot("revised.spg.json", &revised);
 
     let path = temp.path().join("consumer.spg.json");
@@ -289,7 +290,7 @@ fn a_module_update_preserves_wire_contracts_for_every_published_stamp() {
         ("/nodes/9/fields/0/endian", json!("little")),
         ("/nodes/8/rows/1/offset", json!(1)),
         ("/nodes/9/observations/0/nonnegative", json!(false)),
-        ("/nodes/10/members/0", json!({"layout":9,"writable":true})),
+        ("/nodes/10/members/0", json!({"layout":9})),
         ("/nodes/10", standalone),
         ("/nodes/1/formats", json!([])),
     ]
@@ -313,7 +314,7 @@ fn a_module_update_preserves_wire_contracts_for_every_published_stamp() {
         format
     );
     let saved = fs::read(&path).unwrap();
-    revised["nodes"]["10"]["members"] = json!([{"layout":9}]);
+    revised["nodes"]["10"]["members"] = json!([{"layout":9,"writable":true}]);
     let lost_stamp = snapshot("lost-stamp.spg.json", &revised);
     let (failed, rejected) = tool(&mut session, "apply", update(2, &newer, &lost_stamp));
     assert!(
