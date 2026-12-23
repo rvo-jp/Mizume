@@ -48,6 +48,7 @@ impl Function<'_> {
     }
 
     fn affine_i64(&mut self, name: &str, form: AffineForm, [left, right]: [&str; 2]) {
+        // AffineForm checks the intervals of these intermediate values in order.
         let [a, b] = form.factors;
         let offset = form.offset;
         writeln!(

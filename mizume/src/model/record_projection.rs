@@ -153,6 +153,8 @@ pub(crate) struct AffineForm {
 
 impl AffineForm {
     fn checked_range(self, [left, right]: [Range; 2]) -> Option<Range> {
+        // Must match native lowering: two products, their sum, then the offset.
+        // An in-range final value alone cannot justify the intermediate sum.
         let [a, b] = self.factors;
         let left = left.scale(a);
         let right = right.scale(b);
