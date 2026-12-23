@@ -2,7 +2,8 @@
 
 from collections import deque
 from dataclasses import dataclass, replace
-from itertools import product
+from functools import cache
+from itertools import combinations, product
 
 
 def derive_decoder(deliveries):
@@ -43,6 +44,63 @@ def old_delivery_path(initial):
     return None
 
 
+def compare_retention(grants, successors):
+    @cache
+    def boundaries(version, spent):
+        retained = {0}
+        for next_version in successors[version]:
+            retained.update(boundaries(next_version, spent))
+        role, amount = grants[version]
+        if role not in spent:
+            after = boundaries(version, spent | {role})
+            retained.update(amount + point for point in after)
+            retained.update(point for point in after if point < amount)
+        return frozenset(retained)
+
+    @cache
+    def observations(version, spent, stock):
+        later = tuple(
+            observations(next_version, spent, stock) for next_version in successors[version]
+        )
+        role, amount = grants[version]
+        withdrawal = None
+        if role not in spent:
+            accepted = stock >= amount
+            remaining = stock - amount if accepted else stock
+            withdrawal = accepted, observations(version, spent | {role}, remaining)
+        return stock == 0, withdrawal, later
+
+    comparisons = 0
+    histories = tuple(frozenset(roles) for roles in ((), (0,), (1,), (0, 1)))
+    for version, spent in product(range(len(grants)), histories):
+        retained = boundaries(version, spent)
+        for first, second in combinations(range(10), 2):
+            distinguished = any(first <= point <= second for point in retained)
+            assert distinguished == (
+                observations(version, spent, first) != observations(version, spent, second)
+            )
+            comparisons += 1
+    return comparisons
+
+
+def check_retention_across_revisions():
+    versions = range(3)
+    optional_edges = tuple(combinations(versions, 2))
+    grant_cases = tuple(product(range(2), (1, 2)))
+    comparisons = 0
+    edge_cases = product((False, True), repeat=len(optional_edges))
+    for included, grants in product(edge_cases, product(grant_cases, repeat=len(versions))):
+        successors = tuple(
+            tuple(
+                target for (source, target), kept in zip(optional_edges, included, strict=True)
+                if source == version and kept
+            )
+            for version in versions
+        )
+        comparisons += compare_retention(grants, successors)
+    print(f"Compared retention with exact observations in {comparisons:,} pairs across revisions.")
+
+
 def main():
     old = (("1", None), 1)
     new_untagged = (("1", None), 1000)
@@ -78,6 +136,7 @@ def main():
 
     print("Verified two decoder observations and all 8 delivery states.")
     print(f"Retiring the old decoder would break {old_delivery_states} states.")
+    check_retention_across_revisions()
 
 
 if __name__ == "__main__":
