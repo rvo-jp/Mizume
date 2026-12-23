@@ -703,6 +703,7 @@ finish:
     if compares_views || has_outputs {
         reserved.extend(super::VIEW_COMPARISON_SYMBOLS);
     }
+    reserved.extend(super::byte_memory_reservations(graph));
     if cases
         .keys()
         .any(|(_, inputs)| output::capture_requests(inputs).any(|(_, length)| length != 0))
@@ -710,8 +711,6 @@ finish:
         // Clang can lower the driver's own allocation and copy to a fill or calloc.
         reserved.extend(super::VIEW_COPY_SYMBOLS);
         reserved.push("calloc");
-    } else {
-        reserved.extend(super::byte_memory_reservations(graph));
     }
     if !boundaries.is_empty() {
         reserved.extend(["dlopen", "dlsym"]);
