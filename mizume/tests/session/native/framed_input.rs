@@ -1,4 +1,5 @@
 use super::{Command, Session, diagnostic, fs, json, native_process_guard};
+use std::{io::Write, process::Stdio};
 
 #[test]
 fn file_folds_find_mixed_frame_boundaries_and_discard_invalid_output() {
@@ -117,5 +118,42 @@ fn file_folds_find_mixed_frame_boundaries_and_discard_invalid_output() {
     let rejected = session.ask(json!({"op":"commit"}));
     assert!(diagnostic(&rejected, "invalid_block_width"), "{rejected}");
     session.ok(json!({"op":"rollback"}));
+
+    session.ok(json!({"op":"begin","revision":1}));
+    let mut read_fold = copy_fold(json!({"binding":frame,"layout":layout}));
+    read_fold.as_object_mut().unwrap().remove("output");
+    read_fold["max_buffer_bytes"] = json!(128);
+    session.ok(json!({"op":"replace","id":fold,"node":read_fold}));
+    session.ok(json!({"op":"remove","id":output_path}));
+    session.ok(json!({"op":"remove","id":accept}));
+    session.ok(json!({"op":"commit"}));
+    let scan = temp.path().join("scan_framed");
+    session.ok(json!({"op":"compile","output":scan}));
+    fs::write(&input, &mixed).unwrap();
+    let run = Command::new(&scan)
+        .arg(&input)
+        .arg(&output)
+        .output()
+        .unwrap();
+    assert!(run.status.success(), "{run:?}");
+    assert_eq!(run.stdout, b"23");
+    for (bytes, accepted) in [(&mixed[..], true), (&mixed[..17], false)] {
+        let mut child = Command::new(&scan)
+            .arg("-")
+            .arg(&output)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(bytes).unwrap();
+        let run = child.wait_with_output().unwrap();
+        assert_eq!(
+            run.status.code(),
+            Some(if accepted { 0 } else { 65 }),
+            "{run:?}"
+        );
+        assert_eq!(run.stdout, if accepted { &b"23"[..] } else { &[] });
+    }
+    assert_eq!(fs::read(output).unwrap(), b"approved");
     session.close();
 }

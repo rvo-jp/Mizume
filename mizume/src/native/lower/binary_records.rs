@@ -1,9 +1,9 @@
 use super::words::{UnalignedWord, span_fits};
 use super::{Function, llvm_type, scalar_literal, sums::emit_variant};
 use crate::model::{
-    BinaryLayout, BinaryLayouts, BinaryPlacement, BinaryReadOutcome, ByteOrder, Id, Type,
+    BinaryLayout, BinaryLayouts, BinaryPlacement, BinaryReadOutcome, ByteOrder, Graph, Id, Type,
 };
-use std::fmt::Write;
+use std::fmt::{Display, Write};
 
 struct BinaryFrame {
     address: String,
@@ -22,33 +22,40 @@ enum BinaryWrite {
     Initialize,
 }
 
-pub(super) fn emit_binary_frame_width(
-    graph: &crate::model::Graph,
-    fold: Id,
-    format: Id,
-    module: &mut String,
-) {
+pub(super) fn emit_binary_frame_width(graph: &Graph, fold: Id, format: Id, module: &mut String) {
     let layouts = BinaryLayouts::resolve(graph, format).expect("checked framed input layout");
+    let selected: Vec<_> = layouts.selected(false).collect();
     writeln!(
         module,
         "define internal i32 @mizume.fold.frame.{fold}(ptr %prefix) {{\nentry:"
     )
     .unwrap();
-    STAMP_WORD.load(module, "%stamp", "%prefix", 0);
-    writeln!(module, "  switch i32 %stamp, label %unknown [").unwrap();
-    for (index, layout) in layouts.selected(false).enumerate() {
+    emit_stamp_switch(module, "frame", "%prefix", 0, &selected);
+    for (index, layout) in selected.iter().enumerate() {
+        writeln!(module, "frame_case_{index}:\n  ret i32 {}", layout.width).unwrap();
+    }
+    writeln!(module, "frame_absent:\n  ret i32 0\n}}").unwrap();
+}
+
+fn emit_stamp_switch(
+    body: &mut String,
+    name: &str,
+    base: &str,
+    offset: impl Display,
+    layouts: &[&BinaryLayout],
+) {
+    let stamp = format!("%{name}_selected_stamp");
+    STAMP_WORD.load(body, &stamp, base, offset);
+    writeln!(body, "  switch i32 {stamp}, label %{name}_absent [").unwrap();
+    for (index, layout) in layouts.iter().enumerate() {
         writeln!(
-            module,
-            "    i32 {}, label %known_{index}",
+            body,
+            "    i32 {}, label %{name}_case_{index}",
             u32::from_le_bytes(layout.stamp)
         )
         .unwrap();
     }
-    writeln!(module, "  ]").unwrap();
-    for (index, layout) in layouts.selected(false).enumerate() {
-        writeln!(module, "known_{index}:\n  ret i32 {}", layout.width).unwrap();
-    }
-    writeln!(module, "unknown:\n  ret i32 0\n}}").unwrap();
+    writeln!(body, "  ]").unwrap();
 }
 
 #[derive(Clone, Copy)]
@@ -178,18 +185,13 @@ impl Function<'_> {
             STAMP_WORD.bits / 8,
         );
         writeln!(self.body,"  br i1 {fits}, label %{name}_select, label %{name}_absent\n{name}_select:\n  %{name}_base = extractvalue {{ ptr, i64 }} {source}, 0").unwrap();
-        let stamp = format!("%{name}_selected_stamp");
-        STAMP_WORD.load(&mut self.body, &stamp, &format!("%{name}_base"), offset);
-        writeln!(self.body, "  switch i32 {stamp}, label %{name}_absent [").unwrap();
-        for (index, plan) in selected.iter().enumerate() {
-            writeln!(
-                self.body,
-                "    i32 {}, label %{name}_case_{index}",
-                u32::from_le_bytes(plan.stamp)
-            )
-            .unwrap();
-        }
-        writeln!(self.body, "  ]").unwrap();
+        emit_stamp_switch(
+            &mut self.body,
+            &name,
+            &format!("%{name}_base"),
+            offset,
+            &selected,
+        );
         let mut inputs = Vec::new();
         for (index, plan) in selected.iter().enumerate() {
             let label = format!("{name}_case_{index}");
