@@ -1329,6 +1329,36 @@ fn runtime_array_redeclarations_use_the_current_checked_length() {
             assert_eq!(output.stdout, stdout.as_bytes(), "{name} with {count}");
         }
     }
+
+    session.ok(json!({"op":"begin","revision":2}));
+    let extent = session.insert(json!({"kind":"parameter","name":"length","ty":"i32"}));
+    let read = session.insert(json!({"kind":"read","binding":extent}));
+    let fill = session.insert(json!({"kind":"i32","value":0}));
+    let bounded = session.insert(
+        json!({"kind":"array","name":"checked","ty":"i32","inline":true,
+        "elements":[fill],"repeat":{"length":read,"max":4}}),
+    );
+    let body = session.insert(json!({"kind":"block","statements":[bounded]}));
+    let length = session.insert(json!({"kind":"array_len","array":bounded}));
+    let function = session.insert(
+        json!({"kind":"function","name":"checked_extent","params":[extent],
+        "body":body,"returns":"i32","result":length}),
+    );
+    session
+        .insert(json!({"kind":"module","name":"ffi","functions":[function],"exports":[function]}));
+    session.insert(
+        json!({"kind":"c_export","function":function,"symbol":"checked_extent",
+        "signature":{"params":["i32"],"returns":"i32"}}),
+    );
+    session.ok(json!({"op":"commit"}));
+    let archive = temp.path().join("unpublished.a");
+    let rejected =
+        session.ask(json!({"op":"compile","artifact":"static_archive","output":archive}));
+    assert!(
+        rejected["ok"] == false && diagnostic(&rejected, "unsupported_library_effect"),
+        "{rejected}"
+    );
+    assert!(!archive.exists());
     session.close();
 }
 

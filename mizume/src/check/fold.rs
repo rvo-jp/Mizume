@@ -1,5 +1,5 @@
 //! File folds may process a prefix before the rest of the input has been checked.
-use crate::model::{ArrayRepeat, Graph, Id, Node};
+use crate::model::{Graph, Id, Node};
 use std::collections::{BTreeMap, btree_map::Entry};
 
 /// Return the first operation or recursive reference outside the total value subset.
@@ -31,11 +31,6 @@ pub(super) fn unsupported(graph: &Graph, root: Id) -> Option<Id> {
             | Node::If { .. }
             | Node::IfValue { .. }
             | Node::IntegerDivision { .. }
-            | Node::Array {
-                inline: true,
-                repeat: None | Some(ArrayRepeat::Fixed(_)),
-                ..
-            }
             | Node::StoreElement { status: Some(_), .. }
             | Node::LoadElement { otherwise: Some(_), .. }
             | Node::ArrayLen { .. }
@@ -75,6 +70,7 @@ pub(super) fn unsupported(graph: &Graph, root: Id) -> Option<Id> {
             | Node::RecordGet { .. }
             // A reachable Hole still prevents native generation.
             | Node::Hole { .. } => {}
+            Node::Array { .. } if node.is_fixed_inline_array() => {}
             Node::Call { function, .. } => {
                 pending.push((id, true));
                 pending.push((*function, false));

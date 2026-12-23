@@ -454,7 +454,6 @@ pub(super) fn emit_library_functions(
             | Node::IfValue { .. }
             | Node::IntegerDivision { .. }
             | Node::While { .. }
-            | Node::Array { inline: true, .. }
             | Node::StoreElement {
                 status: Some(_), ..
             }
@@ -497,12 +496,13 @@ pub(super) fn emit_library_functions(
             | Node::Bool { .. }
             | Node::Read { .. }
             | Node::Binary { .. } => {}
+            Node::Array { .. } if node.is_fixed_inline_array() => {}
             Node::MatchSum { .. } if !lower::uses_byte_storage(graph, node) => {}
             _ => {
                 return Err(failure(
                     "unsupported_library_effect",
                     id,
-                    "allocation and file effects require a host failure contract",
+                    "operations that allocate, use files, or can stop the process require a host failure contract",
                 ));
             }
         }

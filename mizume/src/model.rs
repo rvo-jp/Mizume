@@ -4481,6 +4481,17 @@ impl Node {
         .flatten()
     }
 
+    pub(crate) fn is_fixed_inline_array(&self) -> bool {
+        matches!(
+            self,
+            Self::Array {
+                inline: true,
+                repeat: None | Some(ArrayRepeat::Fixed(_)),
+                ..
+            }
+        )
+    }
+
     pub(crate) fn declared_type(&self) -> Option<Type> {
         match self {
             Self::Function { returns, .. } => Some(*returns),
