@@ -8,16 +8,19 @@ use crate::model::{ArtifactFailure, ArtifactOutcome, Id, Node, Type};
 use std::fmt::Write;
 
 pub(super) const VALUE_TYPE: &str = "{ ptr, i32, i64 }";
+const OWNER: usize = 0;
+const READER: usize = 1;
+const EXTENT: usize = 2;
 
 pub(super) fn emit_owned_view(ir: &mut String, value: &str, register: &str) {
     let fd = format!("%{register}_fd_source");
     let extent = format!("%{register}_length");
-    writeln!(ir, "  {fd} = extractvalue {VALUE_TYPE} {value}, 1\n  {extent} = extractvalue {VALUE_TYPE} {value}, 2").unwrap();
+    writeln!(ir, "  {fd} = extractvalue {VALUE_TYPE} {value}, {READER}\n  {extent} = extractvalue {VALUE_TYPE} {value}, {EXTENT}").unwrap();
     emit_file_view(ir, register, &fd, &extent, "null", "0");
 }
 
 pub(super) fn drop_owned_value(ir: &mut String, value: &str, register: &str) {
-    writeln!(ir, "  {register} = extractvalue {VALUE_TYPE} {value}, 0\n  call void @mizume_artifact_drop(ptr {register})").unwrap();
+    writeln!(ir, "  {register} = extractvalue {VALUE_TYPE} {value}, {OWNER}\n  call void @mizume_artifact_drop(ptr {register})").unwrap();
 }
 
 impl Function<'_> {
@@ -111,9 +114,9 @@ artifact_failure_{id}:
             self.body,
             r#"artifact_value_{id}:
   %sealed_extent_{id} = load i64, ptr %artifact_extent_{id}
-  %sealed_owner_{id} = insertvalue {VALUE_TYPE} poison, ptr %artifact_{id}, 0
-  %sealed_fd_{id} = insertvalue {VALUE_TYPE} %sealed_owner_{id}, i32 %range_fd_{id}, 1
-  {target} = insertvalue {VALUE_TYPE} %sealed_fd_{id}, i64 %sealed_extent_{id}, 2"#
+  %sealed_owner_{id} = insertvalue {VALUE_TYPE} poison, ptr %artifact_{id}, {OWNER}
+  %sealed_fd_{id} = insertvalue {VALUE_TYPE} %sealed_owner_{id}, i32 %range_fd_{id}, {READER}
+  {target} = insertvalue {VALUE_TYPE} %sealed_fd_{id}, i64 %sealed_extent_{id}, {EXTENT}"#
         )
         .unwrap();
         if let Some(outcome) = outcome {
@@ -143,11 +146,7 @@ artifact_failure_{id}:
             self.read_artifact_value(id, &value, extent, body);
             return;
         };
-        let outcome = self
-            .graph
-            .cached_analysis()
-            .expect("checked scopes")
-            .artifact_outcome(id);
+        let outcome = self.analysis.expect("checked scopes").artifact_outcome(id);
         let sealed = format!("sealed_payload_{id}");
         let success = emit_payload_check(
             self.graph,
@@ -180,9 +179,9 @@ artifact_refused_{id}:
     fn read_artifact_value(&mut self, id: Id, value: &str, extent: Id, body: Id) {
         writeln!(
             self.body,
-            r#"  %artifact_{id} = extractvalue {VALUE_TYPE} {value}, 0
-  %range_fd_{id} = extractvalue {VALUE_TYPE} {value}, 1
-  %param_{extent} = extractvalue {VALUE_TYPE} {value}, 2"#
+            r#"  %artifact_{id} = extractvalue {VALUE_TYPE} {value}, {OWNER}
+  %range_fd_{id} = extractvalue {VALUE_TYPE} {value}, {READER}
+  %param_{extent} = extractvalue {VALUE_TYPE} {value}, {EXTENT}"#
         )
         .unwrap();
         self.block(body);

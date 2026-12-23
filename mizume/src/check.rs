@@ -1024,12 +1024,12 @@ fn check_requirement_targets(graph: &Graph, id: Id, targets: &[Id], analysis: &m
 
 pub struct Buildable<'a> {
     graph: &'a Graph,
+    analysis: Arc<Analysis>,
     entry: Id,
     entry_types: Vec<Type>,
     reachable: BTreeSet<Id>,
     imports: BTreeSet<Id>,
     max_fold_buffer_bytes: Option<u32>,
-    transactional_output: Option<CheckedPublication>,
 }
 
 impl<'a> Buildable<'a> {
@@ -1039,19 +1039,18 @@ impl<'a> Buildable<'a> {
                 graph,
                 &analysis.holes,
                 Vec::new(),
-                analysis.output_commit.clone(),
+                Some(Arc::clone(&analysis)),
             ),
             Err(analysis) => Self::build(graph, &analysis.holes, analysis.diagnostics, None),
         }
     }
 
     pub(crate) fn from_checked(checked: &CheckedGraph<'a>) -> Result<Self, Vec<Diagnostic>> {
-        let analysis = checked.analysis();
         Self::build(
             checked.graph(),
-            &analysis.holes,
+            &checked.analysis.holes,
             Vec::new(),
-            analysis.output_commit.clone(),
+            Some(Arc::clone(&checked.analysis)),
         )
     }
 
@@ -1059,7 +1058,7 @@ impl<'a> Buildable<'a> {
         graph: &'a Graph,
         holes: &[Hole],
         mut diagnostics: Vec<Diagnostic>,
-        output_commit: Option<CheckedPublication>,
+        analysis: Option<Arc<Analysis>>,
     ) -> Result<Self, Vec<Diagnostic>> {
         let reachable = graph
             .entry
@@ -1113,7 +1112,7 @@ impl<'a> Buildable<'a> {
             reachable,
             imports,
             max_fold_buffer_bytes: None,
-            transactional_output: output_commit,
+            analysis: analysis.expect("a buildable graph has checked analysis"),
         })
     }
 
@@ -1127,21 +1126,24 @@ impl<'a> Buildable<'a> {
 
     pub(crate) fn output_signals(&self, effects: &EffectIndex) -> (bool, bool) {
         let fold_stdout = effects.can_route_fold_to_stdout(self.entry);
-        let report_broken_pipe = self.transactional_output.is_some()
+        let report_broken_pipe = self.transactional_output().is_some()
             || fold_stdout
             || effects.checked_save(self.entry).is_some();
         let report_file_limit = fold_stdout
             || effects.effect(self.entry, FileEffect::Write).is_some()
             || effects.witness(self.entry, Effect::ArtifactWrite).is_some()
             || self
-                .transactional_output
-                .as_ref()
+                .transactional_output()
                 .is_some_and(|output| !matches!(output.source, PublicationSource::Path));
         (report_broken_pipe, report_file_limit)
     }
 
     pub(crate) fn transactional_output(&self) -> Option<&CheckedPublication> {
-        self.transactional_output.as_ref()
+        self.analysis.output_commit.as_ref()
+    }
+
+    pub(crate) fn analysis(&self) -> &Analysis {
+        &self.analysis
     }
 
     pub fn entry_types(&self) -> &[Type] {
@@ -3227,9 +3229,7 @@ impl Checker<'_> {
                     scope.bindings.insert(statement, Binding::ArtifactWriter);
                     self.nested_block(*build, scope);
                     self.check_artifact_read(statement, *extent, *body, scope);
-                    self.check_read_parameter(*status, Type::I32, "invalid_artifact_status", scope);
-                    self.nested_block(*on_failure, scope);
-                    scope.bindings.remove(status);
+                    self.check_artifact_failure(*status, *on_failure, scope);
                 }
                 Node::WithArtifactValue {
                     value,
@@ -3256,14 +3256,7 @@ impl Checker<'_> {
                     }
                     self.check_artifact_read(statement, *extent, *body, scope);
                     if let Some(failure) = failure {
-                        self.check_read_parameter(
-                            failure.status,
-                            Type::I32,
-                            "invalid_artifact_status",
-                            scope,
-                        );
-                        self.nested_block(failure.body, scope);
-                        scope.bindings.remove(&failure.status);
+                        self.check_artifact_failure(failure.status, failure.body, scope);
                     }
                 }
                 Node::WithDirectoryInput {
@@ -3533,6 +3526,12 @@ impl Checker<'_> {
         self.nested_block(body, scope);
         scope.bindings.remove(&extent);
         scope.bindings.remove(&id);
+    }
+
+    fn check_artifact_failure(&mut self, status: Id, body: Id, scope: &mut Scope) {
+        self.check_read_parameter(status, Type::I32, "invalid_artifact_status", scope);
+        self.nested_block(body, scope);
+        scope.bindings.remove(&status);
     }
 
     fn expect_artifact_writer(&mut self, at: Id, artifact: Id, scope: &Scope) -> bool {

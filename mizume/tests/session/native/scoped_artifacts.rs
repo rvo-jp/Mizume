@@ -686,7 +686,23 @@ fn a_failed_artifact_build_is_a_recoverable_outcome() {
         "64":{"kind":"read","binding":61},
         "66":{"kind":"append_text","buffer":42,"text":"|"},
         "67":{"kind":"read","binding":50},
-        "68":{"kind":"append_i32","buffer":42,"value":67}
+        "68":{"kind":"append_i32","buffer":42,"value":67},
+        "70":{"kind":"parameter","name":"enough_space","ty":"bool"},
+        "71":{"kind":"read","binding":70},
+        "72":{"kind":"call","function":46,"args":[71]},
+        "73":{"kind":"block","statements":[83]},
+        "74":{"kind":"function","name":"forward_result","params":[70],"body":73,"result":72,"returns":"i32"},
+        "75":{"kind":"size","value":0},
+        "76":{"kind":"size","value":64},
+        "77":{"kind":"parameter","name":"attempt","ty":"size"},
+        "78":{"kind":"read","binding":70},
+        "79":{"kind":"call","function":15,"args":[78]},
+        "80":{"kind":"i32","value":0},
+        "81":{"kind":"match_sum","sum":1,"value":79,"returns":"i32","arms":[
+            {"variant":2,"alternatives":[3],"result":80}]},
+        "82":{"kind":"discard","value":81},
+        "83":{"kind":"for_range","index":77,"start":75,"end":76,"body":84},
+        "84":{"kind":"block","statements":[82]}
     }}"#).unwrap();
     fs::write(
         root.join("outcome.component.json"),
@@ -699,7 +715,7 @@ fn a_failed_artifact_build_is_a_recoverable_outcome() {
         &mut session,
         "deliver",
         json!({"revision":0,"output":"show-result",
-        "edits":[{"op":"assemble_component","component":"outcome.component.json","symbols":[3]}]}),
+        "edits":[{"op":"assemble_component","component":"outcome.component.json","symbols":[1,2,3,48,49,74]}]}),
     );
     assert!(!failed, "{result}");
     assert_eq!(result["verified_requirements"].as_array().unwrap().len(), 2);
@@ -716,5 +732,47 @@ fn a_failed_artifact_build_is_a_recoverable_outcome() {
         failed && diagnostic(&rejected, "invalid_artifact_outcome"),
         "{rejected}"
     );
+    let (failed, rejected) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,
+        "edits":[{"op":"replace","id":ids["1"],"node":{"kind":"sum_type","name":"FileResult",
+            "variants":[999999,ids["2"]]}}]}),
+    );
+    assert!(
+        failed && diagnostic(&rejected, "missing_child"),
+        "{rejected}"
+    );
+
+    let (failed, prepared) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"set_requirement_retained","id":ids["48"],"retained":false},
+            {"op":"set_requirement_retained","id":ids["49"],"retained":false},
+            {"op":"remove","id":ids["48"]},{"op":"remove","id":ids["49"]}
+        ]}),
+    );
+    assert!(!failed, "{prepared}");
+    let (failed, original) = tool(&mut session, "build", json!({"output":"original-result"}));
+    assert!(!failed, "{original}");
+    let (failed, changed) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":2,
+        "edits":[{"op":"set_entry","entry":ids["74"]}]}),
+    );
+    assert!(!failed, "{changed}");
+    let (failed, built) = tool(&mut session, "build", json!({"output":"forward-result"}));
+    assert!(!failed, "{built}");
+    // A grouped match without a binding must still release every successful artifact.
+    let forwarded = Command::new("sh")
+        .args(["-c", "ulimit -n 24 && exec \"$@\"", "mizume-test"])
+        .arg(root.join("forward-result"))
+        .arg("true")
+        .output()
+        .unwrap();
+    assert!(forwarded.status.success(), "{forwarded:?}");
+    assert_eq!(forwarded.stdout, b"112|112");
     session.close();
 }

@@ -112,23 +112,6 @@ impl Function<'_> {
             let variant = arm.variant;
             self.match_payload(id, sum, &value, arm);
             let result = self.expression(arm.result);
-            if let Some((variant, ty)) = owned
-                && arm.variants().any(|candidate| candidate == variant)
-            {
-                match ty {
-                    Type::OwnedBytes => writeln!(
-                        self.body,
-                        "  call void @mizume_bytes_drop(ptr %owned_match_{id})"
-                    )
-                    .unwrap(),
-                    Type::OwnedArtifact => artifacts::drop_owned_value(
-                        &mut self.body,
-                        &format!("%owned_match_{id}"),
-                        &format!("%drop_owner_{id}_{}", arm.variant),
-                    ),
-                    _ => unreachable!("only owned resources require disposal"),
-                }
-            }
             // Nested branching expressions may have ended in a new basic block.
             writeln!(self.body, "  br label %match_edge_{id}_{variant}\nmatch_edge_{id}_{variant}:\n  br label %matched_{id}").unwrap();
             values.push(format!("[ {result}, %match_edge_{id}_{variant} ]"));
@@ -139,6 +122,29 @@ impl Function<'_> {
             values.join(", ")
         )
         .unwrap();
+        if let Some((variant, ty)) = owned {
+            writeln!(
+                self.body,
+                r#"  %owns_match_{id} = icmp eq i32 %variant_{id}, {variant}
+  br i1 %owns_match_{id}, label %drop_match_{id}, label %match_done_{id}
+drop_match_{id}:"#
+            )
+            .unwrap();
+            match ty {
+                Type::OwnedBytes => writeln!(
+                    self.body,
+                    "  call void @mizume_bytes_drop(ptr %owned_match_{id})"
+                )
+                .unwrap(),
+                Type::OwnedArtifact => artifacts::drop_owned_value(
+                    &mut self.body,
+                    &format!("%owned_match_{id}"),
+                    &format!("%drop_owner_{id}"),
+                ),
+                _ => unreachable!("only owned resources require disposal"),
+            }
+            writeln!(self.body, "  br label %match_done_{id}\nmatch_done_{id}:").unwrap();
+        }
     }
 
     fn match_payload(&mut self, id: Id, sum: Id, value: &str, arm: &SumArm) {

@@ -5613,11 +5613,11 @@ impl Graph {
             .filter_map(|&variant| {
                 let Node::SumVariant {
                     payload: Some(ty), ..
-                } = self.nodes[&variant]
+                } = self.nodes.get(&variant)?
                 else {
                     return None;
                 };
-                Some((variant, ty))
+                Some((variant, *ty))
             })
     }
 

@@ -18,7 +18,7 @@ pub(super) use file_inputs::emit_file_view;
 
 use super::{FoldPlan, entry, fold_lookup, fold_parallel};
 use crate::{
-    check::Buildable,
+    check::{Analysis, Buildable},
     effects::fold_path_decision,
     model::{
         BinaryLayouts, BlockShape, CAbiType, CArgument, CLengthEncoding, CResourceBorrow,
@@ -139,6 +139,7 @@ pub(super) fn llvm(
         &mut module,
         None,
         FunctionLowering {
+            analysis: Some(program.analysis()),
             folds: FileFoldCode {
                 buffer_cap: program.fold_buffer_cap(),
                 parallel,
@@ -158,11 +159,7 @@ pub(super) fn llvm(
             if !matches!(node, Node::Function { .. }) {
                 continue;
             }
-            Function::emit(
-                &plan.graph,
-                &fields,
-                None,
-                FileFoldCode::default(),
+            Function::new(&plan.graph, &fields, None, FileFoldCode::default()).emit(
                 node,
                 format_args!("mizume.fold.lookup.{function}"),
                 &mut module,
@@ -260,6 +257,7 @@ pub(crate) fn functions<'a>(
     lowering: FunctionLowering<'_>,
 ) -> bool {
     let FunctionLowering {
+        analysis,
         folds: fold_code,
         lookups,
         sha256: sha256_plan,
@@ -330,7 +328,7 @@ pub(crate) fn functions<'a>(
                 choice_writers.insert(*choice);
             }
             Node::AppendJsonLine { fields, record, .. } => {
-                let analysis = graph.cached_analysis().expect("JSON fields were checked");
+                let analysis = analysis.expect("JSON fields were checked");
                 let mut collect = |ty| {
                     if let Type::Choice(choice) = ty {
                         choice_writers.insert(choice);
@@ -420,15 +418,9 @@ pub(crate) fn functions<'a>(
         } else {
             "mizume.fn"
         };
-        let function = Function::emit(
-            graph,
-            &fields,
-            probes,
-            fold_code,
-            node,
-            format_args!("{symbol}.{id}"),
-            module,
-        );
+        let mut function = Function::new(graph, &fields, probes, fold_code);
+        function.analysis = analysis;
+        let function = function.emit(node, format_args!("{symbol}.{id}"), module);
         if let Some(plan) = acceleration {
             sha256::emit(plan, module);
         }
@@ -580,11 +572,7 @@ pub(crate) fn view_comparison_runtime(module: &mut String) {
 pub(crate) fn fixture_comparison(graph: &Graph, id: Id) -> String {
     let mut module = String::new();
     let fields = BTreeMap::new();
-    let function = Function::emit(
-        graph,
-        &fields,
-        None,
-        FileFoldCode::default(),
+    let function = Function::new(graph, &fields, None, FileFoldCode::default()).emit(
         &graph.nodes[&id],
         format_args!("mizume.test.fixture_difference"),
         &mut module,
@@ -779,6 +767,7 @@ fn emit_owned_types<'a>(
 
 struct Function<'a> {
     graph: &'a Graph,
+    analysis: Option<&'a Analysis>,
     fields: &'a BTreeMap<Id, FieldLayout>,
     probes: Option<&'a BTreeMap<Id, u64>>,
     file_fold: FileFoldCode<'a>,
@@ -794,6 +783,7 @@ struct Function<'a> {
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct FunctionLowering<'a> {
+    pub(crate) analysis: Option<&'a Analysis>,
     pub(crate) folds: FileFoldCode<'a>,
     pub(crate) lookups: Option<&'a fold_lookup::Plan>,
     pub(crate) sha256: Option<&'a crate::native::sha256::Plan>,
@@ -827,6 +817,7 @@ impl<'a> Function<'a> {
     ) -> Self {
         Self {
             graph,
+            analysis: None,
             fields,
             probes,
             file_fold,
@@ -841,15 +832,7 @@ impl<'a> Function<'a> {
         }
     }
 
-    fn emit(
-        graph: &'a Graph,
-        fields: &'a BTreeMap<Id, FieldLayout>,
-        probes: Option<&'a BTreeMap<Id, u64>>,
-        file_fold: FileFoldCode<'a>,
-        node: &Node,
-        symbol: Arguments<'_>,
-        module: &mut String,
-    ) -> Self {
+    fn emit(mut self, node: &Node, symbol: Arguments<'_>, module: &mut String) -> Self {
         let Node::Function {
             params,
             body,
@@ -860,29 +843,23 @@ impl<'a> Function<'a> {
         else {
             unreachable!("only functions can be emitted");
         };
-        let mut function = Self::new(graph, fields, probes, file_fold);
         // Root bindings remain in scope while evaluating the function's result.
-        function.emit_statements(*body, None);
-        let result = function.expression(*result);
-        function.finish(*returns, &result);
-        module.push_str(&function.constants);
+        self.emit_statements(*body, None);
+        let result = self.expression(*result);
+        self.finish(*returns, &result);
+        module.push_str(&self.constants);
         write!(module, "define internal {} @{symbol}(", llvm_type(*returns)).unwrap();
         for (index, param) in params.iter().enumerate() {
             if index > 0 {
                 module.push_str(", ");
             }
-            let Node::Parameter { ty, .. } = graph.nodes[param] else {
+            let Node::Parameter { ty, .. } = self.graph.nodes[param] else {
                 unreachable!("parameters were validated");
             };
             write!(module, "{} %param_{param}", llvm_type(ty)).unwrap();
         }
-        writeln!(
-            module,
-            ") {{\nentry:\n{}{}}}\n",
-            function.allocas, function.body
-        )
-        .unwrap();
-        function
+        writeln!(module, ") {{\nentry:\n{}{}}}\n", self.allocas, self.body).unwrap();
+        self
     }
 
     fn block(&mut self, id: Id) {
@@ -1229,10 +1206,7 @@ range_body_{id}:"#
     }
 
     fn append_json_line(&mut self, id: Id, buffer: Id, fields: &[JsonField]) {
-        let analysis = self
-            .graph
-            .cached_analysis()
-            .expect("JSON fields were checked");
+        let analysis = self.analysis.expect("JSON fields were checked");
         self.load_buffer(id, buffer);
         for (index, field) in fields.iter().enumerate() {
             let label = format!("mizume.json.{id}.{index}");
@@ -1259,10 +1233,7 @@ range_body_{id}:"#
     }
 
     fn append_json_record(&mut self, id: Id, buffer: Id, record: Id) {
-        let analysis = self
-            .graph
-            .cached_analysis()
-            .expect("JSON record was checked");
+        let analysis = self.analysis.expect("JSON record was checked");
         let ty = analysis.json_type(record);
         let Type::Record(record_type) = ty else {
             unreachable!("checked JSON record");
