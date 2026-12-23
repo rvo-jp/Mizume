@@ -48,6 +48,39 @@ grep -F 'dependency or ownership cycle' cycle.log
 grep -Fq 'rows before manifest (produces Rows)' cycle.log
 grep -Fq 'manifest before rows (borrow input before moving input . raw)' cycle.log
 
+sed -e 's/^fn manifest(job: &Job) -> Manifest {/pub fn manifest(job: \&Job, rows: \&Rows) -> Manifest {/' \
+    -e 's/Manifest(job.raw.0.len())/manifest_from_style(\&job.style, rows)/' initial.rs > projected.rs
+cat >> projected.rs <<'RUST'
+
+fn manifest_from_style(style: &Style, rows: &Rows) -> Manifest {
+    Manifest(rows.0.len() + usize::from(style.0 == 'R'))
+}
+RUST
+cat > projected-manual.rs <<'RUST'
+pub fn assemble_report(input: Job) -> Report {
+    let rows_value = rows(input.raw, &input.index);
+    let manifest_value = manifest_from_style(&input.style, &rows_value);
+    let layout_value = layout(input.style, input.index);
+    finish(layout_value, rows_value, manifest_value)
+}
+RUST
+"$generate" projected.rs Job Report > projected-generated.rs
+rustfmt --edition 2024 projected-generated.rs
+projected=$(run_report projected projected-generated)
+test "$projected" = 'R:2:[3, 4, 5]:4'
+test "$projected" = "$(run_report projected projected-manual)"
+grep -Fq 'self::manifest_from_style(&input.style' projected-generated.rs
+
+sed '/^pub fn manifest(/a\
+    eprintln!("keeping the wrapper has an observable effect");
+' projected.rs > observable-wrapper.rs
+if "$generate" observable-wrapper.rs Job Report > declined.rs 2> wrapper.log; then
+    printf '%s\n' 'A wrapper with other work was unexpectedly ignored.' >&2
+    exit 1
+fi
+test ! -s declined.rs
+grep -F 'more than one source for Manifest' wrapper.log
+
 sed '/^    raw: RawRows,$/a\
     backup: RawRows,
 ' initial.rs > ambiguous.rs
@@ -65,4 +98,4 @@ if REPORT_DECLARATIONS="$scratch/initial.rs" REPORT_ASSEMBLY="$scratch/generated
 fi
 grep -Fq 'error[E0509]' drop.log
 printf '%s\n' 'rustc rejected the same partial moves once the input implemented Drop.'
-printf '%s\n' "$initial" "$revised"
+printf '%s\n' "$initial" "$revised" "$projected"

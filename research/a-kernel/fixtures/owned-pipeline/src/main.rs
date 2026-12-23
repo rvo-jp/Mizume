@@ -1,8 +1,15 @@
-use std::{collections::BTreeMap, error::Error, fs};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    error::Error,
+    fs,
+};
 
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
-use syn::{Attribute, Fields, FnArg, Ident, Item, ItemFn, ItemStruct, ReturnType, Type, TypePath};
+use syn::{
+    Attribute, Expr, ExprCall, ExprField, ExprPath, ExprReference, Fields, FnArg, Ident, Item,
+    ItemFn, ItemStruct, Member, Pat, ReturnType, Stmt, Type, TypePath,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Place {
@@ -76,8 +83,8 @@ fn local_type(ty: &Type, declarations: &BTreeMap<String, ItemStruct>) -> Result<
     Ok(name)
 }
 
-fn stage(function: ItemFn, declarations: &BTreeMap<String, ItemStruct>) -> Result<Stage, String> {
-    let sig = function.sig;
+fn stage(function: &ItemFn, declarations: &BTreeMap<String, ItemStruct>) -> Result<Stage, String> {
+    let sig = &function.sig;
     if !documentation_only(&function.attrs)
         || !sig.generics.params.is_empty()
         || sig.generics.where_clause.is_some()
@@ -91,11 +98,11 @@ fn stage(function: ItemFn, declarations: &BTreeMap<String, ItemStruct>) -> Resul
             sig.ident
         ));
     }
-    let ReturnType::Type(_, ty) = sig.output else {
+    let ReturnType::Type(_, ty) = &sig.output else {
         return Err(format!("{}: expected an owned output", sig.ident));
     };
     let mut inputs = Vec::new();
-    for input in sig.inputs {
+    for input in &sig.inputs {
         let FnArg::Typed(parameter) = input else {
             return Err(format!(
                 "{}: methods are outside the assembly scope",
@@ -119,10 +126,125 @@ fn stage(function: ItemFn, declarations: &BTreeMap<String, ItemStruct>) -> Resul
         });
     }
     Ok(Stage {
-        name: sig.ident,
+        name: sig.ident.clone(),
         inputs,
-        output: local_type(&ty, declarations)?,
+        output: local_type(ty, declarations)?,
     })
+}
+
+fn plain_name(expr: &Expr) -> Option<&Ident> {
+    let Expr::Path(ExprPath {
+        attrs,
+        qself: None,
+        path,
+    }) = expr
+    else {
+        return None;
+    };
+    attrs.is_empty().then(|| path.get_ident()).flatten()
+}
+
+fn borrowed_field<'a>(argument: &'a Expr, owner: &Ident) -> Option<&'a Ident> {
+    let Expr::Reference(ExprReference {
+        attrs,
+        mutability: None,
+        expr,
+        ..
+    }) = argument
+    else {
+        return None;
+    };
+    let Expr::Field(ExprField {
+        attrs: field_attrs,
+        base,
+        member: Member::Named(field),
+        ..
+    }) = expr.as_ref()
+    else {
+        return None;
+    };
+    (attrs.is_empty() && field_attrs.is_empty() && plain_name(base) == Some(owner)).then_some(field)
+}
+
+fn forwards_field(
+    function: &ItemFn,
+    wrapper: &Stage,
+    stages: &[Stage],
+    input: &str,
+    providers: &BTreeMap<String, Vec<Place>>,
+) -> bool {
+    if !matches!(
+        providers.get(input).map(Vec::as_slice),
+        Some([Place::Input])
+    ) {
+        return false;
+    }
+    let [
+        Stmt::Expr(
+            Expr::Call(ExprCall {
+                attrs, func, args, ..
+            }),
+            None,
+        ),
+    ] = function.block.stmts.as_slice()
+    else {
+        return false;
+    };
+    let Some(name) = plain_name(func) else {
+        return false;
+    };
+    let Some(delegate) = stages.iter().find(|stage| &stage.name == name) else {
+        return false;
+    };
+    if !attrs.is_empty()
+        || wrapper.output != delegate.output
+        || args.len() != wrapper.inputs.len()
+        || args.len() != delegate.inputs.len()
+    {
+        return false;
+    }
+    let mut projected = false;
+    for (((parameter, source), target), argument) in function
+        .sig
+        .inputs
+        .iter()
+        .zip(&wrapper.inputs)
+        .zip(&delegate.inputs)
+        .zip(args)
+    {
+        let FnArg::Typed(parameter) = parameter else {
+            return false;
+        };
+        let Pat::Ident(binding) = parameter.pat.as_ref() else {
+            return false;
+        };
+        if source.access != Access::Borrow
+            || target.access != Access::Borrow
+            || binding.by_ref.is_some()
+            || binding.mutability.is_some()
+            || binding.subpat.is_some()
+            || !binding.attrs.is_empty()
+        {
+            return false;
+        }
+        if plain_name(argument) == Some(&binding.ident) && source.role == target.role {
+            continue;
+        }
+        let Some(field) = borrowed_field(argument, &binding.ident) else {
+            return false;
+        };
+        if source.role != input
+            || !providers.get(&target.role).is_some_and(|places| {
+                places
+                    .iter()
+                    .any(|place| matches!(place, Place::Field(name) if name == field))
+            })
+        {
+            return false;
+        }
+        projected = true;
+    }
+    projected
 }
 
 fn resolve(
@@ -132,7 +254,7 @@ fn resolve(
 ) -> Result<Place, String> {
     match providers.get(role).map(Vec::as_slice) {
         Some([place]) => Ok(place.clone()),
-        None => Err(format!("no source for {role}")),
+        None | Some([]) => Err(format!("no source for {role}")),
         Some(places) => {
             let options = places
                 .iter()
@@ -271,7 +393,7 @@ fn assemble(source: &str, input: &str, target: &str) -> Result<TokenStream, Box<
     }
 
     let stages = functions
-        .into_iter()
+        .iter()
         .map(|function| stage(function, &declarations))
         .collect::<Result<Vec<_>, _>>()?;
     for (index, stage) in stages.iter().enumerate() {
@@ -279,6 +401,17 @@ fn assemble(source: &str, input: &str, target: &str) -> Result<TokenStream, Box<
             .entry(stage.output.clone())
             .or_default()
             .push(Place::Output(index));
+    }
+    let forwarded: BTreeSet<_> = functions
+        .iter()
+        .zip(&stages)
+        .enumerate()
+        .filter_map(|(index, (function, stage))| {
+            forwards_field(function, stage, &stages, input, &providers).then_some(index)
+        })
+        .collect();
+    for places in providers.values_mut() {
+        places.retain(|place| !matches!(place, Place::Output(index) if forwarded.contains(index)));
     }
     let result = resolve(target, &providers, &stages)?;
     let mut calls = BTreeMap::new();
