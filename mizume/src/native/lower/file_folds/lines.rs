@@ -256,6 +256,8 @@ entry:
     .unwrap();
 }
 
+const LINE_SELECTION_PLAN: &str = "{ ptr, ptr, ptr, i64, i32, ptr, i32 }";
+
 fn emit_index_probe(code: &mut Function<'_>, owner: Id, probe: &LineIndexProbe, view: &str) {
     let LineIndexProbe {
         key,
@@ -460,7 +462,7 @@ fn emit_ordinal_output(module: &mut String, id: Id, literals: [Vec<u8>; 3]) {
         ));
     }
     writeln!(module,
-        "@mizume.ordinal.plan.{id} = private constant [3 x {{ ptr, i64 }}] [{}]\n@mizume.select.plan.{id} = private constant {{ ptr, ptr, ptr, i64, i32, ptr, i32 }} {{ ptr null, ptr null, ptr null, i64 0, i32 0, ptr @mizume.ordinal.plan.{id}, i32 0 }}",
+        "@mizume.ordinal.plan.{id} = private constant [3 x {{ ptr, i64 }}] [{}]\n@mizume.select.plan.{id} = private constant {LINE_SELECTION_PLAN} {{ ptr null, ptr null, ptr null, i64 0, i32 0, ptr @mizume.ordinal.plan.{id}, i32 0 }}",
         fragments.join(", "),
     ).unwrap();
 }
@@ -684,7 +686,7 @@ skip_line:
     };
     writeln!(
         module,
-        "@mizume.select.plan.{id} = private constant {{ ptr, ptr, ptr, i64, i32, ptr, i32 }} {{ ptr @mizume.fold.{id}, ptr {finish}, ptr {replacement}, i64 {replacement_len}, i32 {}, ptr null, i32 {} }}",
+        "@mizume.select.plan.{id} = private constant {LINE_SELECTION_PLAN} {{ ptr @mizume.fold.{id}, ptr {finish}, ptr {replacement}, i64 {replacement_len}, i32 {}, ptr null, i32 {} }}",
         u8::from(range.is_some()),
         output.stdout_frame_max_bytes.unwrap_or(0),
     )

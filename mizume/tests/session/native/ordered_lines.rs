@@ -500,22 +500,23 @@ fn a_paired_append_can_recover_from_late_rejection_without_leaking_rows() {
     }
     nodes.get_mut("31").unwrap()["max_buffer_bytes"] = json!(512);
     nodes.get_mut("31").unwrap()["output"] = json!({
-        "artifact":80,"max_bytes":65536,"keep_left":70,"keep_right":71,"ensure_lf":true
+        "artifact":200,"max_bytes":65536,"keep_left":70,"keep_right":71,"ensure_lf":true
     });
-    nodes.get_mut("40").unwrap()["params"] = json!([1, 2]);
-    nodes.get_mut("40").unwrap()["result"] = json!(95);
-    nodes.get_mut("39").unwrap()["statements"] = json!([80]);
+    nodes.get_mut("40").unwrap()["name"] = json!("reconcile_rows");
+    nodes.get_mut("40").unwrap()["params"] = json!([1, 2, 200]);
+    nodes.get_mut("40").unwrap()["result"] = json!(89);
+    nodes.get_mut("39").unwrap()["statements"] = json!([15, 72]);
     nodes.extend(json!({
         "70":{"kind":"read","binding":11},
         "71":{"kind":"read","binding":12},
         "72":{"kind":"discard","value":31},
-        "76":{"kind":"command_line","entry":40,"output":3,"help":"Usage: reconcile LEFT RIGHT OUTPUT"},
+        "76":{"kind":"command_line","entry":204,"output":3,"help":"Usage: reconcile LEFT RIGHT REPAIR OUTPUT"},
         "77":{"kind":"requirement","statement":"Publish only a complete staged reconciliation report",
-            "targets":[40],"retained":true,"publish_output_on_success":{
-                "destination":3,"protect_inputs":[1,2],"regular_destination":true
+            "targets":[204],"retained":true,"publish_output_on_success":{
+                "destination":3,"protect_inputs":[201,202,203],"regular_destination":true
             }},
         "80":{"kind":"with_artifact","max_bytes":65536,"build":81,"extent":82,"body":83,"status":84,"on_failure":85},
-        "81":{"kind":"block","statements":[15,87,72,91]},
+        "81":{"kind":"block","statements":[87,205,91]},
         "82":{"kind":"parameter","name":"length","ty":"size"},
         "83":{"kind":"block","statements":[86]},
         "84":{"kind":"parameter","name":"failure","ty":"i32"},
@@ -526,16 +527,35 @@ fn a_paired_append_can_recover_from_late_rejection_without_leaking_rows() {
         "89":{"kind":"read","binding":15},
         "90":{"kind":"i32","value":0},
         "91":{"kind":"if","condition":92,"then_block":93,"else_block":94},
-        "92":{"kind":"binary","op":"equal","left":89,"right":90},
+        "92":{"kind":"binary","op":"equal","left":206,"right":90},
         "93":{"kind":"block","statements":[]},
         "94":{"kind":"block","statements":[96]},
         "95":{"kind":"i32","value":0},
-        "96":{"kind":"append_artifact","artifact":80,"view":97},
-        "97":{"kind":"byte_view_literal","bytes":b"Input refused\n"},
+        "96":{"kind":"discard","value":207},
         "98":{"kind":"requirement","statement":"A complete pair appends after the report header",
-            "targets":[40],"retained":true,"argv":["left","right","report"],"exit_code":0,
-            "files":{"setup":{"left":"1\n","right":"2\n"},"expect":{"report":"Report\n1\n2\n"}}}
+            "targets":[204],"retained":true,"argv":["left","right","repair","report"],"exit_code":0,
+            "files":{"setup":{"left":"1\n","right":"2\n","repair":"7\n"},"expect":{"report":"Report\n1\n2\n"}}}
     }).as_object().unwrap().clone());
+    nodes.extend(json!({
+        "200":{"kind":"parameter","name":"output","ty":"artifact_output"},
+        "201":{"kind":"parameter","name":"left_path","ty":"path"},
+        "202":{"kind":"parameter","name":"right_path","ty":"path"},
+        "203":{"kind":"parameter","name":"repair","ty":"path"},
+        "204":{"kind":"function","name":"assemble_report","params":[201,202,203],"body":214,"result":95,"returns":"i32"},
+        "205":{"kind":"let","name":"first_status","ty":"i32","value":208},
+        "206":{"kind":"read","binding":205},
+        "207":{"kind":"call","function":40,"args":[209,210,211]},
+        "208":{"kind":"call","function":40,"args":[212,213,215]},
+        "209":{"kind":"read","binding":203},
+        "210":{"kind":"read","binding":203},
+        "211":{"kind":"artifact_borrow","artifact":80,"writable":true},
+        "212":{"kind":"read","binding":201},
+        "213":{"kind":"read","binding":202},
+        "214":{"kind":"block","statements":[80]},
+        "215":{"kind":"artifact_borrow","artifact":80,"writable":true},
+        "216":{"kind":"module","name":"reconciliation","functions":[40],"exports":[40]}
+    }).as_object().unwrap().clone());
+    component["entry"] = json!(204);
     fs::write(
         root.join("report.component.json"),
         serde_json::to_vec(&component).unwrap(),
@@ -543,27 +563,60 @@ fn a_paired_append_can_recover_from_late_rejection_without_leaking_rows() {
     .unwrap();
     let mut session = Session::open_as("mcp", &root.join("project.spg.json"));
     initialize(&mut session, "2025-11-25");
+    component["nodes"]["31"]["output"]["artifact"] = json!(1);
+    fs::write(
+        root.join("invalid.component.json"),
+        serde_json::to_vec(&component).unwrap(),
+    )
+    .unwrap();
+    let (failed, rejection) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,
+        "edits":[{"op":"assemble_component","component":"invalid.component.json"}]}),
+    );
+    assert!(
+        failed
+            && rejection["diagnostics"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|diagnostic| diagnostic["code"] == "invalid_artifact_writer"),
+        "{rejection}"
+    );
     let (failed, result) = tool(
         &mut session,
         "deliver",
         json!({"revision":0,"output":"reconcile",
-        "edits":[{"op":"assemble_component","component":"report.component.json"}]}),
+        "edits":[{"op":"assemble_component","component":"report.component.json","symbols":[31]}]}),
     );
     assert!(!failed, "{result}");
+    let fold = result["refactorings"][0]["assembled_component"]["symbols"]["31"].clone();
+    let (failed, observed) = tool(
+        &mut session,
+        "overview",
+        json!({"names":["reconcile_rows"],
+        "module":"reconciliation","include_file_effects":true}),
+    );
+    assert!(!failed, "{observed}");
+    let effects = &observed["roots"][0]["file_effects"];
+    assert_eq!(effects["artifact_write"]["operation"], fold, "{observed}");
+    assert!(effects["write"].is_null() && effects["candidate_write"].is_null());
     session.close();
 
     let range = (0..6000).map(|n| format!("{n}\n")).collect::<String>();
     let run = |right: &str| {
         fs::write(root.join("left"), &range).unwrap();
         fs::write(root.join("right"), right).unwrap();
+        fs::write(root.join("repair"), b"7\n").unwrap();
         let result = Command::new(root.join("reconcile"))
             .current_dir(root)
-            .args(["left", "right", "report"])
+            .args(["left", "right", "repair", "report"])
             .output()
             .unwrap();
         assert!(result.status.success(), "{result:?}");
         fs::read_to_string(root.join("report")).unwrap()
     };
     assert_eq!(run("6000\n"), format!("Report\n{range}6000\n"));
-    assert_eq!(run("6000\n5999\n"), "Report\nInput refused\n");
+    assert_eq!(run("6000\n5999\n"), "Report\n7\n7\n");
 }
