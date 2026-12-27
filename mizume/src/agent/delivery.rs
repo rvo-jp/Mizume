@@ -479,8 +479,12 @@ impl ReleaseProduct {
 
 impl CommittedRelease {
     fn publish_receipt(&self, policy: Option<&PolicyFile>, response: &mut Value) -> bool {
+        self.describe_publication(self.publish(policy), response)
+    }
+
+    fn describe_publication(&self, placement: Outcome<()>, response: &mut Value) -> bool {
         let product = self.product();
-        if let Err(diagnostics) = self.publish(policy) {
+        if let Err(diagnostics) = placement {
             response["artifact"] =
                 json!({"status":"failed","output":product.output(),"diagnostics":diagnostics});
             return false;

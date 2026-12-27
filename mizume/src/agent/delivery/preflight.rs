@@ -120,7 +120,12 @@ impl RetainedPreflight {
         let Phase::PendingPublication(saved) = &pending.phase else {
             unreachable!("verification was already committed")
         };
-        let mut response = pending.preview.clone();
+        let placement = saved.publish(Some(&pending.policy));
+        let mut response = if placement.is_ok() {
+            std::mem::take(&mut pending.preview)
+        } else {
+            pending.preview.clone()
+        };
         let receipt = response
             .as_object_mut()
             .expect("preflight receipt is an object");
