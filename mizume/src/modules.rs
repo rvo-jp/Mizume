@@ -50,7 +50,7 @@ pub(crate) fn update(
 
 fn read_snapshot(store: &Store, pin: &ModuleSnapshot, name: &str) -> Outcome<Graph> {
     let path = store
-        .neighbor_file(&pin.snapshot, ".spg.json")
+        .neighbor_snapshot(&pin.snapshot)
         .map_err(|error| failure("invalid_module_snapshot", None, error.to_string()))?;
     if !is_sha256(&pin.sha256) || store.path() == path {
         return Err(failure(

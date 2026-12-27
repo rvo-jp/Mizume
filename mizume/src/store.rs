@@ -14,6 +14,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+const SNAPSHOT_SUFFIX: &str = ".spg.json";
+
 pub struct Store {
     path: PathBuf,
     lease: Option<File>,
@@ -116,6 +118,10 @@ impl Store {
 
     pub fn directory(&self) -> &Path {
         parent(&self.path)
+    }
+
+    pub(crate) fn neighbor_snapshot(&self, name: &str) -> io::Result<PathBuf> {
+        self.neighbor_file(name, SNAPSHOT_SUFFIX)
     }
 
     pub(crate) fn neighbor_file(&self, name: &str, suffix: &str) -> io::Result<PathBuf> {
@@ -313,7 +319,7 @@ pub fn parent(path: &Path) -> &Path {
 pub(crate) fn snapshot_name(path: &Path) -> Option<&std::ffi::OsStr> {
     path.file_name().filter(|name| {
         name.to_str()
-            .is_some_and(|s| s.ends_with(".spg.json") && s != ".spg.json")
+            .is_some_and(|s| s.ends_with(SNAPSHOT_SUFFIX) && s != SNAPSHOT_SUFFIX)
     })
 }
 

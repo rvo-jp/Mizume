@@ -1426,7 +1426,7 @@ impl Kernel {
     fn neighbor_snapshot(&self, name: &str, invalid_code: &'static str) -> Outcome<Graph> {
         let path = self
             .store
-            .neighbor_file(name, ".spg.json")
+            .neighbor_snapshot(name)
             .map_err(|error| failure(invalid_code, None, error.to_string()))?;
         load_snapshot(&path).map_err(|error| failure("load_failed", None, error.to_string()))
     }
