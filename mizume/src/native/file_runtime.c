@@ -51,20 +51,35 @@ struct publication_inputs {
 #endif
 };
 
+enum deferred_payload_kind {
+    deferred_empty,
+    deferred_staged_file,
+    deferred_saved_prefix,
+    deferred_saved_bytes
+};
+
+struct deferred_payload {
+    enum deferred_payload_kind kind;
+    union {
+        char *file;
+        struct {
+            const struct bytes *buffer;
+            size_t length;
+        } prefix;
+        struct bytes bytes;
+    };
+};
+
 /* The compiler allows holding a buffer prefix when writable views are absent. */
 static struct {
     const char *path;
-    char *staged_file;
+    struct deferred_payload payload;
     FILE *candidate;
     uint64_t candidate_size;
     int require_candidate;
     int send_stdout;
     struct publication_inputs inputs;
-    const struct bytes *held;
-    size_t saved_length;
-    struct bytes owned;
     int can_hold;
-    int has_saved_bytes;
 #ifdef MIZUME_CHECK_OUTPUT_PATHS
     const char *protected_inputs[MIZUME_PROTECTED_INPUT_LIMIT];
     size_t protected_count;
@@ -86,17 +101,31 @@ static int finish_named_output(char *temporary, const char *destination) {
 }
 
 static int finish_deferred_file(const char *destination) {
-    char *temporary = deferred_output.staged_file;
-    deferred_output.staged_file = NULL;
+    if (deferred_output.payload.kind != deferred_staged_file) {
+        return 0;
+    }
+    char *temporary = deferred_output.payload.file;
+    deferred_output.payload = (struct deferred_payload){0};
     return finish_named_output(temporary, destination);
 }
 
-static void discard_saved_bytes(void) {
-    free(deferred_output.owned.data);
-    deferred_output.owned = (struct bytes){0};
-    deferred_output.held = NULL;
-    deferred_output.saved_length = 0;
-    deferred_output.has_saved_bytes = 0;
+static int holds_saved_prefix(const struct bytes *buffer) {
+    return deferred_output.payload.kind == deferred_saved_prefix &&
+           deferred_output.payload.prefix.buffer == buffer;
+}
+
+static int has_saved_bytes(void) {
+    return deferred_output.payload.kind == deferred_saved_prefix ||
+           deferred_output.payload.kind == deferred_saved_bytes;
+}
+
+static void discard_deferred_payload(void) {
+    if (deferred_output.payload.kind == deferred_saved_bytes) {
+        free(deferred_output.payload.bytes.data);
+    } else {
+        finish_deferred_file(NULL);
+    }
+    deferred_output.payload = (struct deferred_payload){0};
 #ifdef MIZUME_CHECK_OUTPUT_PATHS
     deferred_output.protected_count = 0;
     deferred_output.regular_destination = 0;
@@ -510,9 +539,10 @@ static int finish_output(struct output_transaction *output, int status) {
     }
     if (status == 0 && deferred_output.path != NULL) {
         /* Keep the latest successful write and its checks until publication. */
-        finish_deferred_file(NULL);
-        discard_saved_bytes();
-        deferred_output.staged_file = output->temporary;
+        discard_deferred_payload();
+        deferred_output.payload = (struct deferred_payload){
+            .kind = deferred_staged_file, .file = output->temporary
+        };
 #ifdef MIZUME_CHECK_OUTPUT_PATHS
         retain_output_checks(output->protected_inputs, output->protected_count,
                              output->regular_destination);
@@ -539,9 +569,9 @@ void mizume_bytes_drop(struct bytes *buffer) {
     if (buffer == NULL) {
         return;
     }
-    if (buffer == deferred_output.held) {
-        deferred_output.held = NULL;
-        const size_t length = deferred_output.saved_length;
+    if (holds_saved_prefix(buffer)) {
+        const size_t length = deferred_output.payload.prefix.length;
+        struct bytes saved = {0};
         if (length != 0) {
             // Growth after the save can leave much more capacity than the saved prefix needs.
             if (buffer->capacity > initial_capacity && length <= buffer->capacity / 2) {
@@ -551,9 +581,12 @@ void mizume_bytes_drop(struct bytes *buffer) {
                     buffer->capacity = length;
                 }
             }
-            deferred_output.owned = (struct bytes){buffer->data, length, buffer->capacity};
+            saved = (struct bytes){buffer->data, length, buffer->capacity};
             buffer->data = NULL;
         }
+        deferred_output.payload = (struct deferred_payload){
+            .kind = deferred_saved_bytes, .bytes = saved
+        };
     }
     free(buffer->data);
     free(buffer);
@@ -589,12 +622,16 @@ static int extend(struct bytes *buffer, const void *data, size_t count) {
 }
 
 static void copy_saved_bytes(const struct bytes *buffer, size_t length) {
-    deferred_output.owned.len = 0;
-    const int status = extend(&deferred_output.owned, buffer->data, length);
+    struct bytes saved = deferred_output.payload.kind == deferred_saved_bytes
+        ? deferred_output.payload.bytes : (struct bytes){0};
+    saved.len = 0;
+    const int status = extend(&saved, buffer->data, length);
     if (status != 0) {
         mizume_abort(status);
     }
-    deferred_output.held = NULL;
+    deferred_output.payload = (struct deferred_payload){
+        .kind = deferred_saved_bytes, .bytes = saved
+    };
 }
 
 static int duplicate_private(int fd) {
@@ -1183,7 +1220,7 @@ void mizume_relative_range_close(int fd, struct read_budget *budget, uint64_t le
 struct bytes *mizume_bytes_relative(struct bytes *buffer, const struct directory_input *directory,
                                     struct read_budget *budget, const unsigned char *name, size_t name_length,
                                     size_t length, int32_t *status) {
-    if (buffer == NULL || buffer == deferred_output.held) {
+    if (buffer == NULL || holds_saved_prefix(buffer)) {
         buffer = mizume_bytes_new(buffer, NULL, NULL, NULL);
     }
     buffer->len = 0;
@@ -3133,9 +3170,9 @@ void mizume_bytes_truncate(struct bytes *buffer, uint64_t length) {
     if (length > buffer->len) {
         mizume_abort(bad_data);
     }
-    if (buffer == deferred_output.held && length < deferred_output.saved_length) {
+    if (holds_saved_prefix(buffer) && length < deferred_output.payload.prefix.length) {
         // Appends after a truncation can overwrite the saved prefix.
-        copy_saved_bytes(buffer, deferred_output.saved_length);
+        copy_saved_bytes(buffer, deferred_output.payload.prefix.length);
     }
     buffer->len = (size_t)length;
 }
@@ -3357,12 +3394,12 @@ void mizume_output_begin(const char *path, int32_t can_hold, const char **inputs
 }
 
 static struct bytes saved_output_bytes(void) {
-    if (deferred_output.held == NULL) {
-        return deferred_output.owned;
+    if (deferred_output.payload.kind == deferred_saved_prefix) {
+        struct bytes result = *deferred_output.payload.prefix.buffer;
+        result.len = deferred_output.payload.prefix.length;
+        return result;
     }
-    struct bytes result = *deferred_output.held;
-    result.len = deferred_output.saved_length;
-    return result;
+    return deferred_output.payload.bytes;
 }
 
 static void materialize_spool(void) {
@@ -3426,8 +3463,8 @@ const char *mizume_output_candidate(struct read_budget *budget, uint64_t *remain
         materialize_spool();
         deferred_output.require_candidate = 0;
     }
-    if (deferred_output.staged_file == NULL) {
-        if (!deferred_output.has_saved_bytes) {
+    if (deferred_output.payload.kind != deferred_staged_file) {
+        if (!has_saved_bytes()) {
             report_bad_data("{\"error\":\"output_candidate_missing\"}\n");
         }
         struct output_transaction output;
@@ -3446,12 +3483,12 @@ const char *mizume_output_candidate(struct read_budget *budget, uint64_t *remain
     if (budget != NULL) {
         candidate_read_budget(budget, remaining, limit, shared);
     }
-    return deferred_output.staged_file;
+    return deferred_output.payload.file;
 }
 
 static void publish_artifact_stdout(void) {
     FILE *candidate = deferred_output.candidate;
-    if (candidate == NULL && !deferred_output.has_saved_bytes) {
+    if (candidate == NULL && !has_saved_bytes()) {
         report_bad_data("{\"error\":\"output_candidate_missing\"}\n");
     }
     if (!stdout_is_writable()) {
@@ -3478,7 +3515,7 @@ static void publish_artifact_stdout(void) {
         const struct bytes result = saved_output_bytes();
         require_published(write_output(STDOUT_FILENO, result.data, result.len));
     }
-    discard_saved_bytes();
+    discard_deferred_payload();
 }
 
 void mizume_output_finish(int32_t status, int32_t regular_destination) {
@@ -3512,7 +3549,7 @@ void mizume_output_finish(int32_t status, int32_t regular_destination) {
     protected_inputs = merged_inputs;
     regular_destination |= deferred_output.regular_destination;
 #endif
-    if (deferred_output.staged_file != NULL) {
+    if (deferred_output.payload.kind == deferred_staged_file) {
         int checked = 0;
 #ifdef MIZUME_CHECK_OUTPUT_PATHS
         if (destination != NULL && (input_count != 0 || regular_destination)) {
@@ -3522,11 +3559,11 @@ void mizume_output_finish(int32_t status, int32_t regular_destination) {
 #endif
         const int published = finish_deferred_file(checked == 0 ? destination : NULL);
         require_published(checked == 0 ? published : checked);
-    } else if (destination != NULL && deferred_output.has_saved_bytes) {
+    } else if (destination != NULL && has_saved_bytes()) {
         const struct bytes result = saved_output_bytes();
         replace_file(&result, destination, protected_inputs, input_count, regular_destination);
     }
-    discard_saved_bytes();
+    discard_deferred_payload();
 }
 
 static void save_bytes(const struct bytes *buffer, const char *path,
@@ -3539,12 +3576,14 @@ static void save_bytes(const struct bytes *buffer, const char *path,
     if (deferred_output.path != path) {
         mizume_abort(bad_data);
     }
-    finish_deferred_file(NULL);
     if (deferred_output.can_hold) {
-        discard_saved_bytes();
-        deferred_output.held = buffer;
-        deferred_output.saved_length = buffer->len;
+        discard_deferred_payload();
+        deferred_output.payload = (struct deferred_payload){
+            .kind = deferred_saved_prefix,
+            .prefix = {.buffer = buffer, .length = buffer->len}
+        };
     } else {
+        finish_deferred_file(NULL);
         copy_saved_bytes(buffer, buffer->len);
     }
 #ifdef MIZUME_CHECK_OUTPUT_PATHS
@@ -3552,7 +3591,6 @@ static void save_bytes(const struct bytes *buffer, const char *path,
     // can be local to a function that returns before the file is published.
     retain_output_checks(protected_inputs, protected_count, regular_destination);
 #endif
-    deferred_output.has_saved_bytes = 1;
 }
 
 void mizume_bytes_save(const struct bytes *buffer, const char *path) {
