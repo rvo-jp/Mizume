@@ -19,7 +19,10 @@ use crate::{
     digest::is_sha256,
     history::COMMIT_ID_PATTERN,
     identity::{AllocationMode, Tag},
-    kernel::{EditChecks, Kernel, Outcome, ReleaseBuild, ReleaseChecks, ReleaseProduct, failure},
+    kernel::{
+        CommittedRelease, EditChecks, Kernel, Outcome, ReleaseBuild, ReleaseChecks, ReleaseProduct,
+        failure,
+    },
     model::{BYTE_LIMIT, Id},
     native,
     refactor::PublicMigration,

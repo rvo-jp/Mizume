@@ -132,10 +132,7 @@ impl RetainedPreflight {
         receipt.remove("candidate_revision");
         receipt.remove("retained_preflight");
         response["revision"] = json!(saved.revision());
-        if !saved
-            .product()
-            .describe_publication(publication, &mut response)
-        {
+        if !saved.describe_publication(placement, &mut response) {
             let receipt = response
                 .as_object_mut()
                 .expect("preflight receipt is an object");
