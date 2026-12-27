@@ -144,9 +144,7 @@ MCP またはシェルの `apply`・`deliver` で唯一の編集が `introduce_v
 
 新しい契約の対象は、型がそろった公開関数の空の本体と戻り値の Hole でも保存できる。`check` は該当する `pending_delegations` に要求・公開関数・Hole の ID を返し、`verify` では保留中の契約を `structural` に含めない。Hole に到達するネイティブビルドは `unfilled_hole` を返す。両立しない契約は `conflicting_delegation_requirements`、満たした契約を同じ規則のまま Hole に戻す変更は `delegation_reopened` で拒否する。
 
-作業版または MCP の `apply` の編集に `{"op":"implement_delegation","requirement":23}` を渡すと、Kernel がその要求にある保留中のラッパーを作る。公開関数・仮引数・戻り値ノードの ID を維持し、委譲先の呼び出しと転送引数、指定された既定値または結果変換を組み立てる。応答の `implemented_wrappers` は作った件数。MCP では `verify:true` を指定して保存済みの実行条件も確定前に検査できる。
-
-フィールドを選ぶ委譲契約には `inherit_examples:true` を指定できる。Kernel は委譲先の保持例のうち、そのフィールドの期待値が保存され、依存の差し替えを使わない例を選ぶ。各公開入口へ、出力バッファの観測を含む入力と、そのフィールドの期待値を移す。同じ入口・入力・期待値の組は一件にまとめ、追加件数を `inherited_examples` に返す。すでに実装した入口にも、後から追加した条件を同じ操作で引き継げる。C 公開宣言を対象にした例は、`verify:true` または `deliver` でその C 入口から検証する。
+[確定した委譲契約からラッパーを作る](COMPLETION.md#委譲契約から公開ラッパーを作る)。
 
 `verify` の `structural` は確定版で成立する委譲要求の ID。実行ファイルと関数戻り値のネイティブ試験はそれぞれ `checks` と `function_checks` に現れる。委譲契約だけを持つライブラリにも使える。要件が変わったときは `set_requirement_retained` で保護を解除し、同じトランザクションで契約と実装を改訂して再度保護できる。
 

@@ -3,6 +3,14 @@
 
 確定済みの契約や保存した観測を使って、未決定の式や呼び出し先を補完する。保持する条件の意味は [公開関数の結果を制約する](RESULT_CONTRACTS.md) を参照。
 
+## 委譲契約から公開ラッパーを作る
+
+作業版または MCP の `apply` の編集に `{"op":"implement_delegation","requirement":23}` を渡すと、Kernel がその要求にある保留中のラッパーを作る。公開関数・仮引数・戻り値ノードの ID を維持し、委譲先の呼び出しと転送引数、指定された既定値または結果変換を組み立てる。応答の `implemented_wrappers` は作った件数。MCP では `verify:true` を指定して保存済みの実行条件も確定前に検査できる。
+
+フィールドを選ぶ委譲契約には `inherit_examples:true` を指定できる。Kernel は委譲先の保持例のうち、そのフィールドの期待値が保存され、依存の差し替えを使わない例を選ぶ。各公開入口へ、出力バッファの観測を含む入力と、そのフィールドの期待値を移す。同じ入口・入力・期待値の組は一件にまとめ、追加件数を `inherited_examples` に返す。すでに実装した入口にも、後から追加した条件を同じ操作で引き継げる。C 公開宣言を対象にした例は、`verify:true` または `deliver` でその C 入口から検証する。
+
+保留状態と検証の意味は [後続リビジョンでの委譲契約](EDITING.md#後続リビジョンでの委譲契約) を参照。
+
 ## 固定した等式から戻り式を作る
 
 `{"op":"complete_pinned_result","requirement":48}` は、固定済みの事後条件から公開関数の結果 Hole を埋める。条件は、観測する戻り値と、観測する入力だけを渡した純粋で停止する計算への呼び出しを比較する等式。要求に記録した束縛から、Kernel が元の引数やレコードの項目を読み、既存の計算を呼ぶ式を組み立てる。計算の本体はその関数で管理する。
@@ -85,6 +93,6 @@ Kernel は候補の演算と分岐を保ちながら、承認版と結果が異�
 
 Kernel は保持例の入力からフラグを除いて候補をネイティブ実行し、真と偽でそれぞれ一つに絞る。候補の組み合わせを一つずつ実行せず、同じ候補関数の同じ引数は結果を共有する。採用した呼び出しと分岐を構造として生成し、たどり着く場合にだけその呼び出しを実行する。元の関数、仮引数、Hole の ID を維持し、全保存例に合格したとき `completed_dispatch` と検証した件数または ID を返す。MCP では単独の編集として使う。
 
-`retain_delegation` に要求文を指定すると、フラグと両方の委譲先を保持契約として保存し、`completed_dispatch.delegation_requirement` に ID を返す。後の変更では、指定したフラグで分岐し、残りの引数を順に渡して、その枝の指定先を一度呼んだ結果を返すことを静的に検査する。委譲先を事前に指定する場合は、対象の Hole と `delegation:{"flag":51,"when_false":40,"when_true":41}` を保存し、`implement_delegation` を使う。
+`retain_delegation` に要求文を指定すると、フラグと両方の委譲先を保持契約として保存し、`completed_dispatch.delegation_requirement` に ID を返す。後の変更では、指定したフラグで分岐し、残りの引数を順に渡して、その枝の指定先を一度呼んだ結果を返すことを静的に検査する。委譲先を事前に指定する場合は、対象の Hole と `delegation:{"flag":51,"when_false":40,"when_true":41}` を保存し、[`implement_delegation`](#委譲契約から公開ラッパーを作る) を使う。
 
 候補が複数残った値について、反対のフラグ値の保存入力で候補が異なる場合は、`ambiguous_dispatch` に `from_requirement`、`flag_position`、設定する `flag_value`、候補の戻り値を提示する。その入力に望む結果は要求者が決め、`derive_example` で保存できる。候補の中に検査し切れないものがある場合は `dispatch_inconclusive` を返して確定を見送る。 [XXH32 の再現](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/benchmarks/API_MIGRATION.md#保存例から二つの分岐を完成させる)

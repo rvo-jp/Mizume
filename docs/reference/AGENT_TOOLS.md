@@ -93,9 +93,9 @@ C の利用側から調べる場合は `view:"public_c_api"` を使う。`names`
 
 | 編集したいこと | 操作 |
 | --- | --- |
-| 新しく挿入した関数を同じトランザクションで公開する | [`export_function`](MODULES.md#モジュールへ公開関数を加える) |
+| モジュールの関数を公開する。挿入と同時に指定できる | [`export_function`](MODULES.md#モジュールへ公開関数を加える) |
 | 既存の公開入口を残して呼び出しを移す | [`introduce_variant`](EDITING.md#公開関数の互換性を保つ引数化)・[`pack_parameters`](EDITING.md#連続する引数をレコードにまとめる) |
-| 既存の呼び出し全体に引数の定数条件を課す | [`apply.call_policy`](EDITING.md#呼び出し時の引数条件) |
+| 既存の呼び出し全体に引数の定数条件を課す | `overview.names` で関数 ID を確認し、[`apply.call_policy`](EDITING.md#呼び出し時の引数条件) を指定する |
 | 移行後に旧入口の利用を制限し、違反を修復する | [`forbid_calls`・`enforce_call_scope`](EDITING.md#モジュール内の旧関数の直接呼び出しを制限する)・[`enforce_call_contracts`](EDITING.md#保持した呼び出し条件をまとめて修復する) |
 
 リビジョンが分かる場合、名前と値を受け付ける操作では操作前の対象 ID の照会を省ける。 [名前と値で指定する移行](EDITING.md#公開関数の互換性を保つ引数化)
