@@ -715,6 +715,8 @@ pub struct Analysis {
     #[serde(skip)]
     output_commit: Option<CheckedPublication>,
     #[serde(skip)]
+    entry_types: Option<Vec<Type>>,
+    #[serde(skip)]
     json_types: BTreeMap<Id, Type>,
     #[serde(skip)]
     artifact_outcomes: BTreeMap<Id, ArtifactOutcome>,
@@ -1027,7 +1029,6 @@ pub struct Buildable<'a> {
     graph: &'a Graph,
     analysis: Arc<Analysis>,
     entry: Id,
-    entry_types: Vec<Type>,
     reachable: BTreeSet<Id>,
     imports: BTreeSet<Id>,
     max_fold_buffer_bytes: Option<u32>,
@@ -1063,8 +1064,15 @@ impl<'a> Buildable<'a> {
     ) -> Result<Self, Vec<Diagnostic>> {
         let reachable = graph
             .entry
-            .filter(|_| diagnostics.is_empty())
-            .map(|entry| executable_nodes(graph, entry));
+            .zip(analysis.as_deref())
+            .map(|(entry, checked)| {
+                let verifier = checked
+                    .output_commit
+                    .as_ref()
+                    .and_then(|output| output.verification.as_ref())
+                    .map(|verifier| verifier.function);
+                executable_closure(graph, entry, verifier)
+            });
         diagnostics.extend(
             holes
                 .iter()
@@ -1105,11 +1113,9 @@ impl<'a> Buildable<'a> {
             }
             imports.insert(import);
         }
-        let entry_types = entry_types(graph, entry).expect("validated entry");
         Ok(Self {
             graph,
             entry,
-            entry_types,
             reachable,
             imports,
             max_fold_buffer_bytes: None,
@@ -1148,7 +1154,10 @@ impl<'a> Buildable<'a> {
     }
 
     pub fn entry_types(&self) -> &[Type] {
-        &self.entry_types
+        self.analysis
+            .entry_types
+            .as_deref()
+            .expect("validated entry")
     }
 
     pub(crate) fn with_fold_buffer_cap(mut self, cap: Option<u32>) -> Self {
@@ -1170,16 +1179,20 @@ impl<'a> Buildable<'a> {
 }
 
 pub(crate) fn executable_nodes(graph: &Graph, entry: Id) -> BTreeSet<Id> {
+    let verifier = graph
+        .entry_publication()
+        .and_then(|(_, output)| output.verify_candidate)
+        .map(|verifier| verifier.function);
+    executable_closure(graph, entry, verifier)
+}
+
+fn executable_closure(graph: &Graph, entry: Id, verifier: Option<Id>) -> BTreeSet<Id> {
     let mut seen = BTreeSet::new();
     let mut pending = vec![entry];
     if let Some(command) = graph.command_line() {
         pending.extend(command.parsers.iter().map(|parser| parser.function));
     }
-    if let Some((_, output)) = graph.entry_publication()
-        && let Some(verify) = output.verify_candidate
-    {
-        pending.push(verify.function);
-    }
+    pending.extend(verifier);
     while let Some(id) = pending.pop() {
         if seen.insert(id)
             && let Some(node) = graph.nodes.get(&id)
@@ -2358,6 +2371,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             analysis.error("detached_node", id, "node is not contained by a function");
         }
     }
+    analysis.entry_types = entry_types;
 }
 
 fn immediate_view(parent: &Node, child: Id) -> bool {

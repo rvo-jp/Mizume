@@ -70,7 +70,6 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
     }
     let choice = command_line.and_then(|cli| cli.choice);
     let selector = choice.map(|choice| emit_selector(ir, graph, choice));
-    let params: Vec<_> = interface.params.iter().copied().chain(output).collect();
     let argv_positions: BTreeMap<_, _> = interface.positionals().zip(1..).collect();
     let read_limits = ReadBudgets::from_graph(program.graph());
     writeln!(ir, "define i32 @main(i32 %argc, ptr %argv) {{\nentry:").unwrap();
@@ -112,7 +111,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
         ).unwrap();
     }
     let mut operands = Vec::new();
-    for (index, &ty) in types.iter().enumerate() {
+    for (index, (&ty, parameter)) in types.iter().zip(interface.decoded_parameters()).enumerate() {
         let llvm_ty = llvm_type(ty);
         let next = if index + 1 == types.len() {
             String::from("invoke")
@@ -120,7 +119,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
             format!("read_{}", index + 1)
         };
         writeln!(ir, "read_{index}:").unwrap();
-        if choice.is_some_and(|choice| choice.parameter() == params[index]) {
+        if choice.is_some_and(|choice| choice.parameter() == parameter) {
             operands.push(if ty == Type::Bool {
                 "i1 %selection".into()
             } else {
@@ -129,12 +128,12 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
             writeln!(ir, "  br label %{next}").unwrap();
             continue;
         }
-        let argv_index = argv_positions[&params[index]];
+        let argv_index = argv_positions[&parameter];
         writeln!(
             ir,
             "  %slot_{index} = getelementptr ptr, ptr %argv, i64 {argv_index}\n  %text_{index} = load ptr, ptr %slot_{index}"
         ).unwrap();
-        let selected = command_line.and_then(|cli| cli.parser(params[index]));
+        let selected = command_line.and_then(|cli| cli.parser(parameter));
         if let Some(selected) = selected {
             emit_argument_parser(ir, graph, selected, index, &next);
             operands.push(format!("{llvm_ty} %argument_{index}"));
@@ -167,7 +166,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
                 continue;
             }
             Type::Path => {
-                let budget = emit_budget(ir, index, params[index], &read_limits, shared);
+                let budget = emit_budget(ir, index, parameter, &read_limits, shared);
                 writeln!(ir,
                     "  %path_{index} = insertvalue {llvm_ty} poison, ptr %text_{index}, 0\n  %argument_{index} = insertvalue {llvm_ty} %path_{index}, ptr {budget}, 1\n  br label %{next}"
                 ).unwrap();
@@ -341,7 +340,10 @@ fn emit_returned_artifact(
     .unwrap();
     if let Some(verification) = verification {
         emit_buffer_view(ir, "%artifact", "%artifact_view");
-        let mut verify_args = vec![format!("{} %artifact_view", llvm_type(Type::ByteView))];
+        let mut verify_args = vec![format!(
+            "{} %artifact_view",
+            llvm_type(verification.candidate_type)
+        )];
         verify_args.extend(
             verification
                 .argument_slots

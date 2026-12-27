@@ -214,6 +214,12 @@ impl<'a> EntryInterface<'a> {
         self.params.contains(&id) && matches!(self.parameter(id), Some((_, Type::Path)))
     }
 
+    /// The producer's parameter order followed by any CLI-only output.
+    /// Shell position and option decoding are separate from these operand slots.
+    pub(crate) fn decoded_parameters(self) -> impl Iterator<Item = Id> + 'a {
+        self.params.iter().copied().chain(self.output())
+    }
+
     pub(crate) fn positionals(self) -> impl Iterator<Item = Id> + 'a {
         let named = self
             .command

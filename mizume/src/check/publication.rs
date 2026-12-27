@@ -143,13 +143,10 @@ pub(super) fn check_requirement(
         );
         return;
     };
-    let destination_slot = if named_output {
-        parameter_slot(entry, paths.destination)
-            .expect("a named output is an entry path parameter")
-            .0
-    } else {
-        entry.params.len()
-    };
+    let destination_slot = entry
+        .decoded_parameters()
+        .position(|id| id == paths.destination)
+        .expect("the destination is an entry parameter or CLI-only output");
     if analysis
         .output_commit
         .replace(CheckedPublication {

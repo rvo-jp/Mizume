@@ -28,7 +28,7 @@ fn a_cli_publishes_the_verified_return_value_without_passing_the_destination_to_
     let destination = session.insert(json!({"kind":"parameter","name":"destination","ty":"path"}));
     session.insert(
         json!({"kind":"command_line","entry":producer,"output":destination,
-        "positionals":[destination,expected,input],"help":"report OUTPUT EXPECTED INPUT\n"}),
+        "positionals":[expected,destination,input],"help":"report EXPECTED OUTPUT INPUT\n"}),
     );
     let candidate = session.insert(json!({"kind":"parameter","name":"candidate","ty":"byte_view"}));
     let reference = session.insert(json!({"kind":"parameter","name":"reference","ty":"byte_view"}));
@@ -70,8 +70,8 @@ fn a_cli_publishes_the_verified_return_value_without_passing_the_destination_to_
     let run_with_reference = |output: &Path, input: &str, expected: &str| {
         Command::new(&binary)
             .current_dir(temp.path())
-            .arg(output)
             .arg(expected)
+            .arg(output)
             .arg(input)
             .output()
             .unwrap()
@@ -110,7 +110,8 @@ fn a_cli_publishes_the_verified_return_value_without_passing_the_destination_to_
     assert!(!error, "{contract}");
     assert_eq!(contract["returned_output"], destination);
     assert_eq!(contract["output_stdout_on_dash"], true);
-    assert_eq!(contract["positionals"][0]["parameter"], destination);
+    assert_eq!(contract["positionals"][0]["parameter"], expected);
+    assert_eq!(contract["positionals"][1]["parameter"], destination);
     assert_eq!(
         contract["publication_verification"]["arguments"],
         json!([expected])
