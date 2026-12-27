@@ -16,7 +16,7 @@
 | 共同の条件と実行順、同時に扱う資源 | [同じ補完に課す要求](INCOMPLETE_DESIGNS.md)・[局所検証](REQUIREMENT_COMPOSITION.md)・[共有資源](RESOURCE_SCHEDULES.md)・[記憶領域の共用](STORAGE_REUSE.md) |
 | 公開まで値をどう持ち、何が読まれるか | [成果の保持](OUTCOME_VALUES.md)・[借用と寿命](BORROWED_VALUES.md)・[順序付きの逐次公開](ORDERED_PUBLICATION.md) |
 | 一緒に公開する作用と、受け手が組み合わせられる観測 | [一括公開の範囲](ATOMIC_OBSERVATIONS.md)・[作用の前後関係](EFFECT_ORDER.md)・[組み合わせで明らかになる情報](EFFECT_ORDER.md#一緒に観測できる公開を検査する)・[進行の約束](PROGRESS_CONTRACTS.md) |
-| 既存の約束を保つ編集とモジュールの差替え | [公開操作を共有する場合](MODULE_INTERFACES.md)・[独立に実装できる操作群](MODULE_DECOMPOSITION.md)・[編集の意味](PROGRAM_EDITS.md)・[集計の変更](EDITABLE_AGGREGATES.md) |
+| 既存の約束を保つ編集とモジュールの差替え | [公開操作を共有する場合](MODULE_INTERFACES.md)・[独立に実装できる操作群](MODULE_DECOMPOSITION.md)・[編集の意味](PROGRAM_EDITS.md)・[重なり合う編集グループ](EDIT_GROUPS.md)・[集計の変更](EDITABLE_AGGREGATES.md) |
 | 配送の切替と、再開時に必要な情報 | [配送形式の切替](LIVE_REVISION.md)・[保存状態](RETAINED_STATE.md)・[再開時に共有する選択](CHOICE_OBSERVATIONS.md)・[環境間の保存状態](PORTABLE_STATE.md) |
 | 過去の外部操作への責務と監査 | [確定・再送・残務](EXTERNAL_COMMITMENTS.md)・[割当ての改訂](ALLOCATION_REVISION.md)・[過去の選択の再評価](COUNTERFACTUAL_REVIEW.md)・[実際の処理の再集計](COUNTERFACTUAL_REVIEW.md#同じ処理記録を別の重みで集計する)・[後続を保つ取消し](SELECTIVE_REPAIR.md) |
 
