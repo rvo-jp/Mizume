@@ -27,7 +27,7 @@ Mizume 本体の設計判断に使う結論と、その根拠への入口。 [�
 
 - **内部の差し替え。** 有限状態の逐次モデルでは、群の外の操作が群内の後続応答を変えない場合に限り、他群の状態を読まずに各群を実装できる。例えば設定変更の影響は、変更、取得、読取りの三操作を順に行って初めて観測できる。 [独立な操作群を分ける条件](https://github.com/rvo-jp/Mizume/blob/72d67ebcfdb32ed20b262d4043e9d073c85b1f18/research/b-spg/MODULE_DECOMPOSITION.md#独立な操作群の必要十分条件)
 - **運用の根拠の引継ぎ。** 改訂後も同じ結果を保証できる範囲を、実際に取得した版と、保持した観測から導く。同じ取得結果で閾値だけを変える場合、新しい閾値が旧版の不採用値の最大値より大きく、採用値の最小値以下なら、採否を保てる。 [規則を変えても結果が保たれる範囲](https://github.com/rvo-jp/Mizume/blob/1d4fcdf43d4b6528f61690c2731be0ae079fb9ce/research/b-spg/MODULE_INTERFACES.md#新しい規則でも結果が変わらない範囲)
-- **正本に残す判断。** 枠の割当てで、合法な枠のどれかを返す約束と、以前の優先判断を再現する約束では必要な情報が異なる。限定した反復編集のモデルで、以前に決めた順序と、実際に使用中の枠について保持が必要な情報をそれぞれ導いた。 [三つの表現案が保つ能力](https://github.com/rvo-jp/Mizume/blob/63d2d092f55efe9782d5985f2a3582fce5299635/research/b-spg/PROGRAM_CONTENT.md#同じ優先順の選択を再現するためのプログラムの判断)
+- **正本に残す判断。** 枠の割当てで、合法な枠のどれかを返す約束と、以前の優先判断を再現する約束では必要な情報が異なる。限定した反復編集のモデルで、以前に決めた順序と、実際に使用中の枠について保持が必要な情報をそれぞれ導いた。 [三つの表現案が保つ能力](https://github.com/rvo-jp/Mizume/blob/63d2d092f55efe9782d5985f2a3582fce5299635/research/b-spg/PROGRAM_CONTENT.md)
 
 以前の [集計で取得時点が揃わない反例](https://github.com/rvo-jp/Mizume/blob/0d1de868e8edc07e650d4eb6d268aed1a2804576/research/b-spg/REPRESENTATION.md#利用側の検証を再利用できる改訂)、[複数の派生ビューの更新](https://github.com/rvo-jp/Mizume/blob/0d1de868e8edc07e650d4eb6d268aed1a2804576/research/b-spg/REPRESENTATION.md#複数のビューを一つの元状態へ反映する) と [順序が変わる反例](https://github.com/rvo-jp/Mizume/blob/0d1de868e8edc07e650d4eb6d268aed1a2804576/research/b-spg/EFFECT_ORDER.md#観測者の履歴を読まずに進捗番号を補正できる条件) も固定版から参照できる。
 
