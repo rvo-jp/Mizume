@@ -9,7 +9,7 @@ use crate::{
     kernel::{Outcome, failure, insert_node},
     model::same_function_slice,
     model::{Delegation, FieldValue, FileEffect, Graph, Id, Node, ReturnValue, Type},
-    native::observe_records,
+    native::{FunctionExample, observe_records},
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -279,7 +279,12 @@ fn observe_and_retain(
     }
     let examples: Vec<_> = source_examples
         .iter()
-        .map(|(example, seed)| (example.id, targets.as_slice(), example.inputs, seed))
+        .map(|(example, seed)| FunctionExample {
+            requirement: example.id,
+            target: detailed,
+            inputs: example.inputs,
+            expected: seed,
+        })
         .collect();
     let observations = observe_records(draft, &examples)?;
     let observed_examples = observations.len();

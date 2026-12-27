@@ -2,7 +2,7 @@
 use super::{Verification, returns, scalar_restoration};
 use crate::{
     diagnostic::Execution,
-    model::{BYTE_LIMIT, Graph, Id, Input, Node},
+    model::{BYTE_LIMIT, Graph, Id, Input},
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -91,39 +91,29 @@ pub(super) fn measure<'a>(
         {
             return None;
         }
-        let Node::Requirement {
-            targets,
-            inputs,
-            expected_result: Some(expected),
-            ..
-        } = &graph.nodes[&check.requirement]
-        else {
-            return None;
-        };
-        if let crate::model::ReturnValue::Record { record, fields } = expected
+        let (_, example) = returns::Example::from_requirement(
+            check.requirement,
+            &graph.nodes[&check.requirement],
+        )?;
+        if let crate::model::ReturnValue::Record { record, fields } = example.expected
             && graph.record_fields(*record)?.len() != fields.len()
         {
             return None;
         }
-        let bytes = inputs.iter().fold(0usize, |total, input| match input {
-            Input::Bytes(bytes) => total.saturating_add(bytes.len()),
-            Input::Output { output } => total.saturating_add(output.initial.len()),
-            _ => total,
-        });
+        let bytes = example
+            .inputs
+            .iter()
+            .fold(0usize, |total, input| match input {
+                Input::Bytes(bytes) => total.saturating_add(bytes.len()),
+                Input::Output { output } => total.saturating_add(output.initial.len()),
+                _ => total,
+            });
         if bytes > available_bytes {
             continue;
         }
         available_bytes -= bytes;
         let group: &mut Vec<_> = groups.entry(check.result.substitute).or_default();
-        group.push((
-            (
-                check.requirement,
-                targets.as_slice(),
-                inputs.as_slice(),
-                expected,
-            ),
-            check.result.actual.as_ref()?,
-        ));
+        group.push((example, check.result.actual.as_ref()?));
     }
     if groups.is_empty() {
         return None;
@@ -135,7 +125,8 @@ pub(super) fn measure<'a>(
         if observed.len() != group.len() {
             return None;
         }
-        for (check, ((id, _, _, _), original)) in observed.into_iter().zip(group) {
+        for (check, (example, original)) in observed.into_iter().zip(group) {
+            let id = example.requirement;
             if check.requirement != id || check.result.actual.as_ref() != Some(original) {
                 return None;
             }

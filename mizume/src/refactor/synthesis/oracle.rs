@@ -84,7 +84,6 @@ impl Oracle {
         let directory = parent(snapshot);
         native::c_interface::confirm(directory, &self.header, trial, false, [self.export])?;
         let image = directory.join(&self.file);
-        let targets = [self.export];
         let candidates = passing.len();
         let mut observations = Vec::new();
         while passing.len() > 1 {
@@ -106,10 +105,9 @@ impl Oracle {
                     .equivalent_results = equivalent;
                 return Err(diagnostics);
             };
-            let examples = [(
+            let examples = [native::FunctionExample::probe(
                 self.export,
-                targets.as_slice(),
-                witness.inputs.as_slice(),
+                &witness.inputs,
                 &placeholder,
             )];
             let checks = native::capture_approved_library(trial, &image, &self.sha256, &examples)?;

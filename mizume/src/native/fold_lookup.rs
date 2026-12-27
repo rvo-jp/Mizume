@@ -144,11 +144,10 @@ fn sample(graph: &Graph, function: Id) -> Option<Vec<i32>> {
     let states: Vec<_> = (0..OCTETS)
         .map(|state| [Input::I32(state), Input::I32(0)])
         .collect();
-    let target = [function];
     let placeholder = ReturnValue::Scalar(Literal::Integer(0));
     let examples: Vec<_> = states
         .iter()
-        .map(|state| (function, target.as_slice(), state.as_slice(), &placeholder))
+        .map(|state| returns::Example::probe(function, state, &placeholder))
         .collect();
     let observed = returns::probe_group(graph, &examples).ok()?;
     if observed.len() != states.len() {

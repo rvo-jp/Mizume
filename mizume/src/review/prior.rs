@@ -25,14 +25,19 @@ use std::{
 
 struct HistoricalExample<'a> {
     id: Id,
-    targets: &'a [Id],
+    target: Id,
     inputs: &'a [Input],
     expected: Cow<'a, ReturnValue>,
 }
 
 impl HistoricalExample<'_> {
     fn example(&self) -> FunctionExample<'_> {
-        (self.id, self.targets, self.inputs, &self.expected)
+        FunctionExample {
+            requirement: self.id,
+            target: self.target,
+            inputs: self.inputs,
+            expected: &self.expected,
+        }
     }
 }
 
@@ -57,7 +62,7 @@ impl Counterpart<'_> {
         let Evidence::Observation { observation } = &row.result.evidence else {
             return None;
         };
-        let function = example.targets[0];
+        let function = example.target;
         if !matches!(
             row.source,
             ObservationSource::PureFunction | ObservationSource::Recorded
@@ -558,7 +563,7 @@ pub(super) fn run(
         {
             let historical = HistoricalExample {
                 id,
-                targets: std::slice::from_ref(target),
+                target: *target,
                 inputs,
                 expected,
             };
@@ -603,10 +608,14 @@ pub(super) fn run(
         });
         // One unbuildable function must not obscure evidence from other targets.
         // Keep multiple inputs to the same function in one native batch.
-        if contains_unbuildable_target && group.iter().any(|example| example.1 != group[0].1) {
+        if contains_unbuildable_target
+            && group
+                .iter()
+                .any(|example| example.target != group[0].target)
+        {
             let mut by_target = BTreeMap::<_, Vec<_>>::new();
             for example in group {
-                by_target.entry(example.1[0]).or_default().push(example);
+                by_target.entry(example.target).or_default().push(example);
             }
             for examples in by_target.into_values() {
                 let result =
@@ -646,8 +655,13 @@ fn append_rows(
 ) {
     match checked {
         Ok(results) => rows.extend(results.into_iter().map(observation)),
-        Err(diagnostics) => rows.extend(examples.iter().map(|&(id, targets, _, expected)| {
-            unavailable(id, targets[0], expected.clone(), diagnostics[0].code)
+        Err(diagnostics) => rows.extend(examples.iter().map(|example| {
+            unavailable(
+                example.requirement,
+                example.target,
+                example.expected.clone(),
+                diagnostics[0].code,
+            )
         })),
     }
 }

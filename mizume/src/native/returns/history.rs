@@ -63,7 +63,12 @@ pub(crate) fn verify(
             && let [export] = targets.as_slice()
             && let Some(selected) = examples.get_mut(export)
         {
-            selected.push((id, targets, inputs, expected));
+            selected.push(Example {
+                requirement: id,
+                target: *export,
+                inputs,
+                expected,
+            });
         }
     }
     let mut receipts = Vec::new();
@@ -90,7 +95,7 @@ pub(crate) fn verify(
         }
         let distinct: BTreeSet<_> = selected
             .iter()
-            .map(|(_, _, inputs, _)| output::arguments(inputs))
+            .map(|example| output::arguments(example.inputs))
             .collect();
         let inputs = distinct.len();
         if inputs < 2 {
@@ -137,11 +142,17 @@ pub(super) fn run<'a>(
     examples: &[Example<'a>],
 ) -> Outcome<()> {
     let mut assertions = BTreeMap::<_, Vec<_>>::new();
-    for &(id, targets, inputs, expected) in examples {
+    for &Example {
+        requirement,
+        target,
+        inputs,
+        expected,
+    } in examples
+    {
         assertions
-            .entry((targets[0], output::arguments(inputs)))
+            .entry((target, output::arguments(inputs)))
             .or_default()
-            .push((id, inputs, expected));
+            .push((requirement, inputs, expected));
     }
     let mut exports = BTreeMap::<Id, Vec<_>>::new();
     for (index, (key, case)) in cases.iter().enumerate() {

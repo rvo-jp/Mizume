@@ -22,18 +22,13 @@ pub(crate) fn check_library(
     validate(&graph)?;
     let mut examples = Vec::new();
     for (&id, node) in &graph.nodes {
-        let Node::Requirement {
-            retained: true,
-            targets,
-            inputs,
-            expected_result: Some(expected),
-            ..
-        } = node
-        else {
+        if !matches!(node, Node::Requirement { retained: true, .. }) {
+            continue;
+        }
+        let Some((_, example)) = native::FunctionExample::from_requirement(id, node) else {
             continue;
         };
-        if !matches!(targets.as_slice(), [target] if matches!(graph.nodes.get(target), Some(Node::CExport { .. })))
-        {
+        if !matches!(graph.nodes.get(&example.target), Some(Node::CExport { .. })) {
             continue;
         }
         if !evidence::eligible_c(&graph, id) {
@@ -43,7 +38,7 @@ pub(crate) fn check_library(
                 "use a retained C example with explicit output assertions and without substitution",
             ));
         }
-        examples.push((id, targets.as_slice(), inputs.as_slice(), expected));
+        examples.push(example);
     }
     if examples.is_empty() {
         return Err(failure(
@@ -53,7 +48,7 @@ pub(crate) fn check_library(
         ));
     }
     if let Some(header) = header {
-        let exports: BTreeSet<_> = examples.iter().map(|(_, targets, ..)| targets[0]).collect();
+        let exports: BTreeSet<_> = examples.iter().map(|example| example.target).collect();
         confirm_public_header(&graph, header, exports)?;
     }
     let (checks, digest) = native::verify_external_library(&graph, image, &examples)?;

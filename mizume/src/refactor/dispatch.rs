@@ -212,15 +212,15 @@ fn choose(
 ) -> Outcome<[Id; 2]> {
     let requests = candidates
         .iter()
-        .flat_map(|candidate| {
-            cases.iter().map(move |(&id, case)| {
-                (
-                    id,
-                    std::slice::from_ref(candidate),
-                    case.arguments.as_slice(),
-                    case.expected,
-                )
-            })
+        .flat_map(|&candidate| {
+            cases
+                .iter()
+                .map(move |(&id, case)| native::FunctionExample {
+                    requirement: id,
+                    target: candidate,
+                    inputs: &case.arguments,
+                    expected: case.expected,
+                })
         })
         .collect::<Vec<_>>();
     let mut inconclusive = Vec::new();

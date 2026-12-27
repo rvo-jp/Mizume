@@ -819,7 +819,6 @@ pub(crate) struct RetargetedCExamples {
 
 impl RetargetedCExamples {
     fn cases<'a>(&'a self, graph: &'a Graph) -> Outcome<Vec<FunctionExample<'a>>> {
-        let target = std::slice::from_ref(&self.export);
         let memberships = graph.function_memberships();
         self.sources
             .iter()
@@ -843,7 +842,12 @@ impl RetargetedCExamples {
                         inputs,
                     )
                 {
-                    return Ok((id, target, inputs.as_slice(), expected));
+                    return Ok(FunctionExample {
+                        requirement: id,
+                        target: self.export,
+                        inputs,
+                        expected,
+                    });
                 }
                 Err(failure(
                     "invalid_c_case_source",
@@ -1004,7 +1008,12 @@ impl VerifiedLibrary {
     pub(crate) fn matching_example(
         &self,
         graph: &Graph,
-        (id, targets, inputs, expected): FunctionExample<'_>,
+        FunctionExample {
+            requirement: id,
+            target,
+            inputs,
+            expected,
+        }: FunctionExample<'_>,
     ) -> Option<FunctionCheck> {
         let observed = self.checks.get(&id)?;
         let Node::Requirement {
@@ -1017,7 +1026,9 @@ impl VerifiedLibrary {
         else {
             return None;
         };
-        (current_targets == targets && current_inputs == inputs && current_expected == expected)
+        (current_targets.as_slice() == [target]
+            && current_inputs == inputs
+            && current_expected == expected)
             .then(|| observed.clone())
     }
 }
@@ -1403,23 +1414,13 @@ fn verify_native<'a>(
             criteria.push(criterion);
             continue;
         }
-        match node {
-            Node::Requirement {
-                expected_result: Some(expected),
-                substitute,
-                inputs,
-                targets,
-                ..
-            } => {
-                examples.entry(*substitute).or_insert_with(Vec::new).push((
-                    id,
-                    targets.as_slice(),
-                    inputs.as_slice(),
-                    expected,
-                ));
-            }
-            _ if !checks.has_saved_condition() => manual.push(id),
-            _ => {}
+        if let Some((substitute, example)) = FunctionExample::from_requirement(id, node) {
+            examples
+                .entry(substitute)
+                .or_insert_with(Vec::new)
+                .push(example);
+        } else if !checks.has_saved_condition() {
+            manual.push(id);
         }
     }
 

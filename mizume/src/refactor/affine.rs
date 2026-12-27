@@ -89,11 +89,10 @@ pub(crate) fn from_reference(
             basis
         }))
         .collect::<Vec<_>>();
-    let targets = [function];
     let sample_type = ReturnValue::from(Literal::Integer(0));
     let cases: Vec<_> = inputs
         .iter()
-        .map(|point| (function, targets.as_slice(), point.as_slice(), &sample_type))
+        .map(|inputs| native::FunctionExample::probe(function, inputs, &sample_type))
         .collect();
     let unavailable = || {
         failure(

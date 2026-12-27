@@ -630,12 +630,12 @@ pub(crate) fn separate_candidates(
         if largest > limit {
             return None;
         }
-        let targets: Vec<_> = candidates.iter().map(|&function| [function]).collect();
         let examples: Vec<_> = candidates
             .iter()
-            .zip(&targets)
             .zip(&model.outputs)
-            .map(|((&id, target), result)| (id, target.as_slice(), model.inputs.as_slice(), result))
+            .map(|(&function, expected)| {
+                super::returns::Example::probe(function, &model.inputs, expected)
+            })
             .collect();
         return run_function_examples(graph, None, &examples, None)
             .is_ok_and(|checks| checks.len() == count && checks.iter().all(|check| check.passed))
@@ -683,7 +683,10 @@ fn unsupported(side: &'static str, issue: smt::Unsupported) -> Equivalence {
 }
 
 fn replay(graph: &Graph, target: Id, inputs: &[Input], expected: &ReturnValue) -> bool {
-    replay_examples(graph, &[(target, &[target], inputs, expected)])
+    replay_examples(
+        graph,
+        &[super::returns::Example::probe(target, inputs, expected)],
+    )
 }
 
 fn replay_examples(graph: &Graph, examples: &[super::returns::Example<'_>]) -> bool {

@@ -33,7 +33,50 @@ use std::{
     process::Stdio,
 };
 
-pub(crate) type Example<'a> = (Id, &'a [Id], &'a [Input], &'a ReturnValue);
+#[derive(Clone, Copy)]
+pub(crate) struct Example<'a> {
+    pub requirement: Id,
+    pub target: Id,
+    pub inputs: &'a [Input],
+    pub expected: &'a ReturnValue,
+}
+
+impl<'a> Example<'a> {
+    /// A synthetic run uses the target as its observation identifier.
+    pub(crate) fn probe(target: Id, inputs: &'a [Input], expected: &'a ReturnValue) -> Self {
+        Self {
+            requirement: target,
+            target,
+            inputs,
+            expected,
+        }
+    }
+
+    pub(crate) fn from_requirement(id: Id, node: &'a Node) -> Option<(Option<Substitution>, Self)> {
+        let Node::Requirement {
+            targets,
+            expected_result: Some(expected),
+            substitute,
+            inputs,
+            ..
+        } = node
+        else {
+            return None;
+        };
+        let &[target] = targets.as_slice() else {
+            return None;
+        };
+        Some((
+            *substitute,
+            Self {
+                requirement: id,
+                target,
+                inputs,
+                expected,
+            },
+        ))
+    }
+}
 
 #[derive(Clone, Serialize)]
 pub(crate) struct Check {
@@ -219,15 +262,19 @@ pub(super) fn verify(
         let mut unchanged = BTreeMap::new();
         let mut pending = Vec::new();
         for &example in examples {
-            let (requirement, targets, inputs, _) = example;
+            let Example {
+                requirement,
+                target: function,
+                inputs,
+                ..
+            } = example;
             let prior = previous
-                .filter(|_| !matches!(graph.nodes.get(&targets[0]), Some(Node::CExport { .. })))
+                .filter(|_| !matches!(graph.nodes.get(&function), Some(Node::CExport { .. })))
                 .and_then(|evidence| {
                     let outcome = evidence.checks.get(&requirement)?;
                     if evidence.graph.nodes.get(&requirement) != graph.nodes.get(&requirement) {
                         return None;
                     }
-                    let function = targets[0];
                     let same = unchanged.entry(function).or_insert_with(|| {
                         same_function_slice(&evidence.graph, graph, function, substitute)
                     });
@@ -331,7 +378,7 @@ pub(super) fn run_group_with_mode(
     let replacement_external = substitute.is_some_and(|alias| external(alias.replacement));
     let mut batches = BTreeMap::<Linkage, (Vec<usize>, Vec<_>)>::new();
     for (position, &example) in examples.iter().enumerate() {
-        let target = example.1[0];
+        let target = example.target;
         let linkage = if matches!(graph.nodes.get(&target), Some(Node::CExport { .. })) {
             Linkage::PublicLibrary
         } else if replacement_external || external(target) {
@@ -361,25 +408,31 @@ fn run_linked_batch(
     library: Option<&StagedLibrary>,
     history: bool,
 ) -> Outcome<Vec<Check>> {
-    if let Some((requirement, _, _, _)) = examples
+    if let Some(example) = examples
         .iter()
-        .find(|(_, _, inputs, expected)| !native_example_values_compatible(graph, inputs, expected))
+        .find(|example| !native_example_values_compatible(graph, example.inputs, example.expected))
     {
         return Err(failure(
             "invalid_function_example",
-            *requirement,
+            example.requirement,
             "input records need every field, and expected return fields must match the declared types",
         ));
     }
     let capture_bytes = mode == CheckRun::CaptureLibrary;
     let mut cases = Cases::new();
     // Expected bytes are assertions about a call, so they cannot create new calls.
-    for &(example, targets, inputs, expected) in examples {
+    for &Example {
+        requirement,
+        target,
+        inputs,
+        expected,
+    } in examples
+    {
         let case = cases
-            .entry((targets[0], output::arguments(inputs)))
+            .entry((target, output::arguments(inputs)))
             .or_insert_with(|| Case {
                 ty: expected.ty(),
-                first_example: example,
+                first_example: requirement,
                 outputs: Default::default(),
                 captures: if capture_bytes {
                     output::capture_requests(inputs).collect()
@@ -860,44 +913,50 @@ finish:
     }
     Ok(examples
         .iter()
-        .map(|&(requirement, targets, inputs, expected)| {
-            let function = targets[0];
-            let (returned, execution) = &results[&(function, output::arguments(inputs))];
-            let (projected, outputs) = compare_observation(returned.as_ref(), inputs, expected);
-            let passed = projected.as_ref() == Some(expected)
-                && outputs
-                    .iter()
-                    .all(|output| output.first_difference.is_none());
-            let actual = if matches!(
-                mode,
-                CheckRun::ObserveRecord | CheckRun::ObserveReference | CheckRun::CaptureLibrary
-            ) {
-                returned.as_ref().map(|value| value.value.clone())
-            } else {
-                projected
-            };
-            Check {
-                requirement,
-                passed,
-                coverage: returned.as_ref().and_then(|observed| observed.coverage),
-                reusable: !has_external && !boundaries.contains_key(&function),
-                captured: returned
-                    .as_ref()
-                    .map(|value| value.captured.clone())
-                    .unwrap_or_default(),
-                result: FunctionResult {
-                    substitute,
-                    function: boundaries
-                        .get(&function)
-                        .map_or(function, |(_, target, _)| *target),
-                    c_export: boundaries.contains_key(&function).then_some(function),
-                    expected: expected.clone(),
-                    actual,
-                    execution: *execution,
-                    outputs,
-                },
-            }
-        })
+        .map(
+            |&Example {
+                 requirement,
+                 target: function,
+                 inputs,
+                 expected,
+             }| {
+                let (returned, execution) = &results[&(function, output::arguments(inputs))];
+                let (projected, outputs) = compare_observation(returned.as_ref(), inputs, expected);
+                let passed = projected.as_ref() == Some(expected)
+                    && outputs
+                        .iter()
+                        .all(|output| output.first_difference.is_none());
+                let actual = if matches!(
+                    mode,
+                    CheckRun::ObserveRecord | CheckRun::ObserveReference | CheckRun::CaptureLibrary
+                ) {
+                    returned.as_ref().map(|value| value.value.clone())
+                } else {
+                    projected
+                };
+                Check {
+                    requirement,
+                    passed,
+                    coverage: returned.as_ref().and_then(|observed| observed.coverage),
+                    reusable: !has_external && !boundaries.contains_key(&function),
+                    captured: returned
+                        .as_ref()
+                        .map(|value| value.captured.clone())
+                        .unwrap_or_default(),
+                    result: FunctionResult {
+                        substitute,
+                        function: boundaries
+                            .get(&function)
+                            .map_or(function, |(_, target, _)| *target),
+                        c_export: boundaries.contains_key(&function).then_some(function),
+                        expected: expected.clone(),
+                        actual,
+                        execution: *execution,
+                        outputs,
+                    },
+                }
+            },
+        )
         .collect())
 }
 

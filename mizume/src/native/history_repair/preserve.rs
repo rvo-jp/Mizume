@@ -150,10 +150,9 @@ fn observe(
     statement: &str,
 ) -> Outcome<ReturnValue> {
     let function = example.function;
-    let targets = [function];
     let validation = Node::return_example(
         statement.into(),
-        targets.to_vec(),
+        vec![function],
         inputs.to_vec(),
         example.observed.clone(),
         example.substitute,
@@ -169,7 +168,7 @@ fn observe(
             "the historical function cannot accept the distinguishing example",
         ));
     }
-    let case = (function, targets.as_slice(), inputs, &example.observed);
+    let case = returns::Example::probe(function, inputs, &example.observed);
     let check = match returns::run_group(reference, example.substitute, &[case], None) {
         Ok(mut checks) => checks.pop(),
         Err(mut details) => {

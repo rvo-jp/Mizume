@@ -132,7 +132,7 @@ fn distinguish(
                     .all(|p| matches!(trial.nodes[p], Node::Parameter { ty: Type::Bool, .. })))
             .then_some((check, params.len()))
         })?;
-    let function = [example_root(check)];
+    let function = example_root(check);
     let substitute = check.result.substitute;
     let tuples: Vec<Vec<_>> = (0..1 << arity)
         .map(|mask| {
@@ -143,13 +143,11 @@ fn distinguish(
         .collect();
     let examples: Vec<_> = tuples
         .iter()
-        .map(|inputs| {
-            (
-                check.requirement,
-                function.as_slice(),
-                inputs.as_slice(),
-                &check.result.expected,
-            )
+        .map(|inputs| returns::Example {
+            requirement: check.requirement,
+            target: function,
+            inputs,
+            expected: &check.result.expected,
         })
         .collect();
     let (index, observed) = different_returns(trial, reference, candidates, substitute, &examples)?;
@@ -176,7 +174,7 @@ fn distinguish(
         _ => None,
     };
     Some(observed.map(|value| DistinguishingExample {
-        function: function[0],
+        function,
         substitute,
         input_source: derived_pair.map_or_else(
             || DistinguishingInputs::Inline {
@@ -223,7 +221,7 @@ fn distinguish_prior(
     candidates: [Id; 2],
 ) -> Option<[DistinguishingExample; 2]> {
     for check in checks.iter().filter(|check| !check.passed) {
-        let function = [example_root(check)];
+        let function = example_root(check);
         let substitute = check.result.substitute;
         let examples: Vec<_> = reference
             .nodes
@@ -239,7 +237,7 @@ fn distinguish_prior(
                 else {
                     return None;
                 };
-                (targets.as_slice() == function
+                (targets.as_slice() == [function]
                     && *using == substitute
                     && !trial.nodes.get(&id).is_some_and(|prior| prior == node)
                     && return_value_compatible(trial, expected)
@@ -250,12 +248,12 @@ fn distinguish_prior(
                         expected.ty(),
                         inputs.iter().map(Input::ty),
                     ))
-                .then_some((
-                    id,
-                    targets.as_slice(),
-                    inputs.as_slice(),
+                .then_some(returns::Example {
+                    requirement: id,
+                    target: function,
+                    inputs,
                     expected,
-                ))
+                })
             })
             .take(4)
             .collect();
@@ -264,9 +262,14 @@ fn distinguish_prior(
         }
         let (index, values) =
             different_returns(trial, reference, candidates, substitute, &examples)?;
-        let (requirement, _, inputs, expected) = examples[index];
+        let returns::Example {
+            requirement,
+            inputs,
+            expected,
+            ..
+        } = examples[index];
         return Some(values.map(|observed| DistinguishingExample {
-            function: function[0],
+            function,
             substitute,
             input_source: DistinguishingInputs::Reference {
                 reference_requirement: requirement,
@@ -332,22 +335,20 @@ fn distinguish_derived(
                 .collect();
             (!variants.is_empty()).then_some((check, variants))
         })?;
-    let function = [example_root(check)];
+    let function = example_root(check);
     let substitute = check.result.substitute;
     let examples: Vec<_> = variants
         .iter()
-        .map(|(_, inputs)| {
-            (
-                check.requirement,
-                function.as_slice(),
-                inputs.as_slice(),
-                &check.result.expected,
-            )
+        .map(|(_, inputs)| returns::Example {
+            requirement: check.requirement,
+            target: function,
+            inputs,
+            expected: &check.result.expected,
         })
         .collect();
     let (index, observed) = different_returns(trial, reference, candidates, substitute, &examples)?;
     Some(observed.map(|value| DistinguishingExample {
-        function: function[0],
+        function,
         substitute,
         input_source: DistinguishingInputs::Derived {
             revision: trial.revision,

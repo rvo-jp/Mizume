@@ -712,7 +712,7 @@ fn refute_with_counterexample(
     let cases: Vec<_> = candidates
         .iter()
         .filter(|&&id| equivalence::supports_scalar_comparison(graph, id))
-        .map(|id| (*id, std::slice::from_ref(id), inputs, approved))
+        .map(|&id| native::FunctionExample::probe(id, inputs, approved))
         .collect();
     if cases.len() < 2 {
         return BTreeSet::new();

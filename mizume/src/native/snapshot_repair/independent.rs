@@ -6,7 +6,7 @@ use crate::{
     check::validate,
     diagnostic::Execution,
     kernel::{Outcome, failure},
-    model::{Graph, Id, Node, Substitution},
+    model::{Graph, Id, Substitution},
 };
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
@@ -316,22 +316,13 @@ fn components(pool: &BTreeSet<Id>, scopes: &Scopes) -> Vec<BTreeSet<Id>> {
 fn observations(graph: &Graph, examples: &[returns::Check]) -> Outcome<Vec<returns::Check>> {
     let mut groups = BTreeMap::new();
     for check in examples {
-        let Node::Requirement {
-            expected_result: Some(expected),
-            targets,
-            inputs,
-            substitute,
-            ..
-        } = &graph.nodes[&check.requirement]
-        else {
-            unreachable!("observed function examples are still present");
-        };
-        groups.entry(*substitute).or_insert_with(Vec::new).push((
-            check.requirement,
-            targets.as_slice(),
-            inputs.as_slice(),
-            expected,
-        ));
+        let (substitute, example) =
+            returns::Example::from_requirement(check.requirement, &graph.nodes[&check.requirement])
+                .expect("observed function examples are still present");
+        groups
+            .entry(substitute)
+            .or_insert_with(Vec::new)
+            .push(example);
     }
     returns::verify(graph, &groups, None, crate::native::CheckRun::Full, None)
         .map(|(checked, _)| checked)

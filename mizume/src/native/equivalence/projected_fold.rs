@@ -131,11 +131,10 @@ impl Projection {
             Type::Bool => Literal::Boolean(false),
             _ => unreachable!("the finalizer returns an i32 or bool"),
         };
-        let target = [function];
         let expected = wanted.into();
         let examples = args
             .iter()
-            .map(|args| (function, target.as_slice(), args.as_slice(), &expected))
+            .map(|inputs| returns::Example::probe(function, inputs, &expected))
             .collect::<Vec<_>>();
         let actual = returns::probe_group(graph, &examples)
             .map_err(|_| "unobserved_fold_finalizer")?
@@ -226,17 +225,10 @@ impl Projection {
                 )
                 .collect(),
         };
-        let target = [self.seeded.step.function];
+        let function = self.seeded.step.function;
         let examples: Vec<_> = inputs
             .iter()
-            .map(|args| {
-                (
-                    self.seeded.step.function,
-                    target.as_slice(),
-                    args.as_slice(),
-                    &expected,
-                )
-            })
+            .map(|inputs| returns::Example::probe(function, inputs, &expected))
             .collect();
         let samples = returns::probe_group(graph, &examples).map_err(|_| "unobserved_fold_step")?;
         let table = samples

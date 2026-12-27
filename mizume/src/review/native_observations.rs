@@ -196,7 +196,6 @@ pub(crate) fn observe(
     let graph_sha256 = digest(&graph)?;
     confirm_public_header(&graph, header, exports.iter().copied())?;
 
-    let targets: Vec<_> = exports.iter().map(|&id| [id]).collect();
     // A typed placeholder selects the result to decode. Capture ignores its value.
     let placeholders: Vec<_> = signatures
         .iter()
@@ -211,21 +210,22 @@ pub(crate) fn observe(
         })
         .collect();
     let mut examples = Vec::with_capacity(exports.len() * cases.len());
-    for (target, placeholder) in targets.iter().zip(&placeholders) {
+    for (&target, placeholder) in exports.iter().zip(&placeholders) {
         for probe in &cases {
-            examples.push((
-                Id((examples.len() + 1) as u32),
-                target.as_slice(),
-                probe.inputs.as_ref(),
-                placeholder,
-            ));
+            examples.push(native::FunctionExample {
+                requirement: Id((examples.len() + 1) as u32),
+                target,
+                inputs: probe.inputs.as_ref(),
+                expected: placeholder,
+            });
         }
     }
 
     let (checks, source) = native::capture_external_library(&graph, image, &examples)?;
     if checks.len() != examples.len()
         || checks.iter().zip(&examples).any(|(check, example)| {
-            check.requirement != example.0 || check.result.c_export != Some(example.1[0])
+            check.requirement != example.requirement
+                || check.result.c_export != Some(example.target)
         })
     {
         return Err(invalid(

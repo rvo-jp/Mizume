@@ -896,14 +896,7 @@ pub(super) fn observe_case(kernel: &Kernel, args: NativeCase) -> Outcome<Value> 
     }
     let requests: Vec<_> = cases
         .iter()
-        .map(|case| {
-            (
-                target,
-                std::slice::from_ref(&target),
-                case.inputs.as_slice(),
-                &case.expected,
-            )
-        })
+        .map(|case| native::FunctionExample::probe(target, &case.inputs, &case.expected))
         .collect();
     let Some(observations) = native::probe_return_examples(graph, &requests)? else {
         return Ok(json!({"revision":graph.revision,"target":target,"status":"inconclusive"}));

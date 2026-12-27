@@ -4,7 +4,7 @@ use crate::{
     check::{example_target_matches, validate},
     kernel::{Outcome, failure},
     model::{Graph, Id, Input, Node, ReturnValue, Type},
-    native::observe_reference_records,
+    native::{FunctionExample, observe_reference_records},
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -61,7 +61,6 @@ impl ReferenceRecordExamples {
             ));
         }
         let output_targets = [self.function];
-        let reference_targets = [self.reference_function];
         let reference_memberships = reference.function_memberships();
         let mut sources = Vec::new();
         for example in retained_examples(base).filter(|example| example.target == self.source_entry)
@@ -116,13 +115,11 @@ impl ReferenceRecordExamples {
         }
         let requests: Vec<_> = sources
             .iter()
-            .map(|(example, expected)| {
-                (
-                    example.id,
-                    reference_targets.as_slice(),
-                    example.inputs,
-                    expected,
-                )
+            .map(|(example, expected)| FunctionExample {
+                requirement: example.id,
+                target: self.reference_function,
+                inputs: example.inputs,
+                expected,
             })
             .collect();
         let checks = observe_reference_records(reference, &requests)?;

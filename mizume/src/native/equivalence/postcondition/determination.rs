@@ -3,11 +3,14 @@ use super::{ComparedRun, Postcondition, unsupported};
 use crate::{
     check::field_projection,
     model::{ApprovedPostcondition, DeterminedResult, Graph, Id, Node, ReturnValue},
-    native::equivalence::{
-        replay_examples,
-        shape::{Boundary, ValueShape},
-        smt::{self, AFTER, BEFORE, EstablishedDetermination},
-        solver::{self, Purpose, Strategy},
+    native::{
+        FunctionExample,
+        equivalence::{
+            replay_examples,
+            shape::{Boundary, ValueShape},
+            smt::{self, AFTER, BEFORE, EstablishedDetermination},
+            solver::{self, Purpose, Strategy},
+        },
     },
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -240,20 +243,11 @@ fn verify_result_determination(
                     result.clone()
                 }
             };
-            let target = [function];
+            let expected_left = expected(&left);
+            let expected_right = expected(&right);
             let examples = [
-                (
-                    function,
-                    target.as_slice(),
-                    model.inputs.as_slice(),
-                    &expected(&left),
-                ),
-                (
-                    function,
-                    target.as_slice(),
-                    second.as_slice(),
-                    &expected(&right),
-                ),
+                FunctionExample::probe(function, &model.inputs, &expected_left),
+                FunctionExample::probe(function, &second, &expected_right),
             ];
             if left != right && replay_examples(graph, &examples) {
                 Postcondition::Violated {
