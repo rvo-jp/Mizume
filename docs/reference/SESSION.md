@@ -21,7 +21,7 @@ MCP と `mizume call` は、通信経路で整数を区別できるように、`
 
 MCP は編集や発行の要求を処理する間だけ、同じ親ディレクトリの `.mizume.lock` を保持する。別の書き込み要求は `project_busy` を返す。照会はその接続が選んだ確定版を使い、他の接続の書き込み中も実行できる。保存済みの版が変わってから確定しようとすると `saved_snapshot_changed` を返す。保持した作業版があれば先に破棄し、`overview {"refresh":true}` で最新の保存版を取得する。保存版の内容が変わっていれば、保持していた事前検証も無効になる。JSON Lines の `session` は、終了まで書き込みロックを保持する。 [同じ作業先を開く試験](../../mizume/tests/session/mcp.rs)
 
-別のセッションで確認した版に編集を限定する場合は、`overview` に `include_snapshot_sha256:true` を付け、応答の `revision` と `snapshot_sha256` を `apply` または `deliver` に渡す。番号が同じでも確定版全体の内容が異なれば `stale_snapshot` となり、編集や成果物の生成を始めない。SHA-256 の対象は Kernel が読み込んだ構造化データで、保存ファイルの空白やキー順の変更は同じ版として扱う。保存中に外部から書き換わる場合は同じ照合とロックの条件が適用される。外部操作が同じロックを使わない場合は競合が残る。 [別のセッションでの再開を含む試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/migration/test_release_preflight.py)
+別のセッションで確認した版に編集を限定する場合は、`overview` に `include_snapshot_sha256:true` を付け、応答の `revision` と `snapshot_sha256` を `apply` または `deliver` に渡す。番号が同じでも確定版全体の内容が異なれば `stale_snapshot` となり、編集や成果物の生成を始めない。 [グラフの SHA-256](SNAPSHOTS.md#保存と読み込み) は保存ファイルの表示に依存しない。保存中に外部から書き換わる場合は同じ照合とロックの条件が適用される。外部操作が同じロックを使わない場合は競合が残る。 [別のセッションでの再開を含む試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/migration/test_release_preflight.py)
 
 ## 基本操作
 
@@ -44,6 +44,8 @@ MCP は編集や発行の要求を処理する間だけ、同じ親ディレク�
 | `verify` | なし | 確定版の `revision`、`execution`、`checks`、手動確認の要求 ID 配列 `manual` を返す。入力またはファイル条件がある実行では `runs` を含む。 |
 
 `inspect` と `check` の `view` は `committed`（既定）または `draft`。`check` は対象を解析できた場合、検証上の問題があっても応答の `ok` は `true` とし、`result.diagnostics` に問題を返す。包含関係をたどれない場合は壊れた辺の診断を返し、到達不能なノードの診断は包含関係が整った時点で行う。
+
+一つの JSON Lines セッションが保持する作業版は一つ。作業版を開いている間に `begin` を呼ぶと `transaction_active` を返す。`commit` が検査や保存で失敗した場合は作業版を保つ。修正して再試行するか、`rollback` で破棄できる。
 
 編集には作業版が必要。挿入や置換を組み合わせて親子関係と参照を接続する。`remove` と `replace` は単一ノードを操作し、不要になる子や参照も編集側で更新する。`diff` は既定で確定版から作業版への差分を返す。`base` に同じプロジェクトの過去のスナップショットのパスを指定すると、その版から現在の確定版への差分を返す。
 
