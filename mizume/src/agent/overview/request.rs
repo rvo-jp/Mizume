@@ -75,31 +75,55 @@ pub(super) struct DeclarationQuery {
     pub(super) view: DeclarationView,
     pub(super) names: Vec<String>,
     pub(super) module: Option<IdOrName>,
-    pub(super) after: Option<Id>,
-    pub(super) file_effect: Option<FileEffect>,
-    pub(super) include_file_effects: bool,
-    pub(super) include_file_paths: bool,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct FileDetails {
+    pub(super) filter: Option<FileEffect>,
+    pub(super) effects: bool,
+    pub(super) paths: bool,
 }
 
 pub(super) enum DeclarationView {
+    Page {
+        view: PageView,
+        after: Option<Id>,
+        files: FileDetails,
+    },
+    SavedCase {
+        c_api: bool,
+        case: api_usage::ExampleQuery,
+        files: FileDetails,
+    },
+    Call(api_usage::CallContext),
+}
+
+pub(super) enum PageView {
     Roots {
         include_nodes: bool,
         include_node_guide: bool,
     },
     Public {
         c_api: bool,
-        request: ApiRequest,
+        case: Option<api_usage::ExampleQuery>,
     },
 }
 
-pub(super) enum ApiRequest {
-    Page(Option<api_usage::ExampleQuery>),
-    Decision(ApiDecision),
-}
-
-pub(super) enum ApiDecision {
-    Case(api_usage::ExampleQuery),
-    Call(api_usage::CallContext),
+impl DeclarationView {
+    pub(super) fn scope(&self) -> (bool, bool, Option<Id>, FileDetails) {
+        match *self {
+            Self::Page {
+                ref view,
+                after,
+                files,
+            } => match view {
+                PageView::Roots { .. } => (false, false, after, files),
+                PageView::Public { c_api, .. } => (true, *c_api, after, files),
+            },
+            Self::SavedCase { c_api, files, .. } => (true, c_api, None, files),
+            Self::Call(_) => (true, false, None, FileDetails::default()),
+        }
+    }
 }
 
 impl Overview {
@@ -240,32 +264,42 @@ impl Overview {
                 "API views need names, a module, or a file effect filter and exclude bodies and node guides",
             ));
         }
-        let view = if public_api {
-            let request = if let Some(call) = args.for_call {
-                ApiRequest::Decision(ApiDecision::Call(call))
-            } else if args.case_decision {
-                ApiRequest::Decision(ApiDecision::Case(args.case.expect("case was validated")))
-            } else {
-                ApiRequest::Page(args.case)
-            };
-            DeclarationView::Public {
-                c_api: args.view == Some(OverviewView::PublicCApi),
-                request,
+        let files = FileDetails {
+            filter: args.file_effect,
+            effects: args.include_file_effects,
+            paths: args.include_file_paths,
+        };
+        let c_api = args.view == Some(OverviewView::PublicCApi);
+        let view = if let Some(call) = args.for_call {
+            DeclarationView::Call(call)
+        } else if args.case_decision {
+            DeclarationView::SavedCase {
+                c_api,
+                case: args.case.expect("case was validated"),
+                files,
             }
         } else {
-            DeclarationView::Roots {
-                include_nodes: args.include_nodes,
-                include_node_guide: args.include_node_guide,
+            let view = if public_api {
+                PageView::Public {
+                    c_api,
+                    case: args.case,
+                }
+            } else {
+                PageView::Roots {
+                    include_nodes: args.include_nodes,
+                    include_node_guide: args.include_node_guide,
+                }
+            };
+            DeclarationView::Page {
+                view,
+                after: args.after,
+                files,
             }
         };
         Ok(Query::Declarations(DeclarationQuery {
             view,
             names: args.names,
             module: args.module,
-            after: args.after,
-            file_effect: args.file_effect,
-            include_file_effects: args.include_file_effects,
-            include_file_paths: args.include_file_paths,
         }))
     }
 }

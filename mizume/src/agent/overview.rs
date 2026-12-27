@@ -3,7 +3,7 @@ mod entry_contract;
 mod request;
 
 pub(super) use request::Overview;
-use request::{ApiDecision, ApiRequest, DeclarationQuery, DeclarationView, Query};
+use request::{DeclarationQuery, DeclarationView, PageView, Query};
 
 use super::{PAGE, RetainedPreflight, api_usage, catalog, cursor, page, with_args};
 use crate::{
@@ -121,8 +121,7 @@ fn module_pin(graph: &Graph, selector: &IdOrName) -> Outcome<Value> {
 }
 
 fn project_declarations(args: DeclarationQuery, kernel: &Kernel) -> Outcome<Value> {
-    let public_api = matches!(&args.view, DeclarationView::Public { .. });
-    let c_api = matches!(&args.view, DeclarationView::Public { c_api: true, .. });
+    let (public_api, c_api, after, files) = args.view.scope();
     let names: BTreeSet<_> = args.names.iter().map(String::as_str).collect();
     let graph = kernel.committed();
     let module = args
@@ -131,18 +130,17 @@ fn project_declarations(args: DeclarationQuery, kernel: &Kernel) -> Outcome<Valu
         .map(|module| resolve_module(graph, module))
         .transpose()?;
     let memberships = graph.function_memberships();
-    let after = cursor(args.after)?;
-    let effects =
-        (args.include_file_effects || args.include_file_paths || args.file_effect.is_some())
-            .then(|| EffectIndex::of(graph, args.include_file_paths));
-    let roots_only = names.is_empty() && module.is_none() && args.file_effect.is_none();
+    let after = cursor(after)?;
+    let effects = (files.effects || files.paths || files.filter.is_some())
+        .then(|| EffectIndex::of(graph, files.paths));
+    let roots_only = names.is_empty() && module.is_none() && files.filter.is_none();
     let matches_scope = |function, name: &str| {
         let member = memberships.get(&function);
         (names.is_empty() || names.contains(name))
             && (!roots_only || member.is_none())
             && (!public_api || member.is_some_and(|m| m.exported))
             && module.is_none_or(|module| member.is_some_and(|m| m.module == module))
-            && args.file_effect.is_none_or(|effect| {
+            && files.filter.is_none_or(|effect| {
                 effects
                     .as_ref()
                     .is_some_and(|index| index.effect(function, effect).is_some())
@@ -150,7 +148,7 @@ fn project_declarations(args: DeclarationQuery, kernel: &Kernel) -> Outcome<Valu
     };
     let add_effects = |function, summary: &mut Value| {
         if let Some(index) = effects {
-            project_file_effects(&index.scope(function), args.include_file_paths, summary);
+            project_file_effects(&index.scope(function), files.paths, summary);
         }
     };
     let summarize = |id, node: &Node| {
@@ -260,55 +258,44 @@ fn project_declarations(args: DeclarationQuery, kernel: &Kernel) -> Outcome<Valu
         named = ids;
         Box::new(named[start..].iter().map(|id| (id, &graph.nodes[id])))
     };
-    let (case, root_detail) = match args.view {
-        DeclarationView::Roots {
-            include_nodes,
-            include_node_guide,
-        } => (None, Some((include_nodes, include_node_guide))),
-        DeclarationView::Public {
-            request: ApiRequest::Page(case),
-            ..
-        } => (case, None),
-        DeclarationView::Public {
-            request: ApiRequest::Decision(decision),
-            ..
-        } => {
-            let mut missing = names.clone();
-            let candidates: Vec<_> = rows
-                .filter_map(|(&id, node)| {
-                    let (function, name) = match node {
-                        Node::Function { name, .. } if !c_api => (id, name),
-                        Node::CExport {
-                            function, symbol, ..
-                        } if c_api => (*function, symbol),
-                        _ => return None,
-                    };
-                    if !matches_scope(function, name) {
-                        return None;
-                    }
-                    missing.remove(name.as_str());
-                    Some(id)
-                })
-                .collect();
-            if let Some(name) = missing.first() {
-                return Err(failure(
-                    "name_not_found",
-                    module,
-                    format!("no public API matching {:.80} in the selected scope", name),
-                ));
-            }
-            return match decision {
-                ApiDecision::Call(context) => {
-                    api_usage::call_compatibility(graph, &memberships, candidates, context)
+    let selected = |rows: Box<dyn Iterator<Item = (&Id, &Node)> + '_>| -> Outcome<Vec<Id>> {
+        let mut missing = names.clone();
+        let candidates: Vec<_> = rows
+            .filter_map(|(&id, node)| {
+                let (function, name) = match node {
+                    Node::Function { name, .. } if !c_api => (id, name),
+                    Node::CExport {
+                        function, symbol, ..
+                    } if c_api => (*function, symbol),
+                    _ => return None,
+                };
+                if !matches_scope(function, name) {
+                    return None;
                 }
-                ApiDecision::Case(case) => {
-                    api_usage::decision(graph, &memberships, candidates, case, |id| {
-                        summarize(id, &graph.nodes[&id])
-                            .expect("selected API has a summary")
-                            .1
-                    })
-                }
-            };
+                missing.remove(name.as_str());
+                Some(id)
+            })
+            .collect();
+        if let Some(name) = missing.first() {
+            return Err(failure(
+                "name_not_found",
+                module,
+                format!("no public API matching {:.80} in the selected scope", name),
+            ));
+        }
+        Ok(candidates)
+    };
+    let view = match args.view {
+        DeclarationView::Page { view, .. } => view,
+        DeclarationView::SavedCase { case, .. } => {
+            return api_usage::decision(graph, &memberships, selected(rows)?, case, |id| {
+                summarize(id, &graph.nodes[&id])
+                    .expect("selected API has a summary")
+                    .1
+            });
+        }
+        DeclarationView::Call(context) => {
+            return api_usage::call_compatibility(graph, &memberships, selected(rows)?, context);
         }
     };
     let mut roots: Vec<_> = rows
@@ -316,8 +303,14 @@ fn project_declarations(args: DeclarationQuery, kernel: &Kernel) -> Outcome<Valu
         .take(PAGE + 1)
         .collect();
     let next = page(&mut roots);
-    let Some((include_nodes, include_node_guide)) = root_detail else {
-        return api_usage::project(graph, &memberships, roots, next, c_api, case);
+    let (include_nodes, include_node_guide) = match view {
+        PageView::Public { c_api, case } => {
+            return api_usage::project(graph, &memberships, roots, next, c_api, case);
+        }
+        PageView::Roots {
+            include_nodes,
+            include_node_guide,
+        } => (include_nodes, include_node_guide),
     };
     let mut result = json!({"revision":graph.revision,"entry":graph.entry,"next_id":graph.next_id,
         "node_count":graph.nodes.len(),"next_after":next});
