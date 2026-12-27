@@ -5,7 +5,7 @@ C ヘッダーを使った宣言の作成、出力、リンクと動作の照合
 
 ## C および C++ 向けヘッダーを生成する
 
-`build` またはセッションの `compile` に `artifact:"c_header"` を渡すと、`c_export` の一覧から C17・C++17 向けの `.h` を生成する。利用側はこのヘッダーをインクルードして動的ライブラリや `.o` とリンクできる。`artifact:"dylib"` の出力名は macOS では `.dylib`、GNU/Linux では `.so` または `.so.1` などの数値付き名を使う。`artifact:"c_import_header"` は `c_import` の一覧を使い、外部アダプターのビルド時に `-include` などで読み込ませる。外部の定義が異なる型を宣言すると、C/C++ コンパイラが矛盾を報告する。例えば、`const_bytes` の 1 引数は `const void *, size_t` に展開する。
+`build` またはセッションの `compile` に `artifact:"c_header"` を渡すと、`c_export` の一覧から C17・C++17 向けの `.h` を生成する。利用側はこのヘッダーをインクルードして動的ライブラリや `.o` とリンクできる。`artifact:"c_import_header"` は `c_import` の一覧を使い、外部アダプターのビルド時に `-include` などで読み込ませる。外部の定義が異なる型を宣言すると、C/C++ コンパイラが矛盾を報告する。例えば、`const_bytes` の 1 引数は `const void *, size_t` に展開する。
 
 ヘッダーは確定版の宣言から生成する。実装の Hole を解決する前や、依存アーカイブを用意する前にも生成できる。生成時に C17 と C++17 の構文を Clang で照合し、予約語やマクロと衝突した宣言は `invalid_c_header` を返す。バイナリだけが入ったアーカイブの型や、外部関数の実行時の効果は、ヘッダーからは確認できない。 [C ABI のデータモデル](C_INTEROP.md#c-から呼べる動的ライブラリ)・[C と C++ の利用側の試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_byte_view.py)
 
@@ -60,7 +60,7 @@ SPG の引数順に、スカラーは C の引数一つ、バイトビューは 
 
 Kernel はヘッダーを読み、指定モジュールに型付きの関数と C 公開宣言を作る。引数の位置は0始まり。スカラーは `{"kind":"value","parameter":0}`、バイトビューはアドレスと長さの位置を個別に指定する。元の C 宣言で `size_t *` として読み書きする長さは、論理引数の番号を `returned_lengths` に指定する。各長さとスカラー戻り値 `returned` を含むレコードが生成される。適用前に、生成宣言を同じヘッダーと Clang で照合する。
 
-C 側でポインタと長さが離れた順序や、値渡しの符号付き32ビットの長さも扱う。引数の対応を `c_export.layout.arguments` に保存し、ヘッダー生成・公開ラッパー・実行例が同じ対応を使う。符号付き長さを使う宣言には、負の長さを受け取った際に返す `on_negative_length` を指定する。生成するラッパーはビューや出力を使う前に検査し、負の長さがあれば指定したスカラーを返す。外部ライブラリを監査する場合、バイト列による保持例で検証する長さは実際に用意した範囲の長さ。負の入力に対する外部ライブラリの挙動は別の利用側検査が必要になる。 [実際の LZ4 公開 ABI の検査](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/LZ4_COMPATIBILITY.md#既存の公開シンボルを直接引き継ぐ)
+この操作で記録する順序と符号付き長さの規則は [C 公開指定](C_INTEROP.md#c-の引数の順序と長さの幅を指定する) を参照。外部ライブラリを監査する場合、バイト列による保持例で検証する長さは実際に用意した範囲の長さ。負の入力に対する外部ライブラリの挙動は別の利用側検査が必要になる。 [実際の LZ4 公開 ABI の検査](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/LZ4_COMPATIBILITY.md#既存の公開シンボルを直接引き継ぐ)
 
 応答の `declared_contracts` は C 公開 ID `export`、関数 ID、仮引数の ID、`result_hole`、長さに対応するフィールド ID を含む。契約用の保持例は公開 ID に結び付ける。同じヘッダーでビルドした外部ライブラリを先に検証し、実装が決まったら `result_hole` を差し替えて、同じ保持例で発行できる。 [既存の共有ライブラリの検査](#既存の共有ライブラリを承認済み契約で検査する)
 
