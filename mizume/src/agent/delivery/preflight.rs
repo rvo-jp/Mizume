@@ -3,7 +3,8 @@ use super::{Publication, add_preflight_receipt, require_output_available};
 use crate::{
     digest::is_sha256,
     kernel::{
-        CommittedRelease, Failure, Kernel, Outcome, ReleaseProduct, VerifiedRelease, failure,
+        CommittedRelease, Failure, Kernel, Outcome, PreflightedRelease, ReleaseProduct,
+        VerifiedRelease, failure,
     },
     review::release_policy::{PolicyFile, Preflight},
 };
@@ -49,10 +50,10 @@ impl RetainedPreflight {
     pub(super) fn record(
         slot: &mut Option<Self>,
         publication: &Publication<'_>,
-        release: VerifiedRelease,
-        preflight: Preflight,
+        preflight: PreflightedRelease,
         mut preview: Value,
     ) -> Value {
+        let (release, preflight) = preflight.into_parts();
         preview["revision"] = json!(release.base_revision());
         preview["candidate_revision"] = json!(release.receipt().revision);
         release.product().describe_build(publication, &mut preview);
@@ -249,13 +250,10 @@ mod tests {
             .err()
             .expect("revision equality cannot substitute a different base");
         assert_eq!(error[0].code, "release_preflight_changed");
-        let preflight = kernel
-            .fingerprint_release(&release, policy.sha256())
-            .unwrap();
-        let preflight_sha256 = preflight.sha256.clone();
+        let preflight = kernel.retain_release(release, policy.sha256()).unwrap();
         let mut slot = None;
-        let preview =
-            RetainedPreflight::record(&mut slot, &publication, release, preflight, json!({}));
+        let preview = RetainedPreflight::record(&mut slot, &publication, preflight, json!({}));
+        let preflight_sha256 = preview["preflight_sha256"].as_str().unwrap();
 
         assert_eq!(preview["artifact"]["status"], "verified");
         assert_eq!(kernel.committed().revision, 1);
@@ -265,8 +263,8 @@ mod tests {
         kernel
             .replace(value, node(json!({"kind":"i32","value":99})))
             .unwrap();
-        let blocked = RetainedPreflight::confirm(Some(&mut slot), &mut kernel, &preflight_sha256)
-            .unwrap_err();
+        let blocked =
+            RetainedPreflight::confirm(Some(&mut slot), &mut kernel, preflight_sha256).unwrap_err();
         assert_eq!(blocked[0].code, "transaction_active");
         kernel.rollback().unwrap();
 

@@ -1,7 +1,8 @@
 mod release;
 
 pub(crate) use release::{
-    CommittedRelease, ReleaseBuild, ReleaseChecks, ReleaseProduct, VerifiedRelease,
+    CommittedRelease, PreflightedRelease, ReleaseBuild, ReleaseChecks, ReleaseProduct,
+    VerifiedRelease,
 };
 
 use crate::{

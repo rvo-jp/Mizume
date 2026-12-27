@@ -172,10 +172,7 @@ pub(super) fn select_release(
                 return Err(diagnostics);
             }
         };
-        let metrics = release
-            .product()
-            .probe()
-            .and_then(|probe| probe.metrics.as_ref());
+        let metrics = release.product().metrics();
         let score = metric
             .map(|metric| {
                 metrics
@@ -239,13 +236,12 @@ pub(super) fn select_release(
             .policy_sha256()
             .expect("retention requires a policy");
         let preflight = kernel
-            .fingerprint_release(&release, policy)?
+            .retain_release(release, policy)?
             .with_selection(arguments, &comparison);
         response["release_selection"] = comparison;
         return Ok(RetainedPreflight::record(
             slot,
             &publication,
-            release,
             preflight,
             response,
         ));

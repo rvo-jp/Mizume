@@ -72,6 +72,10 @@ impl ReleaseProduct {
         self.probe.as_ref()
     }
 
+    pub(crate) fn metrics(&self) -> Option<&native::release_probe::Metrics> {
+        self.probe.as_ref()?.metrics.as_ref()
+    }
+
     pub(crate) fn library_evidence(&self) -> Option<&evidence::Evidence> {
         self.library_evidence.as_ref()
     }
@@ -128,6 +132,27 @@ impl VerifiedRelease {
     }
 }
 
+/// Approval can refer only to the verification used to calculate this receipt.
+pub(crate) struct PreflightedRelease {
+    release: VerifiedRelease,
+    receipt: Preflight,
+}
+
+impl PreflightedRelease {
+    pub(crate) fn with_selection(
+        mut self,
+        arguments: &str,
+        comparison: &serde_json::Value,
+    ) -> Self {
+        self.receipt = self.receipt.with_selection(arguments, comparison);
+        self
+    }
+
+    pub(crate) fn into_parts(self) -> (VerifiedRelease, Preflight) {
+        (self.release, self.receipt)
+    }
+}
+
 /// A verified product whose candidate is saved or is the current saved revision.
 pub(crate) struct CommittedRelease {
     revision: u32,
@@ -151,6 +176,9 @@ impl CommittedRelease {
 }
 
 impl Kernel {
+    /// Verify the active release draft and move it out of the Kernel on success.
+    /// Failure leaves the draft available to roll back. The output path comes
+    /// from the release request's validated placement, and held edits stay active.
     pub(crate) fn stage_release(
         &mut self,
         checks: &EditChecks,
@@ -257,6 +285,15 @@ impl Kernel {
             product: release.product,
         };
         Ok((commit, saved))
+    }
+
+    pub(crate) fn retain_release(
+        &self,
+        release: VerifiedRelease,
+        approval_sha256: &str,
+    ) -> Outcome<PreflightedRelease> {
+        let receipt = self.fingerprint_release(&release, approval_sha256)?;
+        Ok(PreflightedRelease { release, receipt })
     }
 
     pub(crate) fn fingerprint_release(

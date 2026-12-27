@@ -391,6 +391,21 @@ fn finish(
         ResponseDetail::Full => response["changes"] = json!(diff),
         ResponseDetail::Summary => response["change_counts"] = diff.counts(),
     }
+    if let Some(slot) = retained {
+        let policy = publication
+            .policy_sha256()
+            .expect("retention requires a policy");
+        merge_receipt(&mut response, release.receipt());
+        summarize_edit_receipt(detail, &mut response);
+        let preflight = kernel.retain_release(release, policy)?;
+        publication.require_current_policy()?;
+        return Ok(RetainedPreflight::record(
+            slot,
+            publication,
+            preflight,
+            response,
+        ));
+    }
     let preflight = publication
         .policy_sha256()
         .filter(|_| publication.dry_run || publication.expected_preflight_sha256.is_some())
@@ -408,18 +423,6 @@ fn finish(
         ));
     }
     publication.require_current_policy()?;
-    if let Some(slot) = retained {
-        let preflight = preflight.expect("retention requires an approved preflight");
-        merge_receipt(&mut response, release.receipt());
-        summarize_edit_receipt(detail, &mut response);
-        return Ok(RetainedPreflight::record(
-            slot,
-            publication,
-            release,
-            preflight,
-            response,
-        ));
-    }
     release.product().describe_build(publication, &mut response);
     let complete = if publication.dry_run {
         kernel.require_current_snapshot()?;
