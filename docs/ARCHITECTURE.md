@@ -60,7 +60,7 @@ Kernel は、作業版とその再開時に使う検査条件を一緒に保持�
 
 ### ノードを1行ずつ書く保存書式
 
-ノード表は ID の区間で共有し、変更した区間の差分を求める。保存時はグラフ全体を書き出し、各ノードを一行にまとめる。旧書式のスナップショットも読み込める。数値 ID の同一性と保存・統合の条件はファイルの表示上の整形から独立して扱う。 [保存書式](../mizume/src/store/snapshot.rs)・[Git の統合](reference/BRANCH_MERGE.md)
+ノード表は ID の区間で共有し、変更した区間の差分を求める。保存時はグラフ全体を書き出す。 [スナップショット形式](reference/SNAPSHOTS.md)・[保存の実装](../mizume/src/store/snapshot.rs)
 
 局所型検査、ノード表・索引・保存形式の比較は固定版に記録した。 [設計の比較と測定](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/ARCHITECTURE.md#発行候補の構造解析)
 
