@@ -1053,44 +1053,32 @@ fn require_resolved(pending: Option<(Id, PendingCondition)>) -> Outcome<()> {
 }
 
 impl VerifiedArtifact {
-    pub(crate) fn crc32_receipt(&self) -> Option<&crc32::Plan> {
-        match self {
-            Self::Executable(executable) => executable.evidence.crc32(),
-            Self::Library(_) => None,
+    pub(crate) fn optimization_receipt(&self) -> impl Serialize + '_ {
+        #[derive(Serialize, Default)]
+        struct Receipt<'a> {
+            #[serde(skip_serializing_if = "Option::is_none")]
+            fold_lookup: Option<&'a fold_lookup::Receipt>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            fold_parallel: Option<&'a fold_parallel::Receipt>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            crc32: Option<&'a crc32::Plan>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            crc32_builtin: Option<&'a crc32::BuiltinPlan>,
         }
-    }
-
-    pub(crate) fn crc32_builtin(&self) -> Option<&crc32::BuiltinPlan> {
-        match self {
-            Self::Executable(executable) => executable.evidence.crc32_builtin(),
-            Self::Library(_) => None,
+        let Self::Executable(executable) = self else {
+            return Receipt::default();
+        };
+        let folds = executable.evidence.folds.as_ref();
+        Receipt {
+            fold_lookup: folds
+                .and_then(|folds| folds.lookup.as_ref())
+                .map(|plan| &plan.receipt),
+            fold_parallel: folds
+                .and_then(|folds| folds.parallel.as_ref())
+                .map(|plan| &plan.receipt),
+            crc32: executable.evidence.crc32(),
+            crc32_builtin: executable.evidence.crc32_builtin(),
         }
-    }
-
-    pub(crate) fn fold_lookup_receipt(&self) -> Option<&fold_lookup::Receipt> {
-        let Self::Executable(executable) = self else {
-            return None;
-        };
-        executable
-            .evidence
-            .folds
-            .as_ref()?
-            .lookup
-            .as_ref()
-            .map(|plan| &plan.receipt)
-    }
-
-    pub(crate) fn fold_parallel_receipt(&self) -> Option<&fold_parallel::Receipt> {
-        let Self::Executable(executable) = self else {
-            return None;
-        };
-        executable
-            .evidence
-            .folds
-            .as_ref()?
-            .parallel
-            .as_ref()
-            .map(|plan| &plan.receipt)
     }
 
     pub(crate) fn check_call_history(

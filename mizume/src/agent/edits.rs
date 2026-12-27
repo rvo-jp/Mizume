@@ -136,9 +136,8 @@ pub(super) fn run_edit_batch(
     })();
     if let Err(diagnostics) = &mut result {
         if mode == DraftMode::Atomic {
-            kernel
-                .rollback()
-                .expect("failed edit batch retains its draft");
+            // A finish operation may already have taken ownership of the draft.
+            let _ = kernel.rollback();
         } else if let Some(first) = diagnostics.first_mut() {
             let draft = kernel.draft().expect("failed edit batch retains its draft");
             first.draft = Some(DraftReceipt {

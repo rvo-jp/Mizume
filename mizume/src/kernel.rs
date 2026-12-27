@@ -1,3 +1,9 @@
+mod release;
+
+pub(crate) use release::{
+    CommittedRelease, ReleaseBuild, ReleaseChecks, ReleaseProduct, VerifiedRelease,
+};
+
 use crate::{
     call_policy::CallPolicy,
     check::{CheckedGraph, PendingDelegation, validate, validate_transition},
@@ -16,11 +22,7 @@ use crate::{
         InheritedReferenceExamples, LiteralSelection, MigrationReceipt, PackParameters,
         PackedParameters, PublicMigration, ReferenceRecordExamples,
     },
-    review::{
-        Baseline, Comparison, Projection, Section, evidence, plan, proofs,
-        release_policy::{Preflight, retention_unavailable},
-        result_equivalence,
-    },
+    review::{Baseline, Comparison, Projection, Section, evidence, proofs, result_equivalence},
     store::{SaveError, Store, fingerprint, load_snapshot},
 };
 use serde::{Deserialize, Serialize};
@@ -127,57 +129,6 @@ pub(crate) struct EditVerification {
     pending_delegations: Vec<PendingDelegation>,
     #[serde(flatten)]
     reuse: Option<ReuseCounts>,
-}
-
-#[derive(Clone, Copy)]
-pub(crate) struct ReleaseChecks<'a> {
-    pub(crate) allocation: identity::AllocationMode,
-    pub(crate) native_headers: &'a [approval::Approval],
-    pub(crate) native_probe: Option<&'a native::release_probe::Approval>,
-    pub(crate) baseline: Option<&'a str>,
-    pub(crate) baseline_evidence: Option<&'a str>,
-    pub(crate) allow_toolchain_change: bool,
-    pub(crate) plan: Option<&'a str>,
-    pub(crate) revise_requirements: &'a BTreeSet<Id>,
-    pub(crate) revise_requirements_for: Option<Id>,
-    pub(crate) retain_preflight: bool,
-}
-
-pub(crate) struct PreparedRelease {
-    commit: PreparedCommit,
-    comparison: Option<(String, Comparison)>,
-    probe: native::release_probe::Prepared,
-    baseline_evidence: Option<(String, evidence::Evidence)>,
-    plan: Option<plan::PreparedPlan>,
-    revisions: plan::Revisions,
-    revision_target: Option<Id>,
-}
-
-pub(crate) struct VerifiedRelease {
-    commit: PreparedCommit,
-    pub(crate) probe: Option<native::release_probe::Receipt>,
-}
-
-impl VerifiedRelease {
-    pub(crate) fn receipt(&self) -> &Commit {
-        &self.commit.receipt
-    }
-}
-
-/// A verified candidate whose revision is saved or is the current saved revision.
-pub(crate) struct CommittedRelease {
-    revision: u32,
-    probe: Option<native::release_probe::Receipt>,
-}
-
-impl CommittedRelease {
-    pub(crate) fn revision(&self) -> u32 {
-        self.revision
-    }
-
-    pub(crate) fn probe(&self) -> Option<&native::release_probe::Receipt> {
-        self.probe.as_ref()
-    }
 }
 
 struct PreparedCommit {
@@ -442,9 +393,13 @@ impl Kernel {
         self.begin_from(revision, None)
     }
 
-    pub(crate) fn begin_from(&mut self, revision: u32, shared: Option<&Graph>) -> Outcome<()> {
+    pub(crate) fn begin_from(
+        &mut self,
+        revision: u32,
+        shared: Option<&release::SharedReleaseDraft>,
+    ) -> Outcome<()> {
         self.check_begin(revision)?;
-        let source = shared.unwrap_or(self.committed.as_ref());
+        let source = shared.map_or(self.committed.as_ref(), release::SharedReleaseDraft::graph);
         debug_assert_eq!(source.revision, revision);
         self.draft = Some(Draft {
             graph: source.clone(),
@@ -1619,243 +1574,6 @@ impl Kernel {
         }))
     }
 
-    pub(crate) fn release_library_evidence(
-        &self,
-        prepared: &PreparedRelease,
-        artifact: &native::VerifiedArtifact,
-    ) -> Outcome<evidence::Evidence> {
-        let (digest, checked) = artifact.library_observations().ok_or_else(|| {
-            evidence::invalid("record observations from a verified native library artifact")
-        })?;
-        let graph = self.prepared_graph(&prepared.commit, self.draft()?);
-        evidence::Evidence::observe(
-            &graph,
-            checked,
-            Some(native::LibraryFingerprint::standalone(digest.to_owned())),
-        )
-    }
-
-    pub(crate) fn prepare_release(
-        &self,
-        policy: Option<&CallPolicy>,
-        migration: Option<&PublicMigration>,
-        release: ReleaseChecks<'_>,
-        advance: bool,
-    ) -> Outcome<(PreparedRelease, CheckedGraph<'_>)> {
-        let (mut commit, checked) =
-            self.prepare_commit(policy, migration, advance, release.allocation)?;
-        let draft = checked.graph();
-        commit.receipt.native_headers =
-            approval::confirm(self.directory(), draft, release.native_headers)?;
-        // A verifier revision approves code without retiring the retained rule.
-        // Classify selections against the approved plan before exempting any rules.
-        let selects_revisions =
-            release.revise_requirements_for.is_some() || !release.revise_requirements.is_empty();
-        if !selects_revisions {
-            proofs::require_preserved(&self.committed, draft, release.revise_requirements)?;
-        }
-        let check_results = proofs::has_checks(draft);
-        let proposed = (release.plan.is_some()
-            || release.baseline.is_some()
-            || check_results
-            || release
-                .native_probe
-                .is_some_and(native::release_probe::Approval::exports_event_contract))
-        .then(|| self.prepared_graph(&commit, draft));
-        let mut prepared = PreparedRelease {
-            commit,
-            comparison: None,
-            probe: native::release_probe::Prepared::default(),
-            baseline_evidence: None,
-            plan: None,
-            revisions: plan::Revisions::default(),
-            revision_target: release.revise_requirements_for,
-        };
-        if let Some(proposed) = &proposed {
-            if let Some(reference) = release.plan {
-                let (commit, plan) = crate::history::snapshot_at(self.store.path(), reference)?;
-                prepared.plan = Some(plan::prepare(commit, plan, proposed)?);
-            }
-            if let Some(reference) = release.baseline {
-                let (commit, baseline) = crate::history::snapshot_at(self.store.path(), reference)?;
-                if release.retain_preflight
-                    && ((release.native_headers.is_empty() && baseline.has_native_imports())
-                        || native::crc32::may_select(&baseline))
-                {
-                    return Err(retention_unavailable());
-                }
-                let comparison = Comparison::prepare(baseline, Arc::clone(proposed))?;
-                if let Some(name) = release.baseline_evidence {
-                    let record = evidence::load(
-                        self.store.path(),
-                        &commit,
-                        name,
-                        comparison.historical(),
-                        release.allow_toolchain_change,
-                    )?;
-                    prepared.baseline_evidence = Some((name.to_owned(), record));
-                }
-                prepared.revisions = comparison.select_revisions(
-                    prepared.plan.as_ref(),
-                    release.revise_requirements,
-                    prepared.revision_target,
-                )?;
-                comparison.require_verifier_approval(&commit, &prepared.revisions)?;
-                prepared.comparison = Some((commit, comparison));
-            }
-        }
-        if selects_revisions {
-            if prepared.comparison.is_none() {
-                return Err(failure(
-                    "invalid_requirement_revision",
-                    prepared.revision_target,
-                    "select the approved baseline for these revisions",
-                ));
-            }
-            proofs::require_preserved(&self.committed, draft, &prepared.revisions.requirements)?;
-        }
-        if let Some(probe) = release.native_probe {
-            let baseline = prepared
-                .comparison
-                .as_ref()
-                .map(|(commit, comparison)| (commit.as_str(), comparison.historical()));
-            let candidate = proposed.as_deref().unwrap_or(draft);
-            prepared.probe = probe.prepare(self.directory(), candidate, baseline)?;
-        }
-        if let Some(proposed) = proposed.filter(|_| check_results) {
-            prepared.commit.receipt.proofs = proofs::verify(self.store.path(), &proposed, None)?;
-        }
-        Ok((prepared, checked))
-    }
-
-    pub(crate) fn verify_release(
-        &self,
-        mut prepared: PreparedRelease,
-        artifact: &native::VerifiedArtifact,
-        verified: &native::VerifiedRequirements,
-        probe: Option<&native::release_probe::Approval>,
-        history_independent: &[Id],
-    ) -> Outcome<VerifiedRelease> {
-        if let Some(plan) = prepared.plan {
-            prepared.commit.receipt.planned_requirements =
-                Some(plan.verify(verified, &prepared.commit.receipt.proofs)?);
-        }
-        verified.require_resolved()?;
-        if let Some((commit, comparison)) = prepared.comparison {
-            prepared.commit.receipt.preservation = Some(
-                comparison.require_preservation(
-                    commit,
-                    artifact,
-                    &prepared.revisions,
-                    prepared.revision_target,
-                    prepared
-                        .baseline_evidence
-                        .as_ref()
-                        .map(|(file, evidence)| (file.as_str(), evidence)),
-                )?,
-            );
-            if !history_independent.is_empty() {
-                prepared.commit.receipt.history_independent = artifact.check_call_history(
-                    self.draft()?,
-                    comparison.historical(),
-                    history_independent,
-                )?;
-            }
-        }
-        let probe = probe
-            .map(|approval| artifact.check_release_probe(approval, prepared.probe))
-            .transpose()?;
-        Ok(VerifiedRelease {
-            commit: prepared.commit,
-            probe,
-        })
-    }
-
-    pub(crate) fn fingerprint_release(
-        &self,
-        draft: &Graph,
-        release: &VerifiedRelease,
-        approval_sha256: &str,
-        output: &Path,
-        artifact: &native::VerifiedArtifact,
-    ) -> Outcome<Preflight> {
-        let changed = || {
-            failure(
-                "release_preflight_changed",
-                None,
-                "the saved base no longer matches this session; reopen the project and preflight again",
-            )
-        };
-        if !self.store.is_current(&self.committed) {
-            return Err(changed());
-        }
-        let candidate = self.prepared_graph(&release.commit, draft);
-        Preflight::new(
-            &self.committed,
-            &candidate,
-            approval_sha256,
-            output
-                .file_name()
-                .expect("validated release output filename"),
-            artifact.sha256(),
-            release.commit.preflight_allocation_nonce,
-        )
-    }
-
-    pub(crate) fn detach_release_draft(&mut self) -> Outcome<Graph> {
-        if self
-            .draft
-            .as_ref()
-            .is_some_and(|draft| draft.held_checks.is_some())
-        {
-            return Err(active_transaction());
-        }
-        self.draft
-            .take()
-            .map(|draft| draft.graph)
-            .ok_or_else(no_transaction)
-    }
-
-    pub(crate) fn commit_detached_release(
-        &mut self,
-        draft: Graph,
-        release: VerifiedRelease,
-    ) -> Outcome<(Commit, CommittedRelease)> {
-        self.check_begin(draft.revision)?;
-        self.draft = Some(Draft {
-            graph: draft,
-            held_checks: None,
-            verify_on_commit: false,
-        });
-        let result = self.commit_release(release);
-        if result.is_err() {
-            self.rollback().expect("a failed release retains its draft");
-        }
-        result
-    }
-
-    pub(crate) fn commit_release(
-        &mut self,
-        release: VerifiedRelease,
-    ) -> Outcome<(Commit, CommittedRelease)> {
-        let commit = if release.commit.receipt.revision == self.committed.revision {
-            self.discard_release_draft()?;
-            release.commit.receipt
-        } else {
-            self.save_commit(release.commit)?
-        };
-        let saved = CommittedRelease {
-            revision: commit.revision,
-            probe: release.probe,
-        };
-        Ok((commit, saved))
-    }
-
-    pub(crate) fn discard_release_draft(&mut self) -> Outcome<()> {
-        self.require_current_snapshot()?;
-        self.rollback()
-    }
-
     pub(crate) fn require_current_snapshot(&self) -> Outcome<()> {
         if self.store.is_current(&self.committed) {
             Ok(())
@@ -2122,7 +1840,7 @@ mod tests {
             })
             .unwrap();
 
-        let failure = kernel.detach_release_draft().err().unwrap();
+        let failure = kernel.detach_shared_release_draft().err().unwrap();
         assert_eq!(failure[0].code, "transaction_active");
         std::fs::create_dir(&path).unwrap();
         let failure = kernel.commit(None, None).err().unwrap();

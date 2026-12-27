@@ -19,15 +19,12 @@ use crate::{
     digest::is_sha256,
     history::COMMIT_ID_PATTERN,
     identity::{AllocationMode, Tag},
-    kernel::{
-        CommittedRelease, EditChecks, Kernel, Outcome, ReleaseChecks, VerifiedRelease, failure,
-    },
+    kernel::{EditChecks, Kernel, Outcome, ReleaseBuild, ReleaseChecks, ReleaseProduct, failure},
     model::{BYTE_LIMIT, Id},
     native,
     refactor::PublicMigration,
     review::{
         plan::MAX_REQUIREMENT_REVISIONS,
-        proofs,
         release_policy::{self, PolicyFile, Preflight, retention_unavailable},
     },
 };
@@ -163,16 +160,11 @@ impl Deliver {
 }
 
 struct Publication<'a> {
-    path: &'a Path,
     dry_run: bool,
     expected_preflight_sha256: Option<&'a str>,
     policy: Option<&'a PolicyFile>,
     checks: ReleaseChecks<'a>,
-    history_independent: &'a [Id],
-    artifact: native::DeliveryArtifact,
-    max_fold_buffer_bytes: Option<u32>,
-    fold_options: native::FoldOptions,
-    export_library_evidence: bool,
+    build: ReleaseBuild<'a>,
 }
 
 impl Publication<'_> {
@@ -289,7 +281,6 @@ pub(super) fn deliver(
             AllocationMode::Fresh
         };
         let publication = Publication {
-            path: &path,
             dry_run: args.dry_run,
             expected_preflight_sha256,
             policy,
@@ -309,13 +300,16 @@ pub(super) fn deliver(
                 revise_requirements_for: args.revise_requirements_for,
                 retain_preflight: args.retain_preflight,
             },
-            history_independent: release_policy
-                .as_ref()
-                .map_or(&[], |policy| policy.fields.history_independent.as_slice()),
-            artifact,
-            max_fold_buffer_bytes: args.max_fold_buffer_bytes,
-            fold_options,
-            export_library_evidence: args.export_library_evidence,
+            build: ReleaseBuild {
+                output: &path,
+                history_independent: release_policy
+                    .as_ref()
+                    .map_or(&[], |policy| policy.fields.history_independent.as_slice()),
+                artifact,
+                max_fold_buffer_bytes: args.max_fold_buffer_bytes,
+                fold_options,
+                export_library_evidence: args.export_library_evidence,
+            },
         };
         let keep = if args.retain_preflight {
             let slot = retained.ok_or_else(preflight_requires_session)?;
@@ -329,7 +323,7 @@ pub(super) fn deliver(
                     .native_probe
                     .is_some_and(|probe| !probe.retain_preflight)
                 || (!publication.checks.native_headers.is_empty() && !retain_native)
-                || !publication.history_independent.is_empty()
+                || !publication.build.history_independent.is_empty()
                 || publication.checks.baseline_evidence.is_some()
             {
                 return Err(retention_unavailable());
@@ -387,13 +381,9 @@ fn finish(
     advance: bool,
     mut response: Value,
 ) -> Outcome<Value> {
-    let StagedRelease {
-        release,
-        artifact,
-        verified_requirements,
-    } = stage_release(kernel, checks, publication, advance)?;
-    response["verified_requirements"] = json!(verified_requirements);
-    let diff = kernel.diff(None)?;
+    let release = kernel.stage_release(checks, publication.checks, &publication.build, advance)?;
+    response["verified_requirements"] = json!(release.verified_requirements());
+    let diff = release.diff();
     match detail {
         ResponseDetail::Full => response["changes"] = json!(diff),
         ResponseDetail::Summary => response["change_counts"] = diff.counts(),
@@ -401,15 +391,7 @@ fn finish(
     let preflight = publication
         .policy_sha256()
         .filter(|_| publication.dry_run || publication.expected_preflight_sha256.is_some())
-        .map(|policy| {
-            kernel.fingerprint_release(
-                kernel.draft()?,
-                &release,
-                policy,
-                publication.path,
-                &artifact.binary,
-            )
-        })
+        .map(|policy| kernel.fingerprint_release(&release, policy))
         .transpose()?;
     if let Some(expected) = publication.expected_preflight_sha256
         && preflight
@@ -427,30 +409,26 @@ fn finish(
         let preflight = preflight.expect("retention requires an approved preflight");
         merge_receipt(&mut response, release.receipt());
         summarize_edit_receipt(detail, &mut response);
-        let draft = kernel.detach_release_draft()?;
         return Ok(RetainedPreflight::record(
             slot,
             publication,
-            draft,
             release,
-            artifact,
             preflight,
             response,
         ));
     }
-    artifact.describe_build(publication, &mut response);
+    release.product().describe_build(publication, &mut response);
     let complete = if publication.dry_run {
-        kernel.discard_release_draft()?;
+        kernel.require_current_snapshot()?;
         merge_receipt(&mut response, release.receipt());
         response["revision"] = json!(kernel.committed().revision);
         response["candidate_revision"] = json!(release.receipt().revision);
-        artifact.describe_preview(publication.path, release.probe.as_ref(), &mut response);
+        release.product().describe_preview(&mut response);
         true
     } else {
         let (commit, saved) = kernel.commit_release(release)?;
         merge_receipt(&mut response, &commit);
-        let placement = artifact.publish(publication.path, publication.policy, &saved);
-        artifact.describe_publication(publication.path, placement, &mut response)
+        saved.publish_receipt(publication.policy, &mut response)
     };
     if complete && let Some(preflight) = preflight {
         add_preflight_receipt(&mut response, &preflight);
@@ -466,57 +444,19 @@ fn add_preflight_receipt(response: &mut Value, preflight: &Preflight) {
     }
 }
 
-struct StagedRelease {
-    release: VerifiedRelease,
-    artifact: ReleaseArtifact,
-    verified_requirements: Vec<Id>,
-}
-
-struct ReleaseArtifact {
-    binary: native::VerifiedArtifact,
-    library_evidence: Option<crate::review::evidence::Evidence>,
-}
-
-impl ReleaseArtifact {
-    fn publish<'a>(
-        &self,
-        path: &Path,
-        policy: Option<&PolicyFile>,
-        release: &'a CommittedRelease,
-    ) -> Outcome<Option<&'a native::release_probe::Receipt>> {
-        self.binary
-            .publish(path, || policy.map_or(Ok(()), PolicyFile::require_current))?;
-        Ok(release.probe())
-    }
-
+impl ReleaseProduct {
     fn describe_build(&self, publication: &Publication<'_>, response: &mut Value) {
-        if let Some(cap) = publication.max_fold_buffer_bytes {
+        if let Some(cap) = publication.build.max_fold_buffer_bytes {
             response["max_fold_buffer_bytes"] = json!(cap);
         }
-        if let Some(lookup) = self.binary.fold_lookup_receipt() {
-            response["fold_lookup"] = json!(lookup);
-        }
-        if let Some(parallel) = self.binary.fold_parallel_receipt() {
-            response["fold_parallel"] = json!(parallel);
-        }
-        if let Some(crc32) = self.binary.crc32_receipt() {
-            response["crc32"] = json!(crc32);
-        }
-        if let Some(plan) = self.binary.crc32_builtin() {
-            response["crc32_builtin"] = json!(plan);
-        }
+        merge_receipt(response, &self.optimizations());
         if let Some(digest) = publication.policy_sha256() {
             response["release_policy_sha256"] = json!(digest);
         }
     }
 
-    fn describe_preview(
-        &self,
-        path: &Path,
-        probe: Option<&native::release_probe::Receipt>,
-        response: &mut Value,
-    ) {
-        self.describe_observations(probe, response);
+    fn describe_preview(&self, response: &mut Value) {
+        self.describe_observations(response);
         if let Some(probe) = response.get_mut("native_probe") {
             probe
                 .as_object_mut()
@@ -524,93 +464,32 @@ impl ReleaseArtifact {
                 .remove("event_contract");
         }
         response["artifact"] =
-            json!({"status":"verified","output":path,"sha256":self.binary.sha256()});
+            json!({"status":"verified","output":self.output(),"sha256":self.sha256()});
     }
 
-    fn describe_publication(
-        &self,
-        path: &Path,
-        placement: Outcome<Option<&native::release_probe::Receipt>>,
-        response: &mut Value,
-    ) -> bool {
-        let probe = match placement {
-            Ok(probe) => probe,
-            Err(diagnostics) => {
-                response["artifact"] =
-                    json!({"status":"failed","output":path,"diagnostics":diagnostics});
-                return false;
-            }
-        };
-        self.describe_observations(probe, response);
-        response["artifact"] =
-            json!({"status":"published","output":path,"sha256":self.binary.sha256()});
-        true
-    }
-
-    fn describe_observations(
-        &self,
-        probe: Option<&native::release_probe::Receipt>,
-        response: &mut Value,
-    ) {
-        if let Some(evidence) = &self.library_evidence {
+    fn describe_observations(&self, response: &mut Value) {
+        if let Some(evidence) = self.library_evidence() {
             response["baseline_evidence"] = json!(evidence);
         }
-        if let Some(probe) = probe {
+        if let Some(probe) = self.probe() {
             response["native_probe"] = json!(probe);
         }
     }
 }
 
-fn stage_release(
-    kernel: &Kernel,
-    checks: &EditChecks,
-    publication: &Publication<'_>,
-    advance: bool,
-) -> Outcome<StagedRelease> {
-    if publication.checks.retain_preflight {
-        let candidate = kernel.draft()?;
-        if (candidate.has_native_imports() && publication.checks.native_headers.is_empty())
-            || ((!publication.artifact.is_library() || publication.checks.baseline.is_some())
-                && native::crc32::may_select(candidate))
-            || (native::equivalence::proof_receipt::approval().is_some()
-                && proofs::has_checks(candidate))
-        {
-            return Err(retention_unavailable());
+impl CommittedRelease {
+    fn publish_receipt(&self, policy: Option<&PolicyFile>, response: &mut Value) -> bool {
+        let product = self.product();
+        if let Err(diagnostics) = self.publish(policy) {
+            response["artifact"] =
+                json!({"status":"failed","output":product.output(),"diagnostics":diagnostics});
+            return false;
         }
+        product.describe_observations(response);
+        response["artifact"] =
+            json!({"status":"published","output":product.output(),"sha256":product.sha256()});
+        true
     }
-    let (prepared, checked) = kernel.prepare_release(
-        checks.policy.as_ref(),
-        checks.migration.as_ref(),
-        publication.checks,
-        advance,
-    )?;
-    let (verified, binary) = native::verified_artifact(
-        checked,
-        publication.path,
-        publication.artifact,
-        publication.max_fold_buffer_bytes,
-        publication.fold_options,
-    )?;
-    let library_evidence = publication
-        .export_library_evidence
-        .then(|| kernel.release_library_evidence(&prepared, &binary))
-        .transpose()?;
-    let release = kernel.verify_release(
-        prepared,
-        &binary,
-        &verified,
-        publication.checks.native_probe,
-        publication.history_independent,
-    )?;
-    binary.require_unchanged()?;
-    Ok(StagedRelease {
-        release,
-        artifact: ReleaseArtifact {
-            binary,
-            library_evidence,
-        },
-        verified_requirements: verified.native,
-    })
 }
 
 fn require_output_available(path: &Path) -> Outcome<()> {

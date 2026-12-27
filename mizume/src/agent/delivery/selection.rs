@@ -1,5 +1,5 @@
 //! Select and publish an already-verified artifact in one release request.
-use super::{Publication, ReleaseEdits, RetainedPreflight, StagedRelease, stage_release};
+use super::{Publication, ReleaseEdits, RetainedPreflight};
 use crate::{
     agent::{
         MAX_EDITS, ResponseDetail,
@@ -8,8 +8,7 @@ use crate::{
         request_shape::{self, is_direct_edit},
     },
     diagnostic::{Diagnostic, Execution, summarize_native_failures},
-    kernel::{Kernel, Outcome, failure},
-    model::Graph,
+    kernel::{Kernel, Outcome, VerifiedRelease, failure},
     native::release_probe::{METRIC_NAME_LIMIT, valid_metric_name},
 };
 use serde::Deserialize;
@@ -108,7 +107,7 @@ pub(super) fn select_release(
     } else {
         kernel.begin(args.revision)?;
         let applied = apply_edits(kernel, args.edits, 0);
-        let draft = kernel.detach_release_draft()?;
+        let draft = kernel.detach_shared_release_draft()?;
         applied?;
         Some(draft)
     };
@@ -117,18 +116,24 @@ pub(super) fn select_release(
             summarize_native_failures(diagnostics);
         }
     };
-    let mut winner: Option<(String, Option<f64>, Graph, StagedRelease)> = None;
+    let mut winner: Option<(String, Option<f64>, VerifiedRelease)> = None;
     let mut tied = false;
     let mut trials = Vec::new();
     for ReleaseCandidate { name, edits } in selection.candidates {
         kernel.begin_from(args.revision, shared.as_ref())?;
         let advance = shared_count > 0 || !edits.is_empty();
-        let staged = apply_edits(kernel, edits, shared_count)
-            .and_then(|()| stage_release(kernel, &args.checks, &publication, advance));
-        let draft = kernel.detach_release_draft()?;
-        let staged = match staged {
-            Ok(staged) => staged,
+        let prepared = apply_edits(kernel, edits, shared_count).and_then(|()| {
+            kernel.stage_release(
+                &args.checks,
+                publication.checks,
+                &publication.build,
+                advance,
+            )
+        });
+        let release = match prepared {
+            Ok(release) => release,
             Err(mut diagnostics) => {
+                kernel.rollback()?;
                 let metrics = diagnostics
                     .first()
                     .and_then(|issue| issue.release_probe_metrics.as_ref());
@@ -167,10 +172,9 @@ pub(super) fn select_release(
                 return Err(diagnostics);
             }
         };
-        let metrics = staged
-            .release
-            .probe
-            .as_ref()
+        let metrics = release
+            .product()
+            .probe()
             .and_then(|probe| probe.metrics.as_ref());
         let score = metric
             .map(|metric| {
@@ -186,19 +190,14 @@ pub(super) fn select_release(
             })
             .transpose()?;
         trials.push(json!({"name":name,"status":"passed","metrics":metrics}));
-        let improve = winner
-            .as_ref()
-            .is_none_or(|(_, best, _, _)| match direction {
-                MetricDirection::Min => score < *best,
-                MetricDirection::Max => score > *best,
-            });
+        let improve = winner.as_ref().is_none_or(|(_, best, _)| match direction {
+            MetricDirection::Min => score < *best,
+            MetricDirection::Max => score > *best,
+        });
         if improve {
-            winner = Some((name, score, draft, staged));
+            winner = Some((name, score, release));
             tied = false;
-        } else if winner
-            .as_ref()
-            .is_some_and(|(_, best, _, _)| *best == score)
-        {
+        } else if winner.as_ref().is_some_and(|(_, best, _)| *best == score) {
             tied = true;
         }
     }
@@ -206,7 +205,7 @@ pub(super) fn select_release(
     if let Some(metric) = metric {
         comparison["metric"] = json!(metric);
     }
-    let Some((name, score, draft, staged)) = winner.filter(|_| !tied) else {
+    let Some((name, score, release)) = winner.filter(|_| !tied) else {
         let (code, message) = if tied {
             (
                 "release_selection_tied",
@@ -226,43 +225,35 @@ pub(super) fn select_release(
         diagnostics[0].release_selection = Some(Box::new(comparison));
         return Err(diagnostics);
     };
-    let StagedRelease {
-        release,
-        artifact,
-        verified_requirements,
-    } = staged;
     publication.require_current_policy()?;
-    artifact.binary.require_unchanged()?;
+    release.product().require_unchanged()?;
     comparison["selected"] = json!(name);
     if let Some(score) = score {
         comparison["value"] = json!(score);
     }
     let mut response = json!(release.receipt());
-    response["verified_requirements"] = json!(verified_requirements);
+    response["verified_requirements"] = json!(release.verified_requirements());
     summarize_edit_receipt(args.receipt, &mut response);
     if let Some((slot, arguments)) = retained {
         let policy = publication
             .policy_sha256()
             .expect("retention requires a policy");
         let preflight = kernel
-            .fingerprint_release(&draft, &release, policy, publication.path, &artifact.binary)?
+            .fingerprint_release(&release, policy)?
             .with_selection(arguments, &comparison);
         response["release_selection"] = comparison;
         return Ok(RetainedPreflight::record(
             slot,
             &publication,
-            draft,
             release,
-            artifact,
             preflight,
             response,
         ));
     }
-    let (_, saved) = kernel.commit_detached_release(draft, release)?;
+    let (_, saved) = kernel.commit_release(release)?;
     response["release_selection"] = comparison;
-    artifact.describe_build(&publication, &mut response);
-    let placement = artifact.publish(publication.path, publication.policy, &saved);
-    artifact.describe_publication(publication.path, placement, &mut response);
+    saved.product().describe_build(&publication, &mut response);
+    saved.publish_receipt(publication.policy, &mut response);
     Ok(response)
 }
 
