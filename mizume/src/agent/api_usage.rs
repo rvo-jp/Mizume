@@ -1,7 +1,7 @@
 mod file_proofs;
 
 use crate::{
-    check::{example_target_matches, return_value_compatible},
+    check::fixtures::{example_target_matches, return_value_compatible},
     effects::{Effect, EffectIndex, FilePolicyResult, assess_call_file_policy},
     kernel::{Kernel, Outcome, failure},
     model::{

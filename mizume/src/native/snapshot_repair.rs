@@ -4,7 +4,10 @@ mod independent;
 mod pairs;
 use super::{Verification, returns, verify, verify_candidate};
 use crate::{
-    check::{input_values_compatible, return_value_compatible, signature_matches, validate},
+    check::{
+        fixtures::{input_values_compatible, return_value_compatible},
+        signature_matches, validate,
+    },
     diagnostic::{
         ArgumentChanges, ArgumentOverride, Diagnostic, DistinguishingExample, DistinguishingInputs,
     },

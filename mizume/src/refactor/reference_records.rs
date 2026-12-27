@@ -1,7 +1,7 @@
 //! Derive new retained observations from an explicitly selected Git reference implementation.
 use super::{copy_retained_examples, retained_examples};
 use crate::{
-    check::{example_target_matches, validate},
+    check::{fixtures::example_target_matches, validate},
     kernel::{Outcome, failure},
     model::{Graph, Id, Input, Node, ReturnValue, Type},
     native::{FunctionExample, observe_reference_records},

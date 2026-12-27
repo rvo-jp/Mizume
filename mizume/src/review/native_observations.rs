@@ -1,7 +1,10 @@
 //! Propose compatibility examples from an existing library, then retain an approved proposal.
 use super::verification::confirm_public_header;
 use crate::{
-    check::{input_values_compatible, return_value_compatible, validate},
+    check::{
+        fixtures::{input_values_compatible, return_value_compatible},
+        validate,
+    },
     digest::is_sha256,
     kernel::{Outcome, failure, insert_node},
     model::c_abi,

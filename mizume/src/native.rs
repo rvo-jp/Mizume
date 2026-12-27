@@ -842,7 +842,7 @@ impl RetargetedCExamples {
                     && *source != self.export
                     && matches!(graph.nodes.get(source), Some(Node::CExport { .. }))
                     && matches!(graph.nodes.get(&self.export), Some(Node::CExport { .. }))
-                    && crate::check::example_target_matches(
+                    && crate::check::fixtures::example_target_matches(
                         graph,
                         &memberships,
                         self.export,

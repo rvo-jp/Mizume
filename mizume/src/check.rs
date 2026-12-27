@@ -4,6 +4,7 @@ mod c_abi;
 mod cli;
 pub(crate) mod dispatch;
 pub(crate) mod file_report;
+pub(crate) mod fixtures;
 mod fold;
 pub(crate) mod forwarding;
 pub(crate) mod parameter_flow;
@@ -26,8 +27,10 @@ use crate::model::{
     FilePermission, FileReadLimit, FoldDestination, FoldInput, FoldSource, Graph, Id, Input,
     LineIndexKind, Literal, MAX_PROTECTED_INPUTS, Membership, Node, PairedLineOrder,
     PairedLineOutcome, PredicatePin, PublicationSource, RecordFrame, RecordFrameSource,
-    RecordProjection, ReturnValue, Role, Type, USAGE_EXIT, predicate_arguments,
-    valid_fixture_argument,
+    RecordProjection, Role, Type, USAGE_EXIT, predicate_arguments, valid_fixture_argument,
+};
+use fixtures::{
+    example_target_matches, literal_compatible, return_value_compatible, same_example_signature,
 };
 use publication::CheckedPublication;
 pub(crate) use publication::CheckedVerifier;
@@ -384,10 +387,6 @@ pub(crate) fn byte_walk_state(graph: &Graph, function: Id) -> Option<Type> {
     .then_some(state)
 }
 
-fn exposes_value_layout(graph: &Graph, ty: Type) -> bool {
-    !matches!(ty, Type::Record(record) if graph.opaque_record_owner(record).is_some())
-}
-
 fn supports_proof_record_layout(graph: &Graph, ty: Type) -> bool {
     let mut pending = vec![ty];
     let mut seen = BTreeSet::new();
@@ -413,158 +412,6 @@ fn supports_proof_record_layout(graph: &Graph, ty: Type) -> bool {
         }
     }
     true
-}
-
-pub(crate) fn example_target_matches(
-    graph: &Graph,
-    memberships: &BTreeMap<Id, Membership>,
-    target: Id,
-    returns: Type,
-    inputs: &[Input],
-) -> bool {
-    if !exposes_value_layout(graph, returns)
-        || inputs
-            .iter()
-            .any(|input| !exposes_value_layout(graph, input.ty()))
-        || !input_values_compatible(graph, inputs)
-    {
-        return false;
-    }
-    if let Some((_, _, signature)) = graph
-        .nodes
-        .get(&target)
-        .and_then(crate::model::c_abi::c_export)
-    {
-        return signature.graph_returns() == returns
-            && signature
-                .params()
-                .map(|param| param.graph_type())
-                .eq(inputs.iter().map(Input::ty));
-    }
-    memberships
-        .get(&target)
-        .is_some_and(|member| member.exported)
-        && signature_matches(graph, target, returns, inputs.iter().map(Input::ty))
-}
-
-pub(crate) fn same_example_signature(graph: &Graph, original: Id, replacement: Id) -> bool {
-    let Some(Node::Function {
-        params, returns, ..
-    }) = graph.nodes.get(&original)
-    else {
-        return false;
-    };
-    let types = params
-        .iter()
-        .map(|p| match graph.nodes.get(p) {
-            Some(Node::Parameter { ty, .. }) if *ty != Type::Path => Some(*ty),
-            _ => None,
-        })
-        .collect::<Option<Vec<_>>>();
-    (returns.is_native_scalar() || matches!(returns, Type::Record(_) | Type::Sum(_)))
-        && types.is_some_and(|t| signature_matches(graph, replacement, *returns, t.into_iter()))
-}
-
-pub(crate) fn return_value_compatible(graph: &Graph, expected: &ReturnValue) -> bool {
-    example_value_matches(graph, expected, false, false)
-}
-
-pub(crate) fn value_seed_compatible(graph: &Graph, initial: &ReturnValue) -> bool {
-    example_value_matches(graph, initial, true, true)
-}
-
-fn example_value_matches(
-    graph: &Graph,
-    value: &ReturnValue,
-    complete: bool,
-    private: bool,
-) -> bool {
-    match value {
-        ReturnValue::Scalar(literal) => literal_compatible(graph, *literal),
-        ReturnValue::Sum(value) => sum_fixture_matches(graph, value, complete, private),
-        ReturnValue::Record { record, fields } => {
-            (private || exposes_value_layout(graph, Type::Record(*record)))
-                && record_value_matches(graph, *record, fields, complete, private)
-        }
-    }
-}
-
-pub(crate) fn input_values_compatible(graph: &Graph, inputs: &[Input]) -> bool {
-    input_values_match(graph, inputs, false)
-}
-
-pub(crate) fn native_example_values_compatible(
-    graph: &Graph,
-    inputs: &[Input],
-    expected: &ReturnValue,
-) -> bool {
-    // Internally generated witnesses may use private values that cannot be saved by a caller.
-    input_values_match(graph, inputs, true) && example_value_matches(graph, expected, false, true)
-}
-
-fn input_values_match(graph: &Graph, inputs: &[Input], private: bool) -> bool {
-    inputs.iter().all(|input| match input {
-        Input::Record { record, fields } => {
-            (private || exposes_value_layout(graph, input.ty()))
-                && record_value_matches(graph, *record, fields, true, private)
-        }
-        Input::Choice(literal) => graph.code_for_choice(*literal).is_some(),
-        Input::Sum(value) => sum_fixture_matches(graph, value, true, private),
-        _ => true,
-    })
-}
-
-fn sum_fixture_matches(
-    graph: &Graph,
-    value: &crate::model::SumLiteral,
-    complete: bool,
-    private: bool,
-) -> bool {
-    if graph.owned_variant(value.sum).is_some() {
-        return false;
-    }
-    match (
-        graph.sum_payload(value.sum, value.variant),
-        value.payload.as_deref(),
-    ) {
-        (Some(None), None) => true,
-        (Some(Some(ty)), Some(payload)) => {
-            payload.ty() == ty && example_value_matches(graph, payload, complete, private)
-        }
-        _ => false,
-    }
-}
-
-fn literal_compatible(graph: &Graph, value: Literal) -> bool {
-    match value {
-        Literal::Choice(literal) => graph.code_for_choice(literal).is_some(),
-        _ => true,
-    }
-}
-
-fn record_value_matches(
-    graph: &Graph,
-    record: Id,
-    fields: &BTreeMap<Id, ReturnValue>,
-    complete: bool,
-    private: bool,
-) -> bool {
-    graph.record_fields(record).is_some_and(|declared| {
-        let mut matched = 0;
-        for field in declared {
-            if let Some(value) = fields.get(field) {
-                if !matches!(graph.nodes.get(field), Some(Node::RecordField { ty, .. }) if *ty == value.ty())
-                    || !example_value_matches(graph, value, complete, private)
-                {
-                    return false;
-                }
-                matched += 1;
-            } else if complete && graph.record_default(*field).is_none() {
-                return false;
-            }
-        }
-        matched == fields.len()
-    })
 }
 
 fn fixture_name(name: &str) -> bool {

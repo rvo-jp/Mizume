@@ -3,7 +3,8 @@ use crate::{
     check::{
         byte_report::{ByteStep, Readout, Report},
         file_report::{DecimalField, REJECTED},
-        signature_matches, validate, value_seed_compatible,
+        fixtures::value_seed_compatible,
+        signature_matches, validate,
     },
     effects::EffectIndex,
     kernel::{Outcome, failure, insert_node},

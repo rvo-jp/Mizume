@@ -10,7 +10,9 @@ use super::{
     execute_native, generate, host::Host, incomplete_candidate, output_failure, stage_library,
 };
 use crate::{
-    check::{CheckedGraph, dispatch::UnchangedDispatches, native_example_values_compatible},
+    check::{
+        CheckedGraph, dispatch::UnchangedDispatches, fixtures::native_example_values_compatible,
+    },
     diagnostic::{
         CandidateExecution, Diagnostic, Execution, FunctionResult, OutputCheck, ReturnBoundary,
     },

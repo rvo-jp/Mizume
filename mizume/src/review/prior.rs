@@ -1,8 +1,8 @@
 //! Re-run the historical inputs and expectations against the current candidate.
 use crate::{
     check::{
-        entry_types, example_target_matches, executable_inputs_match, return_value_compatible,
-        same_example_signature,
+        entry_types, executable_inputs_match,
+        fixtures::{example_target_matches, return_value_compatible, same_example_signature},
     },
     diagnostic::{Execution, FunctionResult},
     kernel::Outcome,
