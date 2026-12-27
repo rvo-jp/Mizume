@@ -204,13 +204,35 @@ impl Evidence {
     }
 }
 
+pub(super) struct SessionEvidence {
+    graph: Arc<Graph>,
+    observed: Evidence,
+}
+
+impl SessionEvidence {
+    pub(super) fn new(graph: Arc<Graph>, observed: Evidence) -> Self {
+        Self { graph, observed }
+    }
+}
+
+pub(super) struct StagedObservation {
+    pub(super) binary: StagedBinary,
+    pub(super) sha256: String,
+    pub(super) evidence: Evidence,
+    max_fold_buffer_bytes: Option<u32>,
+}
+
+pub(super) enum Observation {
+    Temporary(Evidence),
+    Staged(StagedObservation),
+}
+
 pub(super) struct Report<'a> {
     pub(super) execution: Option<Execution>,
     pub(super) runs: Vec<Run<'a>>,
     pub(super) checks: Vec<Acceptance<'a>>,
-    pub(super) evidence: Evidence,
+    pub(super) observation: Observation,
     pub(super) reused: usize,
-    pub(super) release: Option<(StagedBinary, String)>,
 }
 
 #[derive(Clone, Copy)]
@@ -223,7 +245,7 @@ pub(super) struct ReleaseTarget<'a> {
 #[derive(Clone, Copy)]
 pub(super) enum VerificationTarget<'a> {
     Temporary,
-    Session(&'a Graph, &'a Evidence),
+    Session(&'a SessionEvidence),
     Trial,
     Release(ReleaseTarget<'a>),
     Verified(&'a VerifiedExecutable),
@@ -237,8 +259,8 @@ pub(super) fn verify<'a>(
     let (directory, program, folds) = match target {
         VerificationTarget::Verified(verified) => (
             None,
-            program.with_fold_buffer_cap(verified.max_fold_buffer_bytes),
-            verified.evidence.folds.clone(),
+            program.with_fold_buffer_cap(verified.0.max_fold_buffer_bytes),
+            verified.0.evidence.folds.clone(),
         ),
         VerificationTarget::Release(release) => {
             let program = program.with_fold_buffer_cap(release.max_fold_buffer_bytes);
@@ -254,12 +276,12 @@ pub(super) fn verify<'a>(
     let code = Code::new(&program, folds.as_deref())?;
     let interface = program.graph().entry_interface();
     let (previous, publication) = match target {
-        VerificationTarget::Session(graph, evidence)
-            if code.imports.is_empty() && code.crc32.is_none() && evidence.code == code =>
+        VerificationTarget::Session(session)
+            if code.imports.is_empty() && code.crc32.is_none() && session.observed.code == code =>
         {
-            (Some((graph, evidence)), None)
+            (Some(session), None)
         }
-        VerificationTarget::Verified(verified) if verified.evidence.code == code => {
+        VerificationTarget::Verified(verified) if verified.0.evidence.code == code => {
             (None, Some(verified))
         }
         VerificationTarget::Verified(_) => {
@@ -300,7 +322,6 @@ pub(super) fn verify<'a>(
     let mut checks = Vec::new();
     let mut passed_evidence = BTreeMap::new();
     let mut binary = None;
-    let mut release_sha256 = None;
     let mut reused = 0;
     for (index, group) in groups.into_iter().enumerate() {
         let Criterion {
@@ -323,20 +344,21 @@ pub(super) fn verify<'a>(
                             .is_ok_and(|current| current.as_ref() == Some(criterion))
                     })
             };
-            let passed = &verified.evidence.passed;
+            let passed = &verified.0.evidence.passed;
             passed.get(&first).copied().filter(|execution| {
                 group.iter().all(|criterion| {
                     matches_current(criterion) && passed.get(&criterion.id) == Some(execution)
                 })
             })
         } else {
-            previous.and_then(|(graph, evidence)| {
-                let execution = *evidence.passed.get(&first)?;
+            previous.and_then(|session| {
+                let execution = *session.observed.passed.get(&first)?;
                 group
                     .iter()
                     .all(|criterion| {
-                        graph.nodes.get(&criterion.id) == program.graph().nodes.get(&criterion.id)
-                            && evidence.passed.get(&criterion.id) == Some(&execution)
+                        session.graph.nodes.get(&criterion.id)
+                            == program.graph().nodes.get(&criterion.id)
+                            && session.observed.passed.get(&criterion.id) == Some(&execution)
                     })
                     .then_some(execution)
             })
@@ -346,16 +368,16 @@ pub(super) fn verify<'a>(
             (cached, None)
         } else {
             let staged = if let Some(verified) = publication {
-                &verified.binary
+                &verified.0.binary
             } else {
                 if binary.is_none() {
                     let staged = StagedBinary::from_code(&code, program.graph(), directory)?;
-                    if directory.is_some() {
-                        release_sha256 = Some(super::file_digest(&staged.binary)?);
-                    }
-                    binary = Some(staged);
+                    let digest = directory
+                        .map(|_| super::file_digest(&staged.binary))
+                        .transpose()?;
+                    binary = Some((staged, digest));
                 }
-                binary.as_ref().expect("native binary is staged")
+                &binary.as_ref().expect("native binary is staged").0
             };
             let failed = |error: io::Error| failure("run_failed", first, error.to_string());
             let work = tempfile::tempdir_in(staged.directory.path()).map_err(failed)?;
@@ -455,16 +477,25 @@ pub(super) fn verify<'a>(
     } else {
         None
     };
+    let evidence = Evidence {
+        code,
+        passed: passed_evidence,
+        folds,
+    };
+    let observation = match binary {
+        Some((binary, Some(sha256))) => Observation::Staged(StagedObservation {
+            binary,
+            sha256,
+            evidence,
+            max_fold_buffer_bytes: program.fold_buffer_cap(),
+        }),
+        _ => Observation::Temporary(evidence),
+    };
     Ok(Report {
         execution,
         runs,
         checks,
+        observation,
         reused,
-        release: binary.zip(release_sha256),
-        evidence: Evidence {
-            code,
-            passed: passed_evidence,
-            folds,
-        },
     })
 }

@@ -877,12 +877,7 @@ pub(crate) fn verify_in_session<'a>(
     retargeted: Option<&RetargetedCExamples>,
 ) -> Outcome<Verification<'a>> {
     let functions = previous.and_then(|evidence| evidence.functions.as_ref());
-    let executable = previous.and_then(|evidence| {
-        evidence
-            .executable
-            .as_ref()
-            .map(|exec| (evidence.graph.as_ref(), exec))
-    });
+    let executable = previous.and_then(|evidence| evidence.executable.as_ref());
     Ok(verify_native(
         CheckedGraph::new(graph)?,
         VerificationTarget::Examples {
@@ -974,28 +969,24 @@ pub(crate) struct Observations {
 }
 
 pub(crate) struct SessionEvidence {
-    graph: Arc<Graph>,
     functions: Option<FunctionEvidence>,
-    executable: Option<executable::Evidence>,
+    executable: Option<executable::SessionEvidence>,
 }
 
 impl SessionEvidence {
     pub(crate) fn new(graph: Arc<Graph>, observed: Observations) -> Option<Self> {
         let functions = FunctionEvidence::new(Arc::clone(&graph), observed.functions);
-        (functions.is_some() || observed.executable.is_some()).then_some(Self {
-            graph,
+        let executable = observed
+            .executable
+            .map(|observed| executable::SessionEvidence::new(graph, observed));
+        (functions.is_some() || executable.is_some()).then_some(Self {
             functions,
-            executable: observed.executable,
+            executable,
         })
     }
 }
 
-pub(crate) struct VerifiedExecutable {
-    binary: StagedBinary,
-    sha256: String,
-    evidence: executable::Evidence,
-    max_fold_buffer_bytes: Option<u32>,
-}
+pub(crate) struct VerifiedExecutable(executable::StagedObservation);
 
 pub(crate) struct VerifiedLibrary {
     pub(crate) library: StagedLibrary,
@@ -1067,7 +1058,7 @@ impl VerifiedArtifact {
         let Self::Executable(executable) = self else {
             return Receipt::default();
         };
-        let folds = executable.evidence.folds.as_ref();
+        let folds = executable.0.evidence.folds.as_ref();
         Receipt {
             fold_lookup: folds
                 .and_then(|folds| folds.lookup.as_ref())
@@ -1075,8 +1066,8 @@ impl VerifiedArtifact {
             fold_parallel: folds
                 .and_then(|folds| folds.parallel.as_ref())
                 .map(|plan| &plan.receipt),
-            crc32: executable.evidence.crc32(),
-            crc32_builtin: executable.evidence.crc32_builtin(),
+            crc32: executable.0.evidence.crc32(),
+            crc32_builtin: executable.0.evidence.crc32_builtin(),
         }
     }
 
@@ -1100,7 +1091,7 @@ impl VerifiedArtifact {
 
     fn staged(&self) -> &StagedBinary {
         match self {
-            Self::Executable(executable) => &executable.binary,
+            Self::Executable(executable) => &executable.0.binary,
             Self::Library(verified) => &verified.library.artifact,
         }
     }
@@ -1115,7 +1106,7 @@ impl VerifiedArtifact {
 
     pub(crate) fn sha256(&self) -> &str {
         match self {
-            Self::Executable(executable) => &executable.sha256,
+            Self::Executable(executable) => &executable.0.sha256,
             Self::Library(verified) => &verified.sha256,
         }
     }
@@ -1324,24 +1315,16 @@ pub(crate) fn verified_artifact(
         }),
     )?;
     let passed = report.for_delivery(graph)?;
-    let (binary, sha256) = binary.ok_or_else(|| {
+    let binary = binary.ok_or_else(|| {
         failure(
             "no_executable_requirements",
             None,
             "deliver needs an exit-code requirement that exercises the emitted executable",
         )
     })?;
-    let evidence = report
-        .executable_observations
-        .expect("a verified executable has observations");
     Ok((
         passed,
-        VerifiedArtifact::Executable(VerifiedExecutable {
-            binary,
-            sha256,
-            evidence,
-            max_fold_buffer_bytes,
-        }),
+        VerifiedArtifact::Executable(VerifiedExecutable(binary)),
     ))
 }
 
@@ -1349,7 +1332,7 @@ pub(crate) fn verified_artifact(
 enum VerificationTarget<'a> {
     Examples {
         functions: Option<&'a FunctionEvidence>,
-        executable: Option<(&'a Graph, &'a executable::Evidence)>,
+        executable: Option<&'a executable::SessionEvidence>,
         retargeted: Option<&'a RetargetedCExamples>,
     },
     Trial(Option<&'a FunctionEvidence>),
@@ -1360,10 +1343,28 @@ enum VerificationTarget<'a> {
 fn verify_native<'a>(
     checked: CheckedGraph<'a>,
     target: VerificationTarget<'_>,
-) -> Outcome<(Verification<'a>, Option<(StagedBinary, String)>)> {
-    let retargeted = match target {
-        VerificationTarget::Examples { retargeted, .. } => retargeted,
-        _ => None,
+) -> Outcome<(Verification<'a>, Option<executable::StagedObservation>)> {
+    use executable::VerificationTarget as Executable;
+    use returns::VerificationTarget as Functions;
+    let (function_target, execution, retargeted) = match target {
+        VerificationTarget::Examples {
+            functions,
+            executable,
+            retargeted,
+        } => (
+            Functions::Examples(functions),
+            executable.map_or(Executable::Temporary, Executable::Session),
+            retargeted,
+        ),
+        VerificationTarget::Trial(previous) => {
+            (Functions::Trial(previous), Executable::Trial, None)
+        }
+        VerificationTarget::Library(library) => {
+            (Functions::Library(library), Executable::Temporary, None)
+        }
+        VerificationTarget::Executable(target) => {
+            (Functions::Examples(None), Executable::Release(target), None)
+        }
     };
     let graph = checked.graph();
     let analysis = checked.analysis();
@@ -1410,14 +1411,8 @@ fn verify_native<'a>(
             .or_default()
             .extend(retargeted.cases(graph)?);
     }
-    let (previous, mode, library) = match target {
-        VerificationTarget::Examples { functions, .. } => (functions, CheckRun::Full, None),
-        VerificationTarget::Trial(previous) => (previous, CheckRun::Candidate, None),
-        VerificationTarget::Library(library) => (None, CheckRun::Full, Some(library)),
-        VerificationTarget::Executable(_) => (None, CheckRun::Full, None),
-    };
     let (function_checks, reused_function_checks) =
-        returns::verify(graph, &examples, previous, mode, library)?;
+        returns::verify(graph, &examples, function_target)?;
     let (retargeted_checks, function_checks) = match retargeted {
         Some(retargeted) => function_checks
             .into_iter()
@@ -1454,24 +1449,18 @@ fn verify_native<'a>(
     if criteria.is_empty() {
         return Ok((report, None));
     }
-    let execution = match target {
-        VerificationTarget::Examples {
-            executable: Some((graph, evidence)),
-            ..
-        } => executable::VerificationTarget::Session(graph, evidence),
-        VerificationTarget::Trial(_) => executable::VerificationTarget::Trial,
-        VerificationTarget::Executable(target) => executable::VerificationTarget::Release(target),
-        VerificationTarget::Examples { .. } | VerificationTarget::Library(_) => {
-            executable::VerificationTarget::Temporary
-        }
-    };
     let executable = executable::verify(Buildable::from_checked(&checked)?, criteria, execution)?;
     report.execution = executable.execution;
     report.runs = executable.runs;
     report.checks = executable.checks;
     report.reuse_counts.reused_executable_checks = executable.reused;
-    report.executable_observations = Some(executable.evidence);
-    Ok((report, executable.release))
+    match executable.observation {
+        executable::Observation::Temporary(evidence) => {
+            report.executable_observations = Some(evidence);
+            Ok((report, None))
+        }
+        executable::Observation::Staged(staged) => Ok((report, Some(staged))),
+    }
 }
 
 fn file_matches(path: &Path, expected: Option<&FileContents>) -> io::Result<bool> {

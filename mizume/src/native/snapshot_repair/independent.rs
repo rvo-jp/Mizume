@@ -324,6 +324,6 @@ fn observations(graph: &Graph, examples: &[returns::Check]) -> Outcome<Vec<retur
             .or_insert_with(Vec::new)
             .push(example);
     }
-    returns::verify(graph, &groups, None, crate::native::CheckRun::Full, None)
+    returns::verify(graph, &groups, returns::VerificationTarget::Examples(None))
         .map(|(checked, _)| checked)
 }

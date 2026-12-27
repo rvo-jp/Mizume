@@ -246,16 +246,25 @@ fn print_value_fields(graph: &Graph, ir: &mut String, ty: Type, value: &str) {
     .unwrap();
 }
 
+pub(super) enum VerificationTarget<'a> {
+    Examples(Option<&'a FunctionEvidence>),
+    Trial(Option<&'a FunctionEvidence>),
+    Library(&'a StagedLibrary),
+}
+
 pub(super) fn verify(
     graph: &Graph,
     groups: &BTreeMap<Option<Substitution>, Vec<Example<'_>>>,
-    previous: Option<&FunctionEvidence>,
-    mode: CheckRun,
-    library: Option<&StagedLibrary>,
+    target: VerificationTarget<'_>,
 ) -> Outcome<(Vec<Check>, usize)> {
     if groups.is_empty() {
         return Ok((Vec::new(), 0));
     }
+    let (previous, mode, library) = match target {
+        VerificationTarget::Examples(previous) => (previous, CheckRun::Full, None),
+        VerificationTarget::Trial(previous) => (previous, CheckRun::Candidate, None),
+        VerificationTarget::Library(library) => (None, CheckRun::Full, Some(library)),
+    };
     let mut checks = Vec::new();
     let mut reused = 0;
     let mut preserved_dispatches = None;
