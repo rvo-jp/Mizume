@@ -13,7 +13,7 @@ MCP またはシェルの `overview {"names":["facade"],"include_file_effects":t
 {"kind":"requirement","statement":"入力を読むが書き換えない","targets":[52],"retained":true,"allowed_file_effects":["read"],"exit_code":null}
 ```
 
-`targets` に関数 ID を指定すると、その関数を検査する。空の許可リスト `[]` は読み書きの両方を禁止する。保持した条件は呼び出し先の編集にも適用される。逸脱を含む変更は `file_effect_not_allowed` で拒否する。診断の `file_effect` は対象関数・逸脱の種類・証拠を持つ。許可リストの項目を `{"effect":"write","parameter":6}` と書くと、対象関数の仮引数 6 を由来とする書き込みに限定する。複数の項目を並べると許可の和集合になる。文字列の `"write"` は引数の由来を問わず書き込みを許可する。許可外の引数を使い得る変更は `file_path_not_allowed` で拒否し、診断にその仮引数 ID を返す。`check` と `verify` は、まだ Hole を含む条件を `pending_file_effects` に含める。`verify` の `structural` に入るのは確認できた条件。ネイティブ検証付き編集の `verified_requirements` は従来どおり実行条件を示し、未確定のファイル効果条件があれば別のフィールドに返す。
+`targets` に関数 ID を指定すると、その関数を検査する。空の許可リスト `[]` は読み書きの両方を禁止する。保持した条件は呼び出し先の編集にも適用される。逸脱を含む変更は `file_effect_not_allowed` で拒否する。診断の `node` は要求 ID。`file_effect` は対象関数と逸脱の種類を含む。`file_effect.witness` の `operation` は実際の操作を、間接呼び出しの `first_call` は最初の呼び出しを指す。許可リストの項目を `{"effect":"write","parameter":6}` と書くと、対象関数の仮引数 6 を由来とする書き込みに限定する。仮引数 ID が同じなら、名前や引数の順を改訂しても同じ宣言を指定する。複数の項目を並べると許可の和集合になる。文字列の `"write"` は引数の由来を問わず書き込みを許可する。許可外の引数を使い得る変更は `file_path_not_allowed` で拒否し、診断にその仮引数 ID を返す。`check` と `verify` は、まだ Hole を含む条件を `pending_file_effects` に含める。他の保存条件を満たせばこの状態でも SPG を保存できる。Hole を解消した編集の確定時に同じ条件を再検査する。`verify` の `structural` に入るのは確認できた条件。ネイティブ検証付き編集の `verified_requirements` は従来どおり実行条件を示し、未確定のファイル効果条件があれば別のフィールドに返す。
 
 独立した `command_line.output` への書込みは、実行ファイルが候補の発行時に行う。生成関数の書込みとして `allowed_file_effects` を検査する範囲は、その関数の処理から到達する書込み。発行を含む実行入口全体の作用は `overview` の `entry_contract` で確認できる。実行入口で明示した `protect_inputs` のメタデータ照合は、保存する許可条件でも入力への読取りとして扱う。
 
