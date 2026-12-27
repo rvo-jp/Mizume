@@ -29,7 +29,15 @@ pub(crate) use returns::{
     history::Receipt as HistoryReceipt, run_group as run_function_examples, verified_output_checks,
 };
 
-const FILE_RUNTIME_SOURCE: &str = include_str!("native/file_runtime.c");
+// Compile the private file runtime as one translation unit.
+const FILE_RUNTIME_SOURCE: &str = concat!(
+    include_str!("native/file_runtime/common.inc"),
+    include_str!("native/file_runtime/publication.inc"),
+    include_str!("native/file_runtime/inputs.inc"),
+    include_str!("native/file_runtime/folds.inc"),
+    include_str!("native/file_runtime/lines.inc"),
+    include_str!("native/file_runtime/values.inc"),
+);
 
 use self::host::Host;
 use self::process::execute_captured;

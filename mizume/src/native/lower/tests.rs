@@ -77,8 +77,8 @@ fn named_range_input_does_not_replace_closed_stdin() {
     fs::write(directory.path().join("input"), b"payload").unwrap();
     fs::write(
         &source,
-        concat!(
-            include_str!("../file_runtime.c"),
+        [
+            crate::native::FILE_RUNTIME_SOURCE,
             r#"
 #include <assert.h>
 
@@ -96,7 +96,8 @@ int main(void) {
     mizume_range_close(descriptor);
 }
 "#,
-        ),
+        ]
+        .concat(),
     )
     .unwrap();
     let compiled = clang_command()
@@ -293,7 +294,7 @@ fn file_runtime_releases_descriptors_on_success_and_failure() {
     let binary = dir.path().join("tracked");
     fs::write(
         &source,
-        concat!(
+        [
             r#"
 #define _POSIX_C_SOURCE 200809L
 #include <assert.h>
@@ -391,7 +392,7 @@ static _Noreturn void track_exit(int status) {
 #define read track_read
 #define _Exit track_exit
 "#,
-            include_str!("../file_runtime.c"),
+            crate::native::FILE_RUNTIME_SOURCE,
             r#"
 
 static int32_t copy_and_count(void *context, const unsigned char *input, size_t size,
@@ -540,7 +541,8 @@ int main(int argc, char **argv) {
     return 0;
 }
 "#,
-        ),
+        ]
+        .concat(),
     )
     .unwrap();
     let compilation = clang_command()

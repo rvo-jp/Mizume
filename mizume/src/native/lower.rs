@@ -45,7 +45,7 @@ fn fold_rejection_status(observed: bool) -> i32 {
     }
 }
 
-// The bytes_limit result of mizume_file_bytes in file_runtime.c.
+// The bytes_limit result of the native mizume_file_bytes interface.
 const FILE_BYTES_LIMIT_EXCEEDED: i32 = 3;
 
 const VIEW_COMPARISONS: &str = r#"
