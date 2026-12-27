@@ -38,7 +38,7 @@
 
 CLI と MCP はツール処理とカタログを共有する。継続接続のグラフ、カタログ、保持した発行候補はエージェント用セッションが管理する。MCP は通信と初期化を担当する。 [セッションの実装](../mizume/src/agent/session.rs)・[公開操作の仕様](reference/AGENT_TOOLS.md)
 
-`overview` は要求の解釈、版の再読込み、応答の投影を担当する。照会と影響分析は SPG の同じ辺の定義を使う。ツールカタログは Serde の受理型から入力項目を生成し、`describe` もその情報を投影する。編集中の状態、参照先、ホストの発行条件は操作を受け付けた時点で検査する。 [照会の実装](../mizume/src/agent/overview.rs)・[辺の定義](../mizume/src/model.rs)・[カタログ](../mizume/src/agent/catalog.rs)
+`overview` は要求の解釈、版の再読込み、応答の投影を担当する。照会と影響分析は SPG の同じ辺の定義を使う。ツールカタログは Serde の受理型から入力項目を生成し、`describe` もその情報を投影する。編集中の状態、参照先、ホストの発行条件は操作を受け付けた時点で検査する。 [照会の実装](../mizume/src/agent/overview.rs)・[辺の定義](../mizume/src/model/edges.rs)・[カタログ](../mizume/src/agent/catalog.rs)
 
 要求の縮約表示は、通常のシリアライズからバイト入力とファイルの内容を除いてサイズを添える。確定版や作業版と試験データを共有し、表示のために内容を複製する必要をなくす。戻り値の保存例は、構造編集・履歴復旧・ネイティブ観測で同じ生成処理を使う。 [縮約表示](reference/AGENT_TOOLS.md#mcp-ツール)・[保存例の生成](../mizume/src/model.rs)
 
