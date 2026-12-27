@@ -1,12 +1,71 @@
 //! Resolve file-effect requirements to the functions and argument roles they govern.
-use crate::model::{BooleanCondition, FileEffectPolicy, FilePermission, Graph, Id, Node, Type};
+use crate::model::{
+    BooleanCondition, FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, Type,
+};
 use std::{borrow::Cow, collections::BTreeSet};
 
-pub(super) type PermissionSet<'a> = Cow<'a, BTreeSet<FilePermission>>;
+/// File permissions bound to whole effects and concrete path parameters.
+pub(crate) struct FileGrants<'a>(Cow<'a, BTreeSet<FilePermission>>);
+
+impl FileGrants<'static> {
+    pub(crate) fn new(
+        whole: impl IntoIterator<Item = FileEffect>,
+        paths: impl IntoIterator<Item = (FileEffect, Id)>,
+    ) -> Self {
+        Self(Cow::Owned(
+            whole
+                .into_iter()
+                .map(FilePermission::Any)
+                .chain(
+                    paths
+                        .into_iter()
+                        .map(|(effect, parameter)| FilePermission::Parameter { effect, parameter }),
+                )
+                .collect(),
+        ))
+    }
+
+    /// Bind positions and roles against the actual formals. Explicit IDs are already scoped.
+    pub(crate) fn for_call(
+        graph: &Graph,
+        params: &[Id],
+        allowed: impl IntoIterator<Item = FilePermission>,
+    ) -> Option<Self> {
+        let permissions = allowed
+            .into_iter()
+            .map(|permission| permission.for_parameters(graph, params))
+            .collect::<Option<BTreeSet<_>>>()?;
+        Some(Self(Cow::Owned(permissions)))
+    }
+}
+
+impl FileGrants<'_> {
+    pub(super) fn as_borrowed(&self) -> FileGrants<'_> {
+        FileGrants(Cow::Borrowed(self.0.as_ref()))
+    }
+
+    pub(super) fn allows_effect(&self, effect: FileEffect) -> bool {
+        self.0.contains(&FilePermission::Any(effect))
+    }
+
+    pub(super) fn allows_path(&self, effect: FileEffect, parameter: Id) -> bool {
+        self.allows_effect(effect)
+            || self
+                .0
+                .contains(&FilePermission::Parameter { effect, parameter })
+    }
+
+    pub(super) fn has_paths(&self, effect: Option<FileEffect>) -> bool {
+        self.0.iter().any(|permission| {
+            matches!(permission, FilePermission::Parameter { effect: granted, .. }
+                if effect.is_none_or(|effect| *granted == effect))
+        })
+    }
+}
 
 pub(super) struct ScopedPolicy<'a> {
     pub function: Id,
-    pub allowed: PermissionSet<'a>,
+    pub allowed: FileGrants<'a>,
     pub condition: Option<ResolvedCondition>,
 }
 
@@ -137,7 +196,7 @@ pub(super) fn scopes<'a>(
             let condition = condition
                 .map(|condition| resolve_condition(graph, function, params, condition))
                 .transpose()?;
-            let allowed = if needs_binding || local_grants {
+            let allowed = FileGrants(if needs_binding || local_grants {
                 Cow::Owned(permissions_for(
                     graph,
                     function,
@@ -147,7 +206,7 @@ pub(super) fn scopes<'a>(
                 )?)
             } else {
                 Cow::Borrowed(allowed)
-            };
+            });
             scopes.push(ScopedPolicy {
                 function,
                 allowed,

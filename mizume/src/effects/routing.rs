@@ -1,23 +1,22 @@
 mod modes;
 
 use super::{
-    Effect, EffectIndex, FilePolicyResult, MAX_GUARDED_WORK, assess_file_policy,
+    Effect, EffectIndex, FileGrants, FilePolicyResult, MAX_GUARDED_WORK, assess_file_policy,
     assess_file_policy_under,
     paths::direct_paths,
-    policy::{PermissionSet, ResolvedCondition, ScopedPolicy, scopes},
+    policy::{ResolvedCondition, ScopedPolicy, scopes},
 };
 use crate::{
     check::{CheckedGraph, path_routing_permissions},
     diagnostic::{Diagnostic, FileRoutingCandidate, FileRoutingEvidence},
     kernel::{Outcome, failure},
-    model::{FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, Type},
+    model::{FileEffect, FileEffectPolicy, Graph, Id, Node, Type},
 };
 pub(super) use modes::ChoiceFailure;
 pub(super) use modes::Decision;
 use modes::{AppliedChoices, BoundChoice, FailureEvidence};
 use serde::Serialize;
 use std::{
-    borrow::Cow,
     cell::RefCell,
     collections::{BTreeMap, BTreeSet},
     rc::Rc,
@@ -68,7 +67,7 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
     if let Some((entry, allowed)) = publication
         && let Some(roles) = permissions.get_mut(&entry)
     {
-        roles.other.push(Cow::Owned(allowed));
+        roles.other.push(allowed);
     }
     let mut trial = graph.clone();
     let mut applied_choices = AppliedChoices::default();
@@ -214,8 +213,8 @@ impl PathSite {
 }
 
 struct FileRoles<'a> {
-    selected: PermissionSet<'a>,
-    other: Vec<PermissionSet<'a>>,
+    selected: FileGrants<'a>,
+    other: Vec<FileGrants<'a>>,
     guarded: Vec<GuardedFileRoles<'a>>,
     choices: RefCell<ModeChoices>,
 }
@@ -225,11 +224,11 @@ type ModeChoices = BTreeMap<BTreeSet<FileEffect>, Option<Rc<BoundChoice>>>;
 struct GuardedFileRoles<'a> {
     requirement: Id,
     condition: ResolvedCondition,
-    allowed: PermissionSet<'a>,
+    allowed: FileGrants<'a>,
 }
 
 impl<'a> FileRoles<'a> {
-    fn new(selected: PermissionSet<'a>) -> Self {
+    fn new(selected: FileGrants<'a>) -> Self {
         Self {
             selected,
             other: Vec::new(),
@@ -242,7 +241,7 @@ impl<'a> FileRoles<'a> {
         &mut self,
         requirement: Id,
         condition: Option<ResolvedCondition>,
-        allowed: PermissionSet<'a>,
+        allowed: FileGrants<'a>,
     ) {
         match condition {
             None => self.other.push(allowed),
@@ -254,17 +253,16 @@ impl<'a> FileRoles<'a> {
         }
     }
 
-    fn rules(&self) -> impl Iterator<Item = &BTreeSet<FilePermission>> {
-        std::iter::once(self.selected.as_ref()).chain(self.other.iter().map(PermissionSet::as_ref))
+    fn rules(&self) -> impl Iterator<Item = &FileGrants<'_>> {
+        std::iter::once(&self.selected).chain(&self.other)
     }
 
     fn constrains(&self, effect: FileEffect) -> bool {
-        self.rules()
-            .any(|rule| !rule.contains(&FilePermission::Any(effect)))
+        self.rules().any(|rule| !rule.allows_effect(effect))
     }
 
     fn permits(&self, effect: FileEffect, parameter: Id) -> bool {
-        self.rules().all(|rule| permits(rule, effect, parameter))
+        self.rules().all(|rule| rule.allows_path(effect, parameter))
     }
 
     fn mode_choice(
@@ -312,11 +310,7 @@ pub(super) fn policy_decision<'a>(
     scopes: impl Iterator<Item = (Id, &'a ScopedPolicy<'a>)>,
     remaining: &mut usize,
 ) -> Result<(Decision, usize), ChoiceFailure> {
-    let permissions = FileEffect::ALL
-        .map(FilePermission::Any)
-        .into_iter()
-        .collect();
-    let mut roles = FileRoles::new(Cow::Owned(permissions));
+    let mut roles = FileRoles::new(FileGrants::new(FileEffect::ALL, []));
     for (id, scope) in scopes {
         let condition = scope.condition.map(|mut condition| {
             if params.get(condition.position) != Some(&condition.parameter) {
@@ -327,7 +321,7 @@ pub(super) fn policy_decision<'a>(
             }
             condition
         });
-        roles.add(id, condition, Cow::Borrowed(&scope.allowed));
+        roles.add(id, condition, scope.allowed.as_borrowed());
     }
     modes::plan(
         graph,
@@ -338,11 +332,6 @@ pub(super) fn policy_decision<'a>(
         FailureEvidence::Explain,
     )
     .map(|choice| (choice.decision, choice.inserted))
-}
-
-fn permits(allowed: &BTreeSet<FilePermission>, effect: FileEffect, parameter: Id) -> bool {
-    allowed.contains(&FilePermission::Any(effect))
-        || allowed.contains(&FilePermission::Parameter { effect, parameter })
 }
 
 fn route_operations(
@@ -405,7 +394,7 @@ fn destination(
             };
             disallowed |= !effects
                 .iter()
-                .all(|&effect| permits(&roles.selected, effect, parameter));
+                .all(|&effect| roles.selected.allows_path(effect, parameter));
         }
         if !disallowed {
             return None;
@@ -441,7 +430,7 @@ fn destination(
         effects.iter().all(|&effect| {
             params
                 .iter()
-                .any(|&parameter| permits(rule, effect, parameter))
+                .any(|&parameter| rule.allows_path(effect, parameter))
         })
     }) {
         return Some(Err(BlockedPath::Conflicting));

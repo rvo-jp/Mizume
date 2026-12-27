@@ -7,7 +7,7 @@ mod read_budgets;
 pub(crate) mod routing;
 
 pub(crate) use entry::EffectScope;
-pub(crate) use policy::validate_policy;
+pub(crate) use policy::{FileGrants, validate_policy};
 pub(crate) use policy_path::{
     bind as bind_file_paths, check_definition as check_policy_path_definition,
 };
@@ -452,7 +452,7 @@ pub(crate) fn assess_call_file_policy(
     index: &EffectIndex,
     target: Id,
     facts: Vec<(Id, bool)>,
-    allowed: &BTreeSet<FilePermission>,
+    allowed: &FileGrants<'_>,
 ) -> FilePolicyResult {
     let narrowed = !facts.is_empty();
     let actual = assess_file_policy_under(graph, index, target, facts, allowed);
@@ -526,17 +526,14 @@ fn assess_access<Uses: IntoIterator<Item = FileUse>>(
     target: Id,
     effect: FileEffect,
     witness: EffectWitness,
-    allowed: &BTreeSet<FilePermission>,
+    allowed: &FileGrants<'_>,
     uses: impl FnOnce() -> Uses,
 ) -> FilePolicyResult {
     use FilePolicyResult::*;
-    if allowed.contains(&FilePermission::Any(effect)) {
+    if allowed.allows_effect(effect) {
         return Satisfied;
     }
-    let scoped = allowed.iter().any(|permission| {
-        matches!(permission, FilePermission::Parameter { effect: kind, .. } if *kind == effect)
-    });
-    if !scoped {
+    if !allowed.has_paths(Some(effect)) {
         return Violated(FileEffectEvidence {
             target,
             effect,
@@ -547,7 +544,7 @@ fn assess_access<Uses: IntoIterator<Item = FileUse>>(
     let mut unresolved = None;
     for site in uses() {
         if let Some(parameter) = site.parameter {
-            if !allowed.contains(&FilePermission::Parameter { effect, parameter }) {
+            if !allowed.allows_path(effect, parameter) {
                 return Violated(FileEffectEvidence {
                     target,
                     effect,
@@ -569,7 +566,7 @@ fn assess_access<Uses: IntoIterator<Item = FileUse>>(
 pub(crate) fn assess_file_policy(
     index: &EffectIndex,
     target: Id,
-    allowed: &BTreeSet<FilePermission>,
+    allowed: &FileGrants<'_>,
 ) -> FilePolicyResult {
     use FilePolicyResult::*;
     let mut unresolved = None;
@@ -616,7 +613,7 @@ pub(crate) fn assess_file_policy_under(
     index: &EffectIndex,
     target: Id,
     facts: Vec<(Id, bool)>,
-    allowed: &BTreeSet<FilePermission>,
+    allowed: &FileGrants<'_>,
 ) -> FilePolicyResult {
     if facts.is_empty() {
         assess_file_policy(index, target, allowed)

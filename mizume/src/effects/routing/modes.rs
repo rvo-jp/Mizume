@@ -1,5 +1,5 @@
 //! Establish a total, unique path value from conditional permissions.
-use super::{FileRoles, PathSite, permits};
+use super::{FileRoles, PathSite};
 use crate::{
     check::MAX_DEPTH,
     effects::MAX_GUARDED_WORK,
@@ -202,7 +202,7 @@ pub(super) fn plan(
             charge(remaining, effects.len())?;
             if effects
                 .iter()
-                .all(|&effect| permits(&rule.allowed, effect, parameter))
+                .all(|&effect| rule.allowed.allows_path(effect, parameter))
             {
                 continue;
             }
@@ -451,8 +451,7 @@ fn charge(remaining: &mut usize, work: usize) -> Result<(), ChoiceFailure> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{effects::policy::ResolvedCondition, model::FilePermission};
-    use std::borrow::Cow;
+    use crate::effects::{FileGrants, policy::ResolvedCondition};
 
     #[test]
     fn counterexamples_cover_every_extension_of_the_reported_inputs() {
@@ -526,9 +525,7 @@ mod tests {
         const PATHS: u32 = 256;
         let mut graph = Graph::default();
         let mut params: Vec<_> = (1..=PATHS).map(Id).collect();
-        let mut roles = FileRoles::new(Cow::Owned(BTreeSet::from([FilePermission::Any(
-            FileEffect::Read,
-        )])));
+        let mut roles = FileRoles::new(FileGrants::new([FileEffect::Read], []));
         for &id in &params {
             graph
                 .nodes
@@ -545,11 +542,7 @@ mod tests {
                     .iter()
                     .copied()
                     .filter(|id| id.0 <= PATHS && (((id.0 - 1) & (1 << bit) != 0) == equals))
-                    .map(|parameter| FilePermission::Parameter {
-                        effect: FileEffect::Read,
-                        parameter,
-                    })
-                    .collect();
+                    .map(|parameter| (FileEffect::Read, parameter));
                 roles.add(
                     Id(flag.0 * 2 + u32::from(equals)),
                     Some(ResolvedCondition {
@@ -557,7 +550,7 @@ mod tests {
                         position: (PATHS + bit) as usize,
                         equals,
                     }),
-                    Cow::Owned(permissions),
+                    FileGrants::new([], permissions),
                 );
             }
         }

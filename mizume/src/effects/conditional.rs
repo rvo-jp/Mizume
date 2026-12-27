@@ -2,13 +2,13 @@
 mod booleans;
 
 use super::{
-    Effect, EffectIndex, EffectWitness, FilePolicyResult, MAX_GUARDED_WORK, Signal, assess_access,
-    assess_file_policy, classify,
+    Effect, EffectIndex, EffectWitness, FileGrants, FilePolicyResult, MAX_GUARDED_WORK, Signal,
+    assess_access, assess_file_policy, classify,
     paths::{FileUse, Origins, PathIndex},
 };
 use crate::{
     check::MAX_DEPTH,
-    model::{FileEffect, FilePermission, Graph, Id, Node, Type},
+    model::{FileEffect, Graph, Id, Node, Type},
 };
 use booleans::{BooleanFacts, Known};
 use std::{
@@ -65,7 +65,7 @@ pub(super) fn assess(
     index: &EffectIndex,
     target: Id,
     facts: Vec<(Id, bool)>,
-    allowed: &BTreeSet<FilePermission>,
+    allowed: &FileGrants<'_>,
 ) -> FilePolicyResult {
     if let Some(&witness) = index.entry_path_checks.get(&target)
         && let Some(Ok(publication)) = graph.output_paths(&graph.nodes[&witness.operation])
@@ -92,10 +92,7 @@ pub(super) fn assess(
             effect: None,
             reason: "external_call",
         });
-    let scoped = allowed
-        .iter()
-        .any(|permission| matches!(permission, FilePermission::Parameter { .. }));
-    let mut values = GuardedValues::new(graph, index, scoped);
+    let mut values = GuardedValues::new(graph, index, allowed.has_paths(None));
     let frame = Rc::new(Frame {
         function: target,
         known: values.booleans.intern(facts),

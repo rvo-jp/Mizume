@@ -2,7 +2,7 @@ mod file_proofs;
 
 use crate::{
     check::fixtures::{example_target_matches, saved_result_compatible},
-    effects::{Effect, EffectIndex, FilePolicyResult, assess_call_file_policy},
+    effects::{Effect, EffectIndex, FileGrants, FilePolicyResult, assess_call_file_policy},
     kernel::{Kernel, Outcome, failure},
     model::{
         BooleanCondition, FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Input, Literal,
@@ -322,11 +322,8 @@ pub(super) fn call_compatibility(
             coverage.incompatible_signature += 1;
             continue;
         }
-        let Some(allowed) = context
-            .allowed_file_effects
-            .iter()
-            .map(|permission| permission.for_parameters(graph, params))
-            .collect::<Option<BTreeSet<_>>>()
+        let Some(allowed) =
+            FileGrants::for_call(graph, params, context.allowed_file_effects.iter().copied())
         else {
             coverage.incompatible_signature += 1;
             continue;

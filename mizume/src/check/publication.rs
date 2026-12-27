@@ -2,10 +2,10 @@
 use super::{Analysis, can_call, signature_matches};
 use crate::{
     diagnostic::{Diagnostic, PendingCondition},
-    effects::{self, Effect, EffectIndex, FilePolicyResult, PendingFileEffects},
+    effects::{self, Effect, EffectIndex, FileGrants, FilePolicyResult, PendingFileEffects},
     model::{
-        EntryInterface, FileEffect, FilePermission, Graph, Id, MAX_PROTECTED_INPUTS, Membership,
-        Node, OutputPaths, PublicationSource, PublicationSuccess, Type,
+        EntryInterface, FileEffect, Graph, Id, MAX_PROTECTED_INPUTS, Membership, Node, OutputPaths,
+        PublicationSource, PublicationSuccess, Type,
     },
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -41,18 +41,10 @@ impl CheckedPublication {
         self.paths.stdout_on_dash
     }
 
-    pub(super) fn file_permissions(&self) -> BTreeSet<FilePermission> {
-        let mut allowed = BTreeSet::from([
-            FilePermission::Any(FileEffect::Read),
-            FilePermission::Any(FileEffect::ReadRelative),
-        ]);
-        if matches!(self.source, PublicationSource::Path) {
-            allowed.insert(FilePermission::Parameter {
-                effect: FileEffect::Write,
-                parameter: self.paths.destination,
-            });
-        }
-        allowed
+    pub(super) fn file_permissions(&self) -> FileGrants<'static> {
+        let path_write = matches!(self.source, PublicationSource::Path)
+            .then_some((FileEffect::Write, self.paths.destination));
+        FileGrants::new([FileEffect::Read, FileEffect::ReadRelative], path_write)
     }
 }
 
@@ -258,20 +250,14 @@ fn check_publication_verifier(
     let Node::Function { params, .. } = &graph.nodes[&verify.function] else {
         unreachable!("the verifier signature was checked")
     };
-    let allowed = params
-        .iter()
-        .copied()
-        .filter_map(|parameter| {
-            matches!(
-                graph.nodes[&parameter],
-                Node::Parameter { ty: Type::Path, .. }
-            )
-            .then_some(FilePermission::Parameter {
-                effect: FileEffect::Read,
-                parameter,
-            })
-        })
-        .collect();
+    let protected_inputs = params.iter().copied().filter_map(|parameter| {
+        matches!(
+            graph.nodes[&parameter],
+            Node::Parameter { ty: Type::Path, .. }
+        )
+        .then_some((FileEffect::Read, parameter))
+    });
+    let allowed = FileGrants::new([], protected_inputs);
     let index = EffectIndex::of(graph, true);
     let mut diagnostic = Diagnostic::new(
         "output_verifier_effects",

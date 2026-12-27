@@ -24,10 +24,10 @@ use crate::effects::{
 use crate::model::{
     ApprovedPostcondition, ArrayRepeat, ArtifactOutcome, BYTE_LIMIT, BinaryLayouts, BlockInput,
     BlockShape, Delegation, FORMAT, FileEffect, FileEffectPolicy, FileInputRange, FileInputSource,
-    FilePermission, FileReadLimit, FoldDestination, FoldInput, FoldSource, Graph, Id, Input,
-    LineIndexKind, MAX_PROTECTED_INPUTS, Membership, Node, PairedLineOrder, PairedLineOutcome,
-    PredicatePin, PublicationSource, RecordFrame, RecordFrameSource, RecordProjection, Role, Type,
-    USAGE_EXIT, predicate_arguments, valid_fixture_argument,
+    FileReadLimit, FoldDestination, FoldInput, FoldSource, Graph, Id, Input, LineIndexKind,
+    MAX_PROTECTED_INPUTS, Membership, Node, PairedLineOrder, PairedLineOutcome, PredicatePin,
+    PublicationSource, RecordFrame, RecordFrameSource, RecordProjection, Role, Type, USAGE_EXIT,
+    predicate_arguments, valid_fixture_argument,
 };
 use fixtures::{
     example_target_matches, literal_compatible, same_example_signature, saved_result_compatible,
@@ -526,7 +526,7 @@ pub(crate) fn validate(graph: &Graph) -> Result<(), Vec<Diagnostic>> {
 /// `None` means the draft has no publication requirement.
 pub(crate) fn path_routing_permissions(
     graph: &Graph,
-) -> Result<Option<(Id, BTreeSet<FilePermission>)>, Vec<Diagnostic>> {
+) -> Result<Option<(Id, effects::FileGrants<'static>)>, Vec<Diagnostic>> {
     let publication = |analysis: &Analysis| {
         graph.entry.zip(
             analysis
