@@ -5,7 +5,7 @@ mod pairs;
 use super::{Verification, returns, verify, verify_candidate};
 use crate::{
     check::{
-        fixtures::{input_values_compatible, return_value_compatible},
+        fixtures::{saved_inputs_compatible, saved_result_compatible},
         signature_matches, validate,
     },
     diagnostic::{
@@ -234,8 +234,8 @@ fn distinguish_prior(
                 (example.target == function
                     && using == substitute
                     && !trial.nodes.get(&id).is_some_and(|prior| prior == node)
-                    && return_value_compatible(trial, example.expected)
-                    && input_values_compatible(trial, example.inputs)
+                    && saved_result_compatible(trial, example.expected)
+                    && saved_inputs_compatible(trial, example.inputs)
                     && signature_matches(
                         trial,
                         check.result.function,

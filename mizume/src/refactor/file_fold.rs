@@ -3,7 +3,7 @@ use crate::{
     check::{
         byte_report::{ByteStep, Readout, Report},
         file_report::{DecimalField, REJECTED},
-        fixtures::value_seed_compatible,
+        fixtures::internal_initializer_compatible,
         signature_matches, validate,
     },
     effects::EffectIndex,
@@ -33,7 +33,9 @@ enum Initial {
 impl Initial {
     fn matches(&self, graph: &Graph, state: Type, effects: &EffectIndex) -> bool {
         match self {
-            Self::Value(initial) => initial.ty() == state && value_seed_compatible(graph, initial),
+            Self::Value(initial) => {
+                initial.ty() == state && internal_initializer_compatible(graph, initial)
+            }
             Self::Function { function } => {
                 signature_matches(graph, *function, state, std::iter::empty())
                     && effects.is_pure(*function)

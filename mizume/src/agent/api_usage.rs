@@ -1,7 +1,7 @@
 mod file_proofs;
 
 use crate::{
-    check::fixtures::{example_target_matches, return_value_compatible},
+    check::fixtures::{example_target_matches, saved_result_compatible},
     effects::{Effect, EffectIndex, FilePolicyResult, assess_call_file_policy},
     kernel::{Kernel, Outcome, failure},
     model::{
@@ -456,7 +456,7 @@ impl ExampleCase {
                     && inputs.iter().all(|input| !matches!(input, Input::Path(_))) =>
                 {
                     let result = expected_result.unwrap_or_else(|| expected.clone());
-                    if result.ty() != expected.ty() || !return_value_compatible(graph, &result) {
+                    if result.ty() != expected.ty() || !saved_result_compatible(graph, &result) {
                         return Err(failure(
                             "invalid_case_result",
                             from_requirement,

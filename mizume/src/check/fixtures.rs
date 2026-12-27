@@ -16,12 +16,7 @@ pub(crate) fn example_target_matches(
     returns: Type,
     inputs: &[Input],
 ) -> bool {
-    if !exposes_value_layout(graph, returns)
-        || inputs
-            .iter()
-            .any(|input| !exposes_value_layout(graph, input.ty()))
-        || !input_values_compatible(graph, inputs)
-    {
+    if !exposes_value_layout(graph, returns) || !saved_inputs_compatible(graph, inputs) {
         return false;
     }
     if let Some((_, _, signature)) = graph.nodes.get(&target).and_then(c_abi::c_export) {
@@ -55,19 +50,40 @@ pub(crate) fn same_example_signature(graph: &Graph, original: Id, replacement: I
         && types.is_some_and(|t| signature_matches(graph, replacement, *returns, t.into_iter()))
 }
 
-pub(crate) fn return_value_compatible(graph: &Graph, expected: &ReturnValue) -> bool {
+pub(crate) fn saved_result_compatible(graph: &Graph, expected: &ReturnValue) -> bool {
     ValueUse::SavedResult.matches(graph, expected)
 }
 
-pub(crate) fn value_seed_compatible(graph: &Graph, initial: &ReturnValue) -> bool {
+/// A recorded C result captures each returned field, including fields with defaults.
+pub(crate) fn check_recorded_c_result(
+    graph: &Graph,
+    reported: Type,
+    value: &ReturnValue,
+) -> Result<(), &'static str> {
+    if value.ty() != reported || !saved_result_compatible(graph, value) {
+        return Err("recorded results must match the public signature");
+    }
+    if let ReturnValue::Record { record, fields } = value
+        && fields.len()
+            != graph
+                .record_fields(*record)
+                .expect("validated record")
+                .len()
+    {
+        return Err("recorded results must include every returned field");
+    }
+    Ok(())
+}
+
+pub(crate) fn internal_initializer_compatible(graph: &Graph, initial: &ReturnValue) -> bool {
     ValueUse::InternalInput.matches(graph, initial)
 }
 
-pub(crate) fn input_values_compatible(graph: &Graph, inputs: &[Input]) -> bool {
+pub(crate) fn saved_inputs_compatible(graph: &Graph, inputs: &[Input]) -> bool {
     ValueUse::SavedInput.matches_inputs(graph, inputs)
 }
 
-pub(crate) fn native_example_values_compatible(
+pub(crate) fn native_witness_values_compatible(
     graph: &Graph,
     inputs: &[Input],
     expected: &ReturnValue,

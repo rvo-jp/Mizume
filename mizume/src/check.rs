@@ -30,7 +30,7 @@ use crate::model::{
     RecordProjection, Role, Type, USAGE_EXIT, predicate_arguments, valid_fixture_argument,
 };
 use fixtures::{
-    example_target_matches, literal_compatible, return_value_compatible, same_example_signature,
+    example_target_matches, literal_compatible, same_example_signature, saved_result_compatible,
 };
 use publication::CheckedPublication;
 pub(crate) use publication::CheckedVerifier;
@@ -1587,7 +1587,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         if inputs.iter().all(|input| input.ty() != Type::Path)
                             && example_target_matches(graph, memberships, *target, expected.ty(), inputs));
                     if !compatible
-                        || !return_value_compatible(graph, expected)
+                        || !saved_result_compatible(graph, expected)
                         || exit_code.is_some()
                         || files.is_some()
                     {

@@ -11,7 +11,7 @@ use super::{
 };
 use crate::{
     check::{
-        CheckedGraph, dispatch::UnchangedDispatches, fixtures::native_example_values_compatible,
+        CheckedGraph, dispatch::UnchangedDispatches, fixtures::native_witness_values_compatible,
     },
     diagnostic::{
         CandidateExecution, Diagnostic, Execution, FunctionResult, OutputCheck, ReturnBoundary,
@@ -422,7 +422,7 @@ fn run_linked_batch(
 ) -> Outcome<Vec<Check>> {
     if let Some(example) = examples
         .iter()
-        .find(|example| !native_example_values_compatible(graph, example.inputs, example.expected))
+        .find(|example| !native_witness_values_compatible(graph, example.inputs, example.expected))
     {
         return Err(failure(
             "invalid_function_example",

@@ -2,7 +2,7 @@
 use crate::{
     check::{
         entry_types, executable_inputs_match,
-        fixtures::{example_target_matches, return_value_compatible, same_example_signature},
+        fixtures::{example_target_matches, same_example_signature, saved_result_compatible},
     },
     diagnostic::{Execution, FunctionResult},
     kernel::Outcome,
@@ -559,7 +559,7 @@ pub(super) fn run(
         });
         if same_public_signature
             && same_substitution
-            && return_value_compatible(candidate, &expected)
+            && saved_result_compatible(candidate, &expected)
         {
             let historical = HistoricalExample {
                 id,

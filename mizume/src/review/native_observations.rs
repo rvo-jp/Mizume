@@ -2,7 +2,7 @@
 use super::verification::confirm_public_header;
 use crate::{
     check::{
-        fixtures::{input_values_compatible, return_value_compatible},
+        fixtures::{check_recorded_c_result, saved_inputs_compatible},
         validate,
     },
     digest::is_sha256,
@@ -382,22 +382,8 @@ pub(crate) fn retain(graph: &mut Graph, directory: &Path, filename: &str) -> Out
 
 fn validate_results(graph: &Graph, signature: CSignatureRef<'_>, cases: &[Example]) -> Outcome<()> {
     for case in cases {
-        if case.expected_result.ty() != signature.graph_returns()
-            || !return_value_compatible(graph, &case.expected_result)
-        {
-            return Err(invalid("recorded results must match the public signature"));
-        }
-        if let ReturnValue::Record { record, fields } = &case.expected_result
-            && fields.len()
-                != graph
-                    .record_fields(*record)
-                    .expect("validated record")
-                    .len()
-        {
-            return Err(invalid(
-                "recorded results must include every returned field",
-            ));
-        }
+        check_recorded_c_result(graph, signature.graph_returns(), &case.expected_result)
+            .map_err(invalid)?;
     }
     Ok(())
 }
@@ -449,7 +435,7 @@ fn validate_inputs<'a>(
                 .params()
                 .map(|ty| ty.graph_type())
                 .eq(inputs.iter().map(Input::ty))
-            || !input_values_compatible(graph, inputs)
+            || !saved_inputs_compatible(graph, inputs)
         {
             return Err(invalid(format!(
                 "example {} needs a statement and inputs matching the C public declaration",
