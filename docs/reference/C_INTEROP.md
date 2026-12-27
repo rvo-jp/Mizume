@@ -3,13 +3,31 @@
 
 ヘッダーを起点とした宣言、外部依存の承認、借用する資源、ABI と既存ライブラリの動作を扱う。
 
+## C から呼べる動的ライブラリ
+
+独立した根 `c_export` でモジュール公開関数の ID、リンカ上の名前と C の署名を宣言する。`arity` は全引数・戻り値が `int32_t` の署名を引数個数で表し、引数 0 個にも対応する。型を個別に指定する `signature` の `i32`・`u32` はともに SPG の `i32` と全ビットを交換し、C 側での型はそれぞれ `int32_t`・`uint32_t` になる。`i64` は `int64_t`、`size` は `size_t`、[`f64`](DESIGN.md#倍精度浮動小数点) は `double` と対応する。関数名からシンボル名を導くと SPG の表示名変更が既存バイナリに波及し、ビルド時だけ対応表を渡すと後続編集で型の変更を見逃す。SPG に宣言を保存すると、確定時に重複、対象の可視性、引数と戻り値を検査できる。宣言自体の削除・改訂は明示的な編集として可能。過去のバイナリや外部コードが使う宣言との互換性は利用側の試験で確かめる。
+
+`artifact: "dylib"` は実行入口を必要とせず、各公開宣言から到達する関数だけを生成する。内部関数には LLVM の internal linkage を使う。スカラー演算・局所変数・制御フロー・再帰を扱う。局所配列には固定容量と範囲外の結果を明示できる。到達する Hole、ヒープ配列、範囲外でプロセスを終了する配列操作、バッファ・ファイル操作は生成前に診断する。外部コードには宣言通りの C プロトタイプが必要で、再帰の深さと停止性は呼び出し側も考慮する。macOS のインストール名は `@rpath/<出力ファイル名>`、GNU/Linux の ELF SONAME は出力ファイル名。利用側で探索先を設定し、同名のライブラリを差し替える。 [ネイティブ出力の構成](../ARCHITECTURE.md#ネイティブ出力のアーキテクチャ)・[Apple の動的ロード仕様](https://developer.apple.com/library/archive/documentation/DeveloperTools/Conceptual/DynamicLibraries/100-Articles/RunpathDependentLibraries.html)・[LLVM linkage](https://llvm.org/docs/LangRef.html#linkage-types)
+
+`artifact:"object"` は同じ C 公開宣言で対象環境の Mach-O または ELF の `.o` を生成する。外部の C・C++・Rust プロジェクトからリンクできる。C17 の独立クライアントをリンクし、符号、バイトビュー、4 GiB を超える添字を動的ライブラリと同じ条件で検査した。 [Clang の処理段階](https://clang.llvm.org/docs/CommandGuide/clang.html#stage-selection-options)・[利用側の試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_byte_view.py)
+
+C および C++ の利用側に配布する宣言は、公開とインポートそれぞれの境界からヘッダーとして生成できる。公開宣言の表記と外部アダプターの型の照合に、同じ SPG 上の署名を使う。 [成果物と照合方法](#c-および-c-向けヘッダーを生成する)
+
+動的ライブラリでは、`c_export` からリンカーの公開シンボル一覧も生成する。静的アーカイブの内部で参照する名前はライブラリ内で解決し、動的な利用側に公開する名前は SPG の宣言にそろえる。独自に `.o` をリンクする場合の公開範囲は外部ビルド側で設定する。 [Apple の公開シンボル設定](https://developer.apple.com/library/archive/documentation/DeveloperTools/Conceptual/DynamicLibraries/100-Articles/DynamicLibraryDesignGuidelines.html)
+
+読み取り専用の引数 `const_bytes` は、C の `const void *, size_t` を 1 個の `byte_view` として渡す。呼び出し中、外部側は非空領域の全バイトが読み取り可能で、解放や競合する書き換えが起きないことを保証する。空ならヌルポインタを渡せる。SPG はビューをローカルで読み取り、別の関数へ同期的に渡せる。C へビューを戻したり、配列へ格納したり、アドレスを取得したりする操作はない。Mizume 内部の関数間の借用は [バイトバッファとファイル](DESIGN.md#バイトバッファとファイル) で定義する。借用を選んだ根拠は [上流実装でのコピー費用](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/benchmarks/API_MIGRATION.md#読み取り専用バイト列の境界コスト)。外部の確保サイズや解放時期は Kernel の検証範囲外にある。
+
+C 公開引数 `mutable_bytes` は `void *, size_t` を書き込み用の `byte_output` に束ねる。`view_len` が容量を返し、`view_write_byte` は評価した添字が容量未満かつ値が 0–255 の場合だけ 1 バイトを書き込んで `true` を返す。条件に外れた場合は書き込み先に触れず `false` を返す。ビューは同期呼び出し中の局所値として扱う。呼び出し側は宣言した範囲の寿命と書き込み可能性、他のスレッドからのアクセスとの同期を保証する。空の範囲にはヌルポインタを使える。同じメモリを指すビューの読み書きも通常の式の評価順で観測される。
+
+この設計の実行記録は固定版から参照できる。 [macOS の C 利用側と互換性試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_native_library.py)・[GNU/Linux の C 利用側](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/benchmarks/CRC32C_BENCHMARK.md#linux-aarch64-で既存の-c-利用側を使う)
+
 ## C および C++ 向けヘッダーを生成する
 
 `build` またはセッションの `compile` に `artifact:"c_header"` を渡すと、`c_export` の一覧から C17・C++17 向けの `.h` を生成する。利用側はこのヘッダーをインクルードして動的ライブラリや `.o` とリンクできる。`artifact:"dylib"` の出力名は macOS では `.dylib`、GNU/Linux では `.so` または `.so.1` などの数値付き名を使う。`artifact:"c_import_header"` は `c_import` の一覧を使い、外部アダプターのビルド時に `-include` などで読み込ませる。外部の定義が異なる型を宣言すると、C/C++ コンパイラが矛盾を報告する。例えば、`const_bytes` の 1 引数は `const void *, size_t` に展開する。
 
-ヘッダーは確定版の宣言から生成する。実装の Hole を解決する前や、依存アーカイブを用意する前にも生成できる。生成時に C17 と C++17 の構文を Clang で照合し、予約語やマクロと衝突した宣言は `invalid_c_header` を返す。バイナリだけが入ったアーカイブの型や、外部関数の実行時の効果は、ヘッダーからは確認できない。 [C ABI のデータモデル](DESIGN.md#c-から呼べる動的ライブラリ)・[C と C++ の利用側の試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_byte_view.py)
+ヘッダーは確定版の宣言から生成する。実装の Hole を解決する前や、依存アーカイブを用意する前にも生成できる。生成時に C17 と C++17 の構文を Clang で照合し、予約語やマクロと衝突した宣言は `invalid_c_header` を返す。バイナリだけが入ったアーカイブの型や、外部関数の実行時の効果は、ヘッダーからは確認できない。 [C ABI のデータモデル](#c-から呼べる動的ライブラリ)・[C と C++ の利用側の試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_byte_view.py)
 
-公開・取り込みの `i64` は C の `int64_t` に対応する。ヘッダーから型を取り込むときは、使用するターゲットの Clang で標準のスカラー別名を解決し、宣言の型と照合する。ビット幅が同じ異なる C 型を署名の照合で同一視しない。 [C の固定幅整数型](https://www.open-std.org/JTC1/sc22/wg14/www/docs/n2465.pdf#page=12)
+ヘッダーから [公開・取り込みの ABI 型](#c-から呼べる動的ライブラリ) を照合するときは、使用するターゲットの Clang で標準のスカラー別名を解決する。ビット幅が同じ異なる C 型を署名の照合で同一視しない。 [C の固定幅整数型](https://www.open-std.org/JTC1/sc22/wg14/www/docs/n2465.pdf#page=12)
 
 ### 外部 C が更新するバイト長
 
@@ -19,11 +37,15 @@
 
 空のバイト引数でも C 実装が非ヌルのアドレスを求める場合、`c_import.non_null_empty` に 0 始まりの引数位置を列挙する。長さが 0 でアドレスがヌルの場合、Kernel はその呼び出し中だけ有効な 1 バイトの領域のアドレスを渡す。長さは 0 のまま渡し、空の範囲を読み書きする権限は増えない。既に非ヌルのアドレスはそのまま渡す。同じ位置を繰り返したり、バイト引数以外を指定したりすると `invalid_c_empty_pointer_policy` になる。 [ゼロ長での照合](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_native_archive.py)
 
+呼び出し先の実装は、この際に渡したポインタを保持せず、借りたバイト範囲を守る契約を負う。返された長さを使う前に、呼び出しの状態と元の容量を確認する。
+
 ### C の引数の順序と長さの幅を指定する
 
 `c_import.layout.arguments` では、`signature.params` の各論理引数から、C が受け取る引数を順に指定する。スカラーは `{"part":"value","parameter":1}`、バイト引数は同じ位置について `address` と `length` を各一回指定する。借用する資源のポインタには `{"part":"resource"}` を使う。型に合わない部品、部品の重複や欠落は `invalid_c_argument_layout` になる。`const_char_bytes` と `mutable_char_bytes` は `const char *` と `char *` を使い、SPG では従来のバイトビューを受け取る。
 
 `length` は既定の `size_t` または、C が長さを更新する場合の `size_t *` に展開する。値で受け取る長さに `"encoding":"i32"` を指定すると、Kernel は `INT32_MAX` を超える長さを確認する。超過時は SPG の引数評価後に C 呼び出しを省略し、`layout.on_overflow` で指定した型付きスカラーを返す。レコードを返す宣言では、この場合も各入出力長のフィールドに初期値を入れる。 [並べ替えと 32 ビット境界の試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_native_archive.py)
+
+長さが負のときに別の意味を持たせる C の契約は、ビューの長さの変換では表せない。たとえば `utf8proc_iterate` の負の長さは最大4バイトを調べる指示で、同じ呼び出しに結果を書き込む出力引数もある。この種の呼び出しを扱う設計では、入出力の別名、書き込める範囲、失敗時に残る値を定める。コピーを所有して渡す方式では、保持期間、確保失敗の通知、追加メモリも評価する。 [固定版の utf8proc_iterate の契約](https://github.com/JuliaStrings/utf8proc/blob/8ca6144c85c165987cb1c5d8395c7314e13d4cd7/utf8proc.h#L421-L432)
 
 ### 外部の C ヘッダーから宣言を作る
 
@@ -159,6 +181,12 @@ C の保持例ではレコードの期待値でスカラーと長さを同時に
 
 `from_export` に別の C 公開宣言を指定すると、トランザクション開始時の確定版から、その宣言を直接対象とする例を引き継ぐ。二つの宣言は同じ関数を指し、C の引数型・戻り型、戻り値と長さのフィールド対応が同じであることが必要。長さの対応は配列に並べた順序にかかわらず引数位置で照合する。結果の `source_export` は確定版の引き継ぎ元を示す。後続の編集で引き継いだ例の対象や結果は自動更新されない。 [zlib の公開名追加と対照](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/ZLIB_COUNTS.md#確定版の-c-入口から別名へ保持例を引き継ぐ)
 
+## 外部 C 関数をオブジェクトから呼び出す
+
+`c_import` は C シンボル名と型を記録し、`unsafe_c_call` が宣言を参照する。通常の型・引数の順番を検査し、バイトビューをポインタと長さに展開する。`artifact:"object"` では、到達する C 呼び出しを外部ビルドで解決するシンボルとして出力する。リンクする実装と、その C 署名やバイト範囲・寿命・同期の前提には呼び出し側が責任を持つ。シンボルがリンクできても、その外部実装が宣言通りの型と効果を持つ保証は得られない。 [Apple の ARM64 ABI](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms)・[LLVM の呼び出し規約](https://llvm.org/docs/LangRef.html#calling-conventions)
+
+外部呼び出しに達する場合、ファイル効果の検査は外部境界を未確認として扱い、純粋な実装を選ぶ合成の候補から外す。`archive` を指定したインポートは、実行ファイルや動的ライブラリの生成と、実行例・関数例の検証でリンクできる。Kernel は許可されたディレクトリからアーカイブを一時領域に複製し、実際にリンクへ渡す内容の SHA-256 とシンボルを検査する。外部呼び出しを含む一組の関数例は個別のプロセス・作業ディレクトリで実行する。外部アーカイブを利用した結果は次の検証に再利用しない。版の指定がない依存の内部リンクは `external_link_required` を返す。Mizume の読み取り上限は処理系を通るファイル操作に適用され、外部コードの効果・寿命の保証には別途契約が要る。 [設定と使い方](#外部アーカイブの版を固定する)・[リンクの試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_native_archive.py)
+
 ## 外部アーカイブの版を固定する
 
 共有の `native_archive` を更新する際に、既存の C 宣言を引き継げるか確かめるには `apply` または `deliver` で `update_native_archive` を使う。
@@ -224,6 +252,8 @@ GNU/Linux arm64の実行ファイルでは、SHAとCRCが起動時に一度取�
 配布する `.a` と C ヘッダーを同じ確定版から生成する場合は、`overview` に `include_snapshot_sha256:true` を指定し、得られた `revision` と `snapshot_sha256` を渡す。`deliver` を `edits:[]` で使えば、同じ指定を `build` の `artifact:"c_header"` にも渡せる。どちらかが一致しなければファイルを生成しない。発行時に編集する場合は、発行した版を同じ接続から照会する。 [確定版を指定する操作](AGENT_TOOLS.md#mcp-ツール)
 
 ## C の資源を範囲内で使う
+
+外部 C が返す不透明なポインタは、取得成功側のスコープ ID と宣言された資源の ID を組にして追跡する。ハンドルは通常の SPG 値として格納・返却する代わりに、許可した C 呼び出しの引数にだけ変換する。これにより、値の移動・汎用ポインタの別名解析を導入する前に、同じ資源の再利用、解放順、スコープ外参照の診断が可能になる。資源のアーカイブは取得・解放・借用操作で共有する。一つの宣言を更新すると、旧版と候補版の実行、成果物の版指定、変更範囲の照会が同じ依存差分を参照する。
 
 `c_resource` にポインタの種類 `c_tag`、ポインタを返す `acquire`、同じポインタを受け取る `release` を指定する。`c_tag` には C の構造体タグを使う。TurboJPEG の `tjhandle` のように宣言を解決すると `void *` になる場合は `"c_tag":"void"` を使う。借用には引き続き対応する資源の ID と有効なスコープが必要となる。`import_c_header` は `void *` と構造体ポインタや `const void *` を区別する。 [TurboJPEG の直接接続](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/TURBOJPEG_MODE_STATE.md#ハンドル内に移った画像ヘッダー情報)
 

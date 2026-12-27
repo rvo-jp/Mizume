@@ -23,31 +23,7 @@
 
 `parameter_role` には、プロジェクト内で一意の修飾キー、表示名、型を指定する。型には `i32`、`i64`、`size`、`f64`、`bool`、`path`、所有するレコード型を使える。レコードの役割を取り込むときは、型の宣言元を照合し、取り込み先で同じ型を参照する。関数の仮引数の `role` に同じ宣言 ID を指定すると、型の一致が検査される。一つの関数で同じ役割を持つ仮引数は一つ。表示名や仮引数の位置を変えても、同じ役割を参照できる。 [事後条件で役割を選ぶ](RESULT_CONTRACTS.md#述語を部品と一緒に配布する)
 
-### C から呼べる動的ライブラリ
-
-独立した根 `c_export` でモジュール公開関数の ID、リンカ上の名前と C の署名を宣言する。`arity` は全引数・戻り値が `int32_t` の署名を引数個数で表し、引数 0 個にも対応する。型を個別に指定する `signature` の `i32`・`u32` はともに SPG の `i32` と全ビットを交換し、C 側での型はそれぞれ `int32_t`・`uint32_t` になる。`i64` は `int64_t`、`size` は `size_t`、[`f64`](#倍精度浮動小数点) は `double` と対応する。関数名からシンボル名を導くと SPG の表示名変更が既存バイナリに波及し、ビルド時だけ対応表を渡すと後続編集で型の変更を見逃す。SPG に宣言を保存すると、確定時に重複、対象の可視性、引数と戻り値を検査できる。宣言自体の削除・改訂は明示的な編集として可能。過去のバイナリや外部コードが使う宣言との互換性は利用側の試験で確かめる。
-
-`artifact: "dylib"` は実行入口を必要とせず、各公開宣言から到達する関数だけを生成する。内部関数には LLVM の internal linkage を使う。スカラー演算・局所変数・制御フロー・再帰を扱う。局所配列には固定容量と範囲外の結果を明示できる。到達する Hole、ヒープ配列、範囲外でプロセスを終了する配列操作、バッファ・ファイル操作は生成前に診断する。外部コードには宣言通りの C プロトタイプが必要で、再帰の深さと停止性は呼び出し側も考慮する。macOS のインストール名は `@rpath/<出力ファイル名>`、GNU/Linux の ELF SONAME は出力ファイル名。利用側で探索先を設定し、同名のライブラリを差し替える。 [ネイティブ出力の構成](../ARCHITECTURE.md#ネイティブ出力のアーキテクチャ)・[Apple の動的ロード仕様](https://developer.apple.com/library/archive/documentation/DeveloperTools/Conceptual/DynamicLibraries/100-Articles/RunpathDependentLibraries.html)・[LLVM linkage](https://llvm.org/docs/LangRef.html#linkage-types)
-
-`artifact:"object"` は同じ C 公開宣言で対象環境の Mach-O または ELF の `.o` を生成する。外部の C・C++・Rust プロジェクトからリンクできる。C17 の独立クライアントをリンクし、符号、バイトビュー、4 GiB を超える添字を動的ライブラリと同じ条件で検査した。 [Clang の処理段階](https://clang.llvm.org/docs/CommandGuide/clang.html#stage-selection-options)・[利用側の試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_byte_view.py)
-
-C および C++ の利用側に配布する宣言は、公開とインポートそれぞれの境界からヘッダーとして生成できる。公開宣言の表記と外部アダプターの型の照合に、同じ SPG 上の署名を使う。 [成果物と照合方法](C_INTEROP.md#c-および-c-向けヘッダーを生成する)
-
-動的ライブラリでは、`c_export` からリンカーの公開シンボル一覧も生成する。静的アーカイブの内部で参照する名前はライブラリ内で解決し、動的な利用側に公開する名前は SPG の宣言にそろえる。独自に `.o` をリンクする場合の公開範囲は外部ビルド側で設定する。 [Apple の公開シンボル設定](https://developer.apple.com/library/archive/documentation/DeveloperTools/Conceptual/DynamicLibraries/100-Articles/DynamicLibraryDesignGuidelines.html)
-
-読み取り専用の引数 `const_bytes` は、C の `const void *, size_t` を 1 個の `byte_view` として渡す。呼び出し中、外部側は非空領域の全バイトが読み取り可能で、解放や競合する書き換えが起きないことを保証する。空ならヌルポインタを渡せる。SPG はビューをローカルで読み取り、別の関数へ同期的に渡せる。C へビューを戻したり、配列へ格納したり、アドレスを取得したりする操作はない。Mizume 内部の関数間の借用は [バイトバッファとファイル](#バイトバッファとファイル) で定義する。借用を選んだ根拠は [上流実装でのコピー費用](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/benchmarks/API_MIGRATION.md#読み取り専用バイト列の境界コスト)。外部の確保サイズや解放時期は Kernel の検証範囲外にある。
-
-C 公開引数 `mutable_bytes` は `void *, size_t` を書き込み用の `byte_output` に束ねる。`view_len` が容量を返し、`view_write_byte` は評価した添字が容量未満かつ値が 0–255 の場合だけ 1 バイトを書き込んで `true` を返す。条件に外れた場合は書き込み先に触れず `false` を返す。ビューは同期呼び出し中の局所値として扱う。呼び出し側は宣言した範囲の寿命と書き込み可能性、他のスレッドからのアクセスとの同期を保証する。空の範囲にはヌルポインタを使える。同じメモリを指すビューの読み書きも通常の式の評価順で観測される。
-
-この設計の実行記録は固定版から参照できる。 [macOS の C 利用側と互換性試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_native_library.py)・[GNU/Linux の C 利用側](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/benchmarks/CRC32C_BENCHMARK.md#linux-aarch64-で既存の-c-利用側を使う)
-
-### 外部 C 関数をオブジェクトから呼び出す
-
-`c_import` は C シンボル名と型を記録し、`unsafe_c_call` が宣言を参照する。通常の型・引数の順番を検査し、バイトビューをポインタと長さに展開する。`artifact:"object"` では、到達する C 呼び出しを外部ビルドで解決するシンボルとして出力する。リンクする実装と、その C 署名やバイト範囲・寿命・同期の前提には呼び出し側が責任を持つ。シンボルがリンクできても、その外部実装が宣言通りの型と効果を持つ保証は得られない。 [Apple の ARM64 ABI](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms)・[LLVM の呼び出し規約](https://llvm.org/docs/LangRef.html#calling-conventions)
-
-外部呼び出しに達する場合、ファイル効果の検査は外部境界を未確認として扱い、純粋な実装を選ぶ合成の候補から外す。`archive` を指定したインポートは、実行ファイルや動的ライブラリの生成と、実行例・関数例の検証でリンクできる。Kernel は許可されたディレクトリからアーカイブを一時領域に複製し、実際にリンクへ渡す内容の SHA-256 とシンボルを検査する。外部呼び出しを含む一組の関数例は個別のプロセス・作業ディレクトリで実行する。外部アーカイブを利用した結果は次の検証に再利用しない。版の指定がない依存の内部リンクは `external_link_required` を返す。Mizume の読み取り上限は処理系を通るファイル操作に適用され、外部コードの効果・寿命の保証には別途契約が要る。 [設定と使い方](C_INTEROP.md#外部アーカイブの版を固定する)・[リンクの試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_native_archive.py)
-
-バイト範囲の長さを入出力に使う C API では、`c_import` が更新される引数位置を型付きレコードに対応付ける。コンパイラは呼び出しごとに長さを初期化したローカル領域を渡し、元の C スカラー戻り値と更新後の長さを集める。C 実装がポインタを保持せず、渡したバイト範囲を守ることは外部境界の前提。返された長さを用いてバイト列を処理する場合は、呼び出しの状態と元の容量を確認する。 [宣言と検証](C_INTEROP.md#外部-c-が更新するバイト長)
+C の公開・取り込み宣言は、SPG の関数や資源を外部の ABI に接続する。署名、成果物に含める名前と外部から受け取るメモリの条件は [C と C++ の相互運用](C_INTEROP.md) に定める。
 
 ## 初期意味論
 
@@ -291,10 +267,8 @@ Mizume 内部の関数は、指定した一つの読み取り専用引数から�
 
 この保証は型・スコープ・初期化の検査、添字の実行時検査、対応する macOS の ABI と標準ライブラリの契約に基づく。バックエンドは `malloc`・`free`・`_Exit` を固定 ABI で挿入し、そのポインタを SPG の値に公開しない。配列の所有権を外部へ渡す操作は今後の設計範囲。検証ではネイティブ実行に加え、テスト用アロケータを通じて確保サイズ・回数・解放回数・割り当て失敗を確認する。 [Apple のメモリ割り当て仕様](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/free.3.html)・[プロセス終了](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/exit.3.html)
 
-外部 C が返す不透明なポインタは、取得成功側のスコープ ID と宣言された資源の ID を組にして追跡する。ハンドルは通常の SPG 値として格納・返却する代わりに、許可した C 呼び出しの引数にだけ変換する。これにより、値の移動・汎用ポインタの別名解析を導入する前に、同じ資源の再利用、解放順、スコープ外参照の診断が可能になる。資源のアーカイブは取得・解放・借用操作で共有する。一つの宣言を更新すると、旧版と候補版の実行、成果物の版指定、変更範囲の照会が同じ依存差分を参照する。 [取得・失敗・借用の形式](C_INTEROP.md#c-の資源を範囲内で使う)
+外部から借りる領域とハンドルの前提は [C の公開境界](C_INTEROP.md#c-から呼べる動的ライブラリ) と [C 資源の寿命](C_INTEROP.md#c-の資源を範囲内で使う) に定める。
 
 将来の候補は領域付きの参照と境界検査、所有権・貸し出し、トレーシング GC、参照計数。領域は一括解放の予測が容易で、複数領域にまたがる構造の表現が課題になる。所有権と貸し出しは細かな資源制御を提供し、別名と寿命の検査が複雑になる。GC は循環する共有データの扱いを簡単にし、ランタイムと解放時刻への影響がある。参照計数は局所的に解放でき、更新のコストと循環の扱いが必要になる。
 
 安全な領域に追加する参照操作は、初期化、境界、寿命、別名、競合を静的解析または実行時チェックで守る。生アドレス、外部 ABI 呼び出し、デバイスメモリを扱う境界では検証できない前提を明示し、効果と必要な権限を追跡する。安全なラッパーが提供する保証は、FFI の前提を検査できる範囲に依存する。
-
-同期的なバイト列入力の保証は [C 公開境界](#c-から呼べる動的ライブラリ) に定める。符号付き長さと書き込み先を持つ API への対応は未実装。たとえば `utf8proc_iterate` の負の長さは最大 4 バイトを調べる指示で、結果を書き込む出力引数もある。境界を広げる際は入力と出力の別名、書き込める範囲、失敗時に残る値を定める。所有するコピーを作る方式では、保持期間、確保失敗の通知、追加メモリも評価する。 [固定版の utf8proc_iterate の契約](https://github.com/JuliaStrings/utf8proc/blob/8ca6144c85c165987cb1c5d8395c7314e13d4cd7/utf8proc.h#L421-L432)
