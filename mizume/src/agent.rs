@@ -31,7 +31,7 @@ use protocol::Request;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BinaryHeap},
     ffi::OsStr,
     ops::Bound::{Excluded, Unbounded},
     path::PathBuf,
@@ -788,6 +788,7 @@ fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
     Ok(result)
 }
 
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
 struct SubtreeItem {
     id: Id,
     parent: Option<Id>,
@@ -802,7 +803,8 @@ fn subtree_items(graph: &Graph, query: &Subtree, budget: usize) -> Outcome<Vec<S
         ));
     }
     let mut pending = vec![(query.root, None, 0)];
-    let mut contained = Vec::new();
+    let capacity = budget + 1;
+    let mut contained = BinaryHeap::<SubtreeItem>::with_capacity(capacity);
     while let Some((id, parent, depth)) = pending.pop() {
         let node = &graph.nodes[&id];
         if query.after.is_none_or(|after| id > after)
@@ -811,15 +813,20 @@ fn subtree_items(graph: &Graph, query: &Subtree, budget: usize) -> Outcome<Vec<S
                 .as_ref()
                 .is_none_or(|matching| matching.includes(node))
         {
-            contained.push(SubtreeItem { id, parent });
+            let item = SubtreeItem { id, parent };
+            if contained.len() < capacity {
+                contained.push(item);
+            } else if let Some(mut largest) =
+                contained.peek_mut().filter(|largest| item.id < largest.id)
+            {
+                *largest = item;
+            }
         }
         if query.max_depth.is_none_or(|limit| depth < limit) {
             node.children(|child, _| pending.push((child, Some(id), depth + 1)));
         }
     }
-    contained.sort_unstable_by_key(|item| item.id);
-    contained.truncate(budget + 1);
-    Ok(contained)
+    Ok(contained.into_sorted_vec())
 }
 
 fn distribute_subtree_budget(id_lists: &[Vec<SubtreeItem>], mut budget: usize) -> Vec<usize> {
