@@ -8,7 +8,7 @@ use crate::{
     native::{self, c_interface::approval},
     refactor::PublicMigration,
     review::{
-        Comparison, evidence, plan, proofs,
+        GitBaseline, ReleaseComparison, evidence, plan, proofs,
         release_policy::{PolicyFile, Preflight, retention_unavailable},
     },
 };
@@ -35,12 +35,9 @@ pub(crate) struct ReleaseChecks<'a> {
 
 struct PreparedRelease {
     commit: PreparedCommit,
-    comparison: Option<(String, Comparison)>,
+    comparison: Option<ReleaseComparison>,
     probe: native::release_probe::Prepared,
-    baseline_evidence: Option<(String, evidence::Evidence)>,
     plan: Option<plan::PreparedPlan>,
-    revisions: plan::Revisions,
-    revision_target: Option<Id>,
 }
 
 pub(crate) struct ReleaseBuild<'a> {
@@ -378,10 +375,7 @@ impl Kernel {
             commit,
             comparison: None,
             probe: native::release_probe::Prepared::default(),
-            baseline_evidence: None,
             plan: None,
-            revisions: plan::Revisions::default(),
-            revision_target: release.revise_requirements_for,
         };
         if let Some(proposed) = &proposed {
             if let Some(reference) = release.plan {
@@ -389,48 +383,45 @@ impl Kernel {
                 prepared.plan = Some(plan::prepare(commit, plan, proposed)?);
             }
             if let Some(reference) = release.baseline {
-                let (commit, baseline) = crate::history::snapshot_at(self.store.path(), reference)?;
+                let baseline = GitBaseline::load(self.store.path(), reference)?;
                 if release.retain_preflight
-                    && ((release.native_headers.is_empty() && baseline.has_native_imports())
-                        || native::crc32::may_select(&baseline))
+                    && ((release.native_headers.is_empty()
+                        && baseline.graph().has_native_imports())
+                        || native::crc32::may_select(baseline.graph()))
                 {
                     return Err(retention_unavailable());
                 }
-                let comparison = Comparison::prepare(baseline, Arc::clone(proposed))?;
-                if let Some(name) = release.baseline_evidence {
-                    let record = evidence::load(
-                        self.store.path(),
-                        &commit,
-                        name,
-                        comparison.historical(),
-                        release.allow_toolchain_change,
-                    )?;
-                    prepared.baseline_evidence = Some((name.to_owned(), record));
-                }
-                prepared.revisions = comparison.select_revisions(
-                    prepared.plan.as_ref(),
-                    release.revise_requirements,
-                    prepared.revision_target,
-                )?;
-                comparison.require_verifier_approval(&commit, &prepared.revisions)?;
-                prepared.comparison = Some((commit, comparison));
+                prepared.comparison = Some(
+                    baseline.compare(Arc::clone(proposed))?.prepare_release(
+                        prepared.plan.as_ref(),
+                        release.revise_requirements,
+                        release.revise_requirements_for,
+                        release
+                            .baseline_evidence
+                            .map(|name| (name, release.allow_toolchain_change)),
+                    )?,
+                );
             }
         }
         if selects_revisions {
-            if prepared.comparison.is_none() {
+            let Some(comparison) = &prepared.comparison else {
                 return Err(failure(
                     "invalid_requirement_revision",
-                    prepared.revision_target,
+                    release.revise_requirements_for,
                     "select the approved baseline for these revisions",
                 ));
-            }
-            proofs::require_preserved(&self.committed, draft, &prepared.revisions.requirements)?;
+            };
+            proofs::require_preserved(
+                &self.committed,
+                draft,
+                &comparison.revisions().requirements,
+            )?;
         }
         if let Some(probe) = release.native_probe {
             let baseline = prepared
                 .comparison
                 .as_ref()
-                .map(|(commit, comparison)| (commit.as_str(), comparison.historical()));
+                .map(ReleaseComparison::baseline);
             let candidate = proposed.as_deref().unwrap_or(draft);
             prepared.probe = probe.prepare(self.directory(), candidate, baseline)?;
         }
@@ -453,25 +444,12 @@ impl Kernel {
                 Some(plan.verify(verified, &prepared.commit.receipt.proofs)?);
         }
         verified.require_resolved()?;
-        if let Some((commit, comparison)) = prepared.comparison {
-            prepared.commit.receipt.preservation = Some(
-                comparison.require_preservation(
-                    commit,
-                    artifact,
-                    &prepared.revisions,
-                    prepared.revision_target,
-                    prepared
-                        .baseline_evidence
-                        .as_ref()
-                        .map(|(file, evidence)| (file.as_str(), evidence)),
-                )?,
-            );
+        if let Some(comparison) = prepared.comparison {
+            prepared.commit.receipt.preservation = Some(comparison.require_preservation(artifact)?);
             if !history_independent.is_empty() {
-                prepared.commit.receipt.history_independent = artifact.check_call_history(
-                    self.draft()?,
-                    comparison.historical(),
-                    history_independent,
-                )?;
+                let (_, baseline) = comparison.baseline();
+                prepared.commit.receipt.history_independent =
+                    artifact.check_call_history(self.draft()?, baseline, history_independent)?;
             }
         }
         let probe = probe

@@ -4,6 +4,7 @@ mod c_abi;
 pub(crate) mod evidence;
 mod fields;
 mod file_effects;
+mod git_comparison;
 mod impact;
 mod native_observations;
 pub(crate) mod plan;
@@ -16,6 +17,7 @@ mod replay_cache;
 pub(crate) mod result_equivalence;
 mod rules;
 mod verification;
+pub(crate) use git_comparison::{GitBaseline, GitComparison, ReleaseComparison};
 pub(crate) use native_observations::{
     observe as observe_library, retain as retain_library_observations,
 };
@@ -527,11 +529,11 @@ impl Comparison {
         (prior::compare(candidate, baseline_rows), reused)
     }
 
-    pub(crate) fn historical(&self) -> &Graph {
+    fn historical(&self) -> &Graph {
         self.baseline.historical()
     }
 
-    pub(crate) fn select_revisions(
+    fn select_revisions(
         &self,
         plan: Option<&plan::PreparedPlan>,
         explicit: &BTreeSet<Id>,
@@ -547,11 +549,7 @@ impl Comparison {
         )
     }
 
-    pub(crate) fn require_verifier_approval(
-        &self,
-        commit: &str,
-        revisions: &plan::Revisions,
-    ) -> Outcome<()> {
+    fn require_verifier_approval(&self, commit: &str, revisions: &plan::Revisions) -> Outcome<()> {
         let Some(revision) = self
             .verifier_revision(revisions)
             .filter(|revision| !revision.approved)
@@ -584,9 +582,9 @@ impl Comparison {
             })
     }
 
-    pub(crate) fn require_preservation(
+    fn require_preservation(
         &self,
-        commit: String,
+        commit: &str,
         verified: &VerifiedArtifact,
         revisions: &plan::Revisions,
         revision_target: Option<Id>,
@@ -637,7 +635,11 @@ impl Comparison {
         Err(vec![diagnostic])
     }
 
-    pub(crate) fn render(
+    pub(crate) fn render_snapshot(&self, projection: Projection) -> Outcome<Value> {
+        self.render(projection, None)
+    }
+
+    fn render(
         &self,
         projection: Projection,
         evidence_file: Option<(&str, &evidence::Evidence)>,

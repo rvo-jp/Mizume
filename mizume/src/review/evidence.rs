@@ -277,7 +277,7 @@ fn compiler() -> Outcome<Compiler> {
     })
 }
 
-pub(crate) fn load(
+pub(super) fn load(
     path: &Path,
     commit: &str,
     name: &str,

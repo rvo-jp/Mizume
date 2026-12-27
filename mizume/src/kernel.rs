@@ -23,7 +23,10 @@ use crate::{
         InheritedReferenceExamples, LiteralSelection, MigrationReceipt, PackParameters,
         PackedParameters, PublicMigration, ReferenceRecordExamples,
     },
-    review::{Baseline, Comparison, Projection, Section, evidence, proofs, result_equivalence},
+    review::{
+        Baseline, Comparison, GitBaseline, GitComparison, Projection, Section, evidence, proofs,
+        result_equivalence,
+    },
     store::{SaveError, Store, fingerprint, load_snapshot},
 };
 use serde::{Deserialize, Serialize};
@@ -72,7 +75,7 @@ pub struct Kernel {
     draft: Option<Draft>,
     session_evidence: Option<SessionEvidence>,
     proof_evidence: Option<proofs::Evidence>,
-    review_cache: Option<(String, Comparison)>,
+    review_cache: Option<GitComparison>,
 }
 
 struct Draft {
@@ -1072,7 +1075,7 @@ impl Kernel {
                     ));
                 }
                 let base = self.neighbor_snapshot(name, "invalid_review_base")?;
-                Comparison::prepare(base, Arc::clone(&self.committed))?.render(projection, None)
+                Comparison::prepare(base, Arc::clone(&self.committed))?.render_snapshot(projection)
             }
             Baseline::Git(reference) => {
                 if evidence_name.is_some() && reference == "HEAD" {
@@ -1088,32 +1091,18 @@ impl Kernel {
                 if self
                     .review_cache
                     .as_ref()
-                    .is_none_or(|(commit, _)| *commit != requested)
+                    .is_none_or(|baseline| baseline.commit() != requested)
                 {
-                    let (commit, base) =
-                        crate::history::snapshot_at(self.store.path(), &requested)?;
-                    let prepared = Comparison::prepare(base, Arc::clone(&self.committed))?;
-                    self.review_cache = Some((commit, prepared));
+                    let baseline = GitBaseline::load(self.store.path(), &requested)?;
+                    self.review_cache = Some(baseline.compare(Arc::clone(&self.committed))?);
                 }
-                let (commit, prepared) = self.review_cache.as_ref().expect("review was prepared");
-                let evidence = evidence_name
-                    .map(|name| {
-                        evidence::load(
-                            self.store.path(),
-                            commit,
-                            name,
-                            prepared.historical(),
-                            allow_toolchain_change,
-                        )
-                        .map(|evidence| (name, evidence))
-                    })
-                    .transpose()?;
-                let mut report = prepared.render(
-                    projection,
-                    evidence.as_ref().map(|(name, evidence)| (*name, evidence)),
-                )?;
-                report["base_commit"] = serde_json::json!(commit);
-                Ok(report)
+                self.review_cache
+                    .as_ref()
+                    .expect("review was prepared")
+                    .render(
+                        projection,
+                        evidence_name.map(|name| (name, allow_toolchain_change)),
+                    )
             }
         }
     }
