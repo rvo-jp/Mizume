@@ -79,4 +79,4 @@ macOS のネイティブ検証では、個々の子プロセスの終了を OS �
 
 生成したプログラムのファイル処理は、入力の取得、バイトや行の走査、候補の確定を内部で分担する。ファイル発行の状態を扱うのは発行の実装だけで、他の処理からは候補を渡す操作を使う。処理系と試験は同じ C の翻訳単位を使う。 [ファイルランタイム](../mizume/src/native/file_runtime)・[候補の発行処理](../mizume/src/native/file_runtime/publication.inc)
 
-メモリについては [具体設計](reference/DESIGN.md#メモリと効果) を参照。
+メモリについては [資源の所有と貸出](reference/MEMORY.md) を参照。

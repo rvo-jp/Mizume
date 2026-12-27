@@ -15,9 +15,9 @@ C および C++ の利用側に配布する宣言は、公開とインポート�
 
 動的ライブラリでは、`c_export` からリンカーの公開シンボル一覧も生成する。静的アーカイブの内部で参照する名前はライブラリ内で解決し、動的な利用側に公開する名前は SPG の宣言にそろえる。独自に `.o` をリンクする場合の公開範囲は外部ビルド側で設定する。 [Apple の公開シンボル設定](https://developer.apple.com/library/archive/documentation/DeveloperTools/Conceptual/DynamicLibraries/100-Articles/DynamicLibraryDesignGuidelines.html)
 
-読み取り専用の引数 `const_bytes` は、C の `const void *, size_t` を 1 個の `byte_view` として渡す。呼び出し中、外部側は非空領域の全バイトが読み取り可能で、解放や競合する書き換えが起きないことを保証する。空ならヌルポインタを渡せる。SPG はビューをローカルで読み取り、別の関数へ同期的に渡せる。C へビューを戻したり、配列へ格納したり、アドレスを取得したりする操作はない。Mizume 内部の関数間の借用は [バイトバッファとファイル](DESIGN.md#バイトバッファとファイル) で定義する。借用を選んだ根拠は [上流実装でのコピー費用](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/benchmarks/API_MIGRATION.md#読み取り専用バイト列の境界コスト)。外部の確保サイズや解放時期は Kernel の検証範囲外にある。
+読み取り専用の引数 `const_bytes` は、C の `const void *, size_t` を 1 個の `byte_view` として渡す。呼び出し中、外部側は非空領域の全バイトが読み取り可能で、解放や競合する書き換えが起きないことを保証する。空ならヌルポインタを渡せる。SPG はビューをローカルで読み取り、別の関数へ同期的に渡せる。C へビューを戻したり、配列へ格納したり、アドレスを取得したりする操作はない。Mizume 内部の関数間の借用は [借用の規則](MEMORY.md#局所バッファを借りる) で定義する。借用を選んだ根拠は [上流実装でのコピー費用](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/benchmarks/API_MIGRATION.md#読み取り専用バイト列の境界コスト)。外部の確保サイズや解放時期は Kernel の検証範囲外にある。
 
-C 公開引数 `mutable_bytes` は `void *, size_t` を書き込み用の `byte_output` に束ねる。[容量と書き込みの規則](DESIGN.md#借りたバイト列の操作) を適用する。ビューは同期呼び出し中の局所値として扱う。呼び出し側は宣言した範囲の寿命と書き込み可能性、他のスレッドからのアクセスとの同期を保証する。空の範囲にはヌルポインタを使える。
+C 公開引数 `mutable_bytes` は `void *, size_t` を書き込み用の `byte_output` に束ねる。[容量と書き込みの規則](MEMORY.md#借りたバイト列の操作) を適用する。ビューは同期呼び出し中の局所値として扱う。呼び出し側は宣言した範囲の寿命と書き込み可能性、他のスレッドからのアクセスとの同期を保証する。空の範囲にはヌルポインタを使える。
 
 この設計の実行記録は固定版から参照できる。 [macOS の C 利用側と互換性試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_native_library.py)・[GNU/Linux の C 利用側](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/benchmarks/CRC32C_BENCHMARK.md#linux-aarch64-で既存の-c-利用側を使う)
 

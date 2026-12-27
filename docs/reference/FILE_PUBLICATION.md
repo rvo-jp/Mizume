@@ -37,7 +37,7 @@
 
 畳み込み自体の `output.stdout:true` または `output.stdout_on_dash:true` で直接標準出力を指定すると、`incompatible_output_commit` を返す。この要求は選択したファイルの置換に適用する。別の標準出力・標準エラーへの書き込みは、実行した時点で観測される。
 
-`retained:true` で保存し、発行の `preserve_from` に承認版を指定すると、条件の削除、宛先の引数位置の変更、承認版の入力保護や通常ファイルの条件を弱める改訂を拒否できる。実行経路で保護先を選ぶ場合、承認比較は選び方を保持し、経路ごとの結果は実行例で検証する。 [動作と資源の範囲](DESIGN.md#バイトバッファとファイル)
+`retained:true` で保存し、発行の `preserve_from` に承認版を指定すると、条件の削除、宛先の引数位置の変更、承認版の入力保護や通常ファイルの条件を弱める改訂を拒否できる。実行経路で保護先を選ぶ場合、承認比較は選び方を保持し、経路ごとの結果は実行例で検証する。 [バッファの所有と貸出](MEMORY.md#バイトバッファ)
 
 ### 検査してから候補を発行する
 
@@ -70,7 +70,7 @@
 {"publish_output_on_success":{"destination":19,"verify_candidate":{"function":84}}}
 ```
 
-実行入口から名前付きファイルへの書込みを拒否し、入口の戻り値を処理系が確定する。`verify_candidate` を指定した場合、検査関数は最初に返されたバイト列を読取り専用の `byte_view` として受け取り、その後に `arguments` を受け取る。合格したバイト列だけをファイルの置換へ渡す。不合格は一時出力を作る前に終了値65を返す。[追加引数とパス保護の条件](#検査してから候補を発行する)を適用する。 `overview` の `entry_contract` では、この発行先を `returned_output` に示す。 [所有するバイト列](DESIGN.md#確定したバイト列を関数から返す)
+実行入口から名前付きファイルへの書込みを拒否し、入口の戻り値を処理系が確定する。`verify_candidate` を指定した場合、検査関数は最初に返されたバイト列を読取り専用の `byte_view` として受け取り、その後に `arguments` を受け取る。合格したバイト列だけをファイルの置換へ渡す。不合格は一時出力を作る前に終了値65を返す。[追加引数とパス保護の条件](#検査してから候補を発行する)を適用する。 `overview` の `entry_contract` では、この発行先を `returned_output` に示す。 [所有するバイト列](MEMORY.md#確定したバイト列を関数から返す)
 
 直和型では `owned_bytes` を持つ種類を発行する。他の種類が選ばれた場合は、検査やファイルの準備をせず終了値65を返す。 [所有する結果と失敗の値](DESIGN.md#バイト列を所有する結果を返す)
 
@@ -125,6 +125,8 @@
 `save_bytes` は完成したバッファを同じディレクトリの一時ファイルに書き、書き込みとクローズの成功後に出力先を置換する。置換前の失敗では一時ファイルの削除を試み、出力先を保持する。クラッシュと電源断の耐久性は別の保証として扱う。[Apple の mkstemp(3)](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/mkstemps.3.html) · [Apple の rename(2)](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/rename.2.html)
 
 保留する条件を使う場合も、保存要求を行った時点の内容を発行候補とする。畳み込みの状態や件数は畳み込みが成功した時点で使え、宛先の置換は入口の成功終了時に行う。
+
+ランタイムは、後からバッファを変更・解放しても保留内容を維持する。書き込み可能なビューに内容が渡る場合は別の領域に保存し、それ以外は接頭辞を保持して必要時に退避できる。
 
 ファイル出力や標準出力への畳み込みを行う生成実行ファイルは、`SIGXFSZ` の処理が既定の場合に、何もしないハンドラーを設定する。OSのファイルサイズ上限に達した書き込みを入出力エラー74として処理し、名前付きの一時ファイルを破棄する。既に設定されたシグナル処理を尊重する。新しい設定は実行ファイルと同じプロセス内で有効で、外部Cコードからも観測できる。別の実行ファイルへの `exec` では元の既定動作が適用される。 [Apple の setrlimit(2)](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/setrlimit.2.html)・[シグナル処理の規則](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/sigaction.2.html)
 
