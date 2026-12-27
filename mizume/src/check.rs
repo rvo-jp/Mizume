@@ -1284,10 +1284,6 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     "bind an expression to each formal parameter exactly once",
                 );
             }
-            Node::NativeArchive { .. } => {
-                seen.insert(id);
-                native.check(id, node, analysis);
-            }
             Node::CommandLine { .. } => {
                 pending.push((id, 1));
                 cli::check(graph, memberships, id, node, command_line_seen, analysis);
@@ -1391,7 +1387,10 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     }
                 }
             }
-            Node::CExport { .. } | Node::CImport { .. } | Node::CResource { .. } => {
+            Node::NativeArchive { .. }
+            | Node::CExport { .. }
+            | Node::CImport { .. }
+            | Node::CResource { .. } => {
                 seen.insert(id);
                 native.check(id, node, analysis);
             }
@@ -1941,7 +1940,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             _ => {}
         }
     }
-    native.check_runtime_symbols(analysis);
+    native.finish(analysis);
     let before_traversal = analysis.diagnostics.len();
     while let Some((id, depth)) = pending.pop() {
         if !seen.insert(id) {

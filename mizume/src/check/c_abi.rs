@@ -26,6 +26,7 @@ impl<'a> Declarations<'a> {
         }
     }
 
+    /// Check one C import, export, resource, or native archive in graph order.
     pub(super) fn check(&mut self, id: Id, node: &'a Node, analysis: &mut Analysis) {
         let graph = self.graph;
         let memberships = self.memberships;
@@ -263,7 +264,8 @@ impl<'a> Declarations<'a> {
         }
     }
 
-    pub(super) fn check_runtime_symbols(&self, analysis: &mut Analysis) {
+    /// Report collisions with runtime symbols after the declaration walk.
+    pub(super) fn finish(self, analysis: &mut Analysis) {
         let graph = self.graph;
         if let Some(symbol) = crate::native::VIEW_COMPARISON_SYMBOLS
             .iter()
@@ -410,6 +412,7 @@ fn check_archive(graph: &Graph, archive: Option<&ArchivePin>, id: Id, analysis: 
 }
 
 impl Checker<'_> {
+    /// Check a WithCResource statement and its nested scopes.
     pub(super) fn with_c_resource(&mut self, statement: Id, node: &Node, scope: &mut Scope) {
         let Node::WithCResource {
             resource,
@@ -492,10 +495,7 @@ impl Checker<'_> {
             invalidates.contains(&resource).then_some(id)
         });
         self.c_arguments(id, args, &signature.params, scope);
-        Some(result.as_ref().map_or_else(
-            || signature.returns.graph_type(),
-            |result| Type::Record(result.record),
-        ))
+        Some(CSignatureRef::typed(signature, result.as_ref()).graph_returns())
     }
 
     fn c_resource_scope(
