@@ -9,6 +9,7 @@
 
 | 調べたいこと | 対照と根拠 |
 | --- | --- |
+| 公開する操作でどんな成果や名前を作れるか | [公開操作から構成できる処理と名前](OPERATIONS_AND_NAMES.md) |
 | 選んだ成果に必要な計算・検査・取得先 | [台帳と件数表](DESIGN.md#台帳で比べる二つの表現)・[供給元の選択](SEMANTIC_BINDINGS.md#どの供給元を待つかも成果の条件から導く) |
 | 計算や選択の意味を保った実装の差替え | [数値の観測点](NUMERIC_OBSERVATIONS.md)・[近似誤差の相関](APPROXIMATE_OBSERVATIONS.md)・[再帰の条件](CONSTRUCTIVE_RECURSION.md)・[計画と決定の時点](SEMANTIC_BINDINGS.md#実行中に後段だけを選び直す) |
 | 誰が何をいつ選べ、その根拠で公開できるか | [選択を支える観測](DECISION_EVIDENCE.md)・[主体に分かれた情報](LOCAL_DECISIONS.md)・[保存状態を変えた後の計画](REVISION_PLANS.md#保存状態を差し替えた後も同じ計画を使う) |
