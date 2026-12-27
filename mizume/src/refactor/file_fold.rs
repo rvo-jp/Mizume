@@ -191,7 +191,7 @@ impl FileFold {
             ));
         };
         let effects = EffectIndex::of(graph, false);
-        if !initial.matches(graph, target.state, effects) {
+        if !initial.matches(graph, target.state, &effects) {
             return Err(failure(
                 "invalid_file_fold_initial",
                 target.result,

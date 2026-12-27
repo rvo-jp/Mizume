@@ -159,13 +159,13 @@ pub(super) fn compare(
             let function = function(id, boundary);
             before
                 .entry(function)
-                .or_insert_with(|| Observed::from_function(base, before_index, function))
+                .or_insert_with(|| Observed::from_function(base, &before_index, function))
         });
         let new = row.after.as_ref().map_or(&absent, |boundary| {
             let function = function(id, boundary);
             after
                 .entry(function)
-                .or_insert_with(|| Observed::from_function(candidate, after_index, function))
+                .or_insert_with(|| Observed::from_function(candidate, &after_index, function))
         });
         let added = Changes::between(old, new, |id| id);
         let removed = Changes::between(new, old, |id| baseline.source_id(id));

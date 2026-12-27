@@ -92,7 +92,7 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
             .expect("a path choice cites an applied requirement");
         if let FilePolicyResult::Unknown { witness, .. } = assess_file_policy_under(
             &trial,
-            index,
+            &index,
             function,
             vec![(rule.condition.parameter, rule.condition.equals)],
             &rule.allowed,
@@ -105,7 +105,7 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
     for (function, roles) in permissions {
         for allowed in roles.rules() {
             if let FilePolicyResult::Unknown { witness, .. } =
-                assess_file_policy(index, function, allowed)
+                assess_file_policy(&index, function, allowed)
             {
                 return Err(pending_policy(witness.operation));
             }
@@ -339,7 +339,7 @@ fn route_operations(
     permissions: &BTreeMap<Id, FileRoles<'_>>,
     applied_choices: &mut AppliedChoices,
 ) -> Outcome<usize> {
-    let index = EffectIndex::shared(graph, true);
+    let index = EffectIndex::of(graph, true);
     let paths = index
         .paths()
         .expect("the index was built with path origins");
@@ -445,7 +445,7 @@ fn route_calls(
 ) -> Outcome<usize> {
     let mut count = 0;
     loop {
-        let index = EffectIndex::shared(graph, true);
+        let index = EffectIndex::of(graph, true);
         let routes = call_routes(graph, &index, permissions);
         let affected = index.caller_closure(routes.iter().map(|route| route.site.function));
         let before = count;

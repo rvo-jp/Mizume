@@ -68,7 +68,7 @@ impl Evidence {
             .filter(|check| {
                 check.passed
                     && check.reusable_observation()
-                    && eligible(graph, check.requirement, eligibility)
+                    && eligible(graph, check.requirement, &eligibility)
             })
             .map(|check| check.requirement)
             .take(MAX_EXAMPLES + 1)
@@ -163,7 +163,7 @@ impl Evidence {
         if !self
             .passed
             .iter()
-            .all(|&id| eligible(graph, id, eligibility))
+            .all(|&id| eligible(graph, id, &eligibility))
         {
             return Err(invalid(
                 "evidence may cover only retained pure function examples in the approved graph",

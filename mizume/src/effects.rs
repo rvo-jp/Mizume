@@ -88,10 +88,10 @@ pub(crate) struct EffectIndex {
 }
 
 impl EffectIndex {
-    pub(crate) fn for_policies<'graph, 'policy>(
-        graph: &'graph Graph,
+    pub(crate) fn for_policies<'policy>(
+        graph: &Graph,
         policies: impl Iterator<Item = &'policy FileEffectPolicy>,
-    ) -> Option<&'graph Self> {
+    ) -> Option<Arc<Self>> {
         let mut policies = policies.peekable();
         policies.peek()?;
         let include_paths = policies.any(|policy| {
@@ -103,16 +103,8 @@ impl EffectIndex {
         Some(Self::of(graph, include_paths))
     }
 
-    pub(crate) fn of(graph: &Graph, include_paths: bool) -> &Self {
-        Self::cached(graph, include_paths)
-    }
-
-    pub(crate) fn shared(graph: &Graph, include_paths: bool) -> Arc<Self> {
-        Arc::clone(Self::cached(graph, include_paths))
-    }
-
-    fn cached(graph: &Graph, include_paths: bool) -> &Arc<Self> {
-        let index = graph.nodes.effect_index(|| Arc::new(Self::build(graph)));
+    pub(crate) fn of(graph: &Graph, include_paths: bool) -> Arc<Self> {
+        let index = graph.nodes.effect_index(graph.entry, || Self::build(graph));
         if include_paths {
             index.paths.get_or_init(|| {
                 PathIndex::build(
@@ -385,9 +377,8 @@ pub(crate) fn fold_path_decision<T>(
     mut bind: impl FnMut(Id) -> T,
     mut select: impl FnMut(Id, T, T) -> T,
 ) -> Option<T> {
-    let (decision, params) = EffectIndex::of(graph, false)
-        .policy_paths
-        .decision(graph, id)?;
+    let effects = EffectIndex::of(graph, false);
+    let (decision, params) = effects.policy_paths.decision(graph, id)?;
     Some(decision.fold(params, &mut bind, &mut select))
 }
 
@@ -494,7 +485,7 @@ pub(crate) fn check_requirements(
     let index = EffectIndex::of(graph, needs_paths);
     policies
         .iter()
-        .filter_map(|policy| policy.check(graph, index, diagnostics))
+        .filter_map(|policy| policy.check(graph, &index, diagnostics))
         .collect()
 }
 
@@ -865,4 +856,50 @@ fn fold_signals(
         stdout.then_some((Signal::Observed(Effect::StreamWrite), None)),
         stdout.then_some((Signal::FoldStdout, None)),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_entry_edit_cannot_reuse_effects_from_a_graph_without_an_entry() {
+        let graph: Graph = serde_json::from_value(serde_json::json!({
+            "format":1, "revision":1, "next_id":8, "entry":4,
+            "nodes": {
+                "1":{"kind":"byte_buffer","name":"bytes"},
+                "2":{"kind":"block","statements":[1]},
+                "3":{"kind":"seal_bytes","buffer":1},
+                "4":{"kind":"function","name":"render","params":[],"body":2,"result":3,"returns":"owned_bytes"},
+                "5":{"kind":"parameter","name":"destination","ty":"path"},
+                "6":{"kind":"command_line","entry":4,"output":5,"help":"render DESTINATION\n"},
+                "7":{"kind":"requirement","targets":[4],"statement":"Publish the finished value",
+                     "publish_output_on_success":5}
+            }
+        }))
+        .unwrap();
+        let mut draft = graph.clone();
+        draft.entry = None;
+        let without_entry = EffectIndex::of(&draft, false);
+        assert!(
+            !without_entry
+                .executable_scope(Id(4))
+                .report()
+                .contains_key(&Effect::File(FileEffect::Write))
+        );
+
+        crate::check::validate(&graph).expect("the publication graph is valid");
+        let executable = EffectIndex::of(&graph, true);
+        let scope = executable.executable_scope(Id(4));
+        assert!(
+            scope
+                .report()
+                .contains_key(&Effect::File(FileEffect::Write))
+        );
+        assert!(scope.file_uses(FileEffect::Write).is_some());
+        assert!(Arc::ptr_eq(
+            &executable,
+            &EffectIndex::of(&graph.clone(), false)
+        ));
+    }
 }

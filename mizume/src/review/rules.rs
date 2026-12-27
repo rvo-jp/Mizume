@@ -274,7 +274,7 @@ pub(super) fn run(
     let indexes = RuleIndexes {
         runtime_output,
         approved_verifier,
-        effects,
+        effects: effects.as_deref(),
         calls: calls.as_ref(),
         read_limits: read_limits.as_ref(),
         flows: flows.as_ref(),

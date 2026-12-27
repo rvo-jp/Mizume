@@ -5,7 +5,7 @@ use crate::{
     model::same_function_slice,
     model::{Delegation, Graph, Id, Input, Node},
 };
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 struct Branches {
     flag: usize,
@@ -16,7 +16,7 @@ pub(crate) struct UnchangedDispatches<'a> {
     before: &'a Graph,
     candidate: &'a Graph,
     dispatches: BTreeMap<Id, Branches>,
-    effects: Option<&'a EffectIndex>,
+    effects: Option<Arc<EffectIndex>>,
     unchanged: BTreeMap<Id, bool>,
 }
 

@@ -147,7 +147,7 @@ fn project_declarations(args: DeclarationQuery, kernel: &Kernel) -> Outcome<Valu
             })
     };
     let add_effects = |function, summary: &mut Value| {
-        if let Some(index) = effects {
+        if let Some(index) = &effects {
             project_file_effects(&index.scope(function), files.paths, summary);
         }
     };

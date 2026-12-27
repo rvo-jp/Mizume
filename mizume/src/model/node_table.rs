@@ -12,7 +12,7 @@ use std::{
     iter::{FlatMap, Map},
     ops::{Bound, Index},
     slice,
-    sync::{Arc, OnceLock},
+    sync::{Arc, Mutex, OnceLock},
 };
 
 const PAGE_BITS: u32 = 10;
@@ -30,13 +30,24 @@ pub(crate) struct NodeTable(Arc<Storage>);
 struct Storage {
     pages: BTreeMap<u32, Arc<Page>>,
     len: usize,
+    indexes: Indexes,
+}
+
+#[derive(Debug, Default)]
+struct Indexes {
     incoming: OnceLock<Incoming>,
     bound_calls: OnceLock<BTreeMap<Id, CallInvocation<'static>>>,
     analysis: OnceLock<(StructuralInputs, Arc<Analysis>)>,
-    effects: OnceLock<Arc<EffectIndex>>,
+    effects: Mutex<Option<CachedEffects>>,
     memberships: OnceLock<Memberships>,
     names: OnceLock<DeclarationNames>,
     binary_formats: OnceLock<BinaryFormats>,
+}
+
+#[derive(Debug)]
+struct CachedEffects {
+    entry: Option<Id>,
+    index: Arc<EffectIndex>,
 }
 
 #[derive(Debug)]
@@ -96,6 +107,7 @@ impl Graph {
     pub(super) fn binary_formats(&self) -> &BinaryFormats {
         self.nodes
             .0
+            .indexes
             .binary_formats
             .get_or_init(|| BinaryFormats::collect(self))
     }
@@ -108,23 +120,25 @@ impl NodeTable {
 
     fn storage_mut(&mut self) -> &mut Storage {
         let storage = Arc::make_mut(&mut self.0);
-        storage.incoming.take();
-        storage.bound_calls.take();
-        storage.analysis.take();
-        storage.effects.take();
-        storage.memberships.take();
-        storage.names.take();
-        storage.binary_formats.take();
+        storage.indexes = Indexes::default();
         storage
     }
 
     pub(crate) fn role_declarations(&self, key: &str) -> &[Id] {
-        let names = self.0.names.get_or_init(|| DeclarationNames::collect(self));
+        let names = self
+            .0
+            .indexes
+            .names
+            .get_or_init(|| DeclarationNames::collect(self));
         names.role_keys.get(key).map_or(&[], Vec::as_slice)
     }
 
     pub(crate) fn named(&self, kind: DeclarationKind, name: &str) -> &[Id] {
-        let names = self.0.names.get_or_init(|| DeclarationNames::collect(self));
+        let names = self
+            .0
+            .indexes
+            .names
+            .get_or_init(|| DeclarationNames::collect(self));
         let index = match kind {
             DeclarationKind::Function => &names.functions,
             DeclarationKind::CExport => &names.c_exports,
@@ -134,7 +148,7 @@ impl NodeTable {
     }
 
     fn memberships(&self) -> &Memberships {
-        self.0.memberships.get_or_init(|| {
+        self.0.indexes.memberships.get_or_init(|| {
             let mut function_memberships = BTreeMap::new();
             let mut record_owners = BTreeMap::new();
             let mut format_owners = BTreeMap::new();
@@ -205,13 +219,36 @@ impl NodeTable {
 
     pub(crate) fn effect_index(
         &self,
-        build: impl FnOnce() -> Arc<EffectIndex>,
-    ) -> &Arc<EffectIndex> {
-        self.0.effects.get_or_init(build)
+        entry: Option<Id>,
+        build: impl FnOnce() -> EffectIndex,
+    ) -> Arc<EffectIndex> {
+        let cache = &self.0.indexes.effects;
+        if let Some(cached) = cache
+            .lock()
+            .expect("lock protects only the effect index handle")
+            .as_ref()
+            .filter(|cached| cached.entry == entry)
+        {
+            return Arc::clone(&cached.index);
+        }
+        // Build outside the lock. A sibling graph can share the nodes but use another entry.
+        let index = Arc::new(build());
+        let mut slot = cache
+            .lock()
+            .expect("lock protects only the effect index handle");
+        if let Some(cached) = slot.as_ref().filter(|cached| cached.entry == entry) {
+            return Arc::clone(&cached.index);
+        }
+        *slot = Some(CachedEffects {
+            entry,
+            index: Arc::clone(&index),
+        });
+        index
     }
 
     pub(super) fn bound_invocation(&self, call: Id) -> Option<&CallInvocation<'static>> {
         self.0
+            .indexes
             .bound_calls
             .get_or_init(|| {
                 self.iter()
@@ -353,16 +390,16 @@ impl NodeTable {
     }
 
     pub(super) fn incoming(&self) -> &Incoming {
-        self.0.incoming.get_or_init(|| Incoming::new(self))
+        self.0.indexes.incoming.get_or_init(|| Incoming::new(self))
     }
 
     pub(super) fn cached_analysis(&self, inputs: &StructuralInputs) -> Option<Arc<Analysis>> {
-        let (cached, analysis) = self.0.analysis.get()?;
+        let (cached, analysis) = self.0.indexes.analysis.get()?;
         (cached == inputs).then(|| Arc::clone(analysis))
     }
 
     pub(super) fn cache_analysis(&self, inputs: StructuralInputs, analysis: &Arc<Analysis>) {
-        let _ = self.0.analysis.set((inputs, Arc::clone(analysis)));
+        let _ = self.0.indexes.analysis.set((inputs, Arc::clone(analysis)));
     }
 }
 

@@ -270,7 +270,7 @@ fn check_publication_verifier(
             &[Effect::StreamRead, Effect::CandidateWrite],
         )
     {
-        match effects::assess_file_policy(index, verify.function, &allowed) {
+        match effects::assess_file_policy(&index, verify.function, &allowed) {
             FilePolicyResult::Satisfied => return,
             FilePolicyResult::Unknown {
                 witness,
@@ -330,7 +330,7 @@ fn check_output_commit(graph: &Graph, publication: &CheckedPublication, analysis
     }
     let allowed = publication.file_permissions();
     let index = EffectIndex::of(graph, true);
-    match effects::assess_file_policy(index, target, &allowed) {
+    match effects::assess_file_policy(&index, target, &allowed) {
         FilePolicyResult::Satisfied => {}
         FilePolicyResult::Violated(evidence) => {
             let mut diagnostic = Diagnostic::new(
