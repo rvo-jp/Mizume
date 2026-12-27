@@ -788,6 +788,7 @@ fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
     Ok(result)
 }
 
+// A committed subtree has unique IDs. Put the page key first for heap ordering.
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 struct SubtreeItem {
     id: Id,
@@ -803,6 +804,7 @@ fn subtree_items(graph: &Graph, query: &Subtree, budget: usize) -> Outcome<Vec<S
         ));
     }
     let mut pending = vec![(query.root, None, 0)];
+    // Keep one additional match to detect a continuation.
     let capacity = budget + 1;
     let mut contained = BinaryHeap::<SubtreeItem>::with_capacity(capacity);
     while let Some((id, parent, depth)) = pending.pop() {
