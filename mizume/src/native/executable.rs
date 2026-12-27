@@ -1,7 +1,7 @@
 //! Native executable checks and reusable observations within one Kernel session.
 use super::{
-    Acceptance, CheckRun, FileRuntime, FoldOptions, FoldPlan, Run, StagedBinary,
-    VerifiedExecutable, VerifiedFile, VerifiedStream, crc32, file_matches, host::Host, run,
+    Acceptance, FileRuntime, FoldOptions, FoldPlan, Run, StagedBinary, VerifiedExecutable,
+    VerifiedFile, VerifiedStream, crc32, file_matches, host::Host, run,
 };
 use crate::{
     check::Buildable,
@@ -213,38 +213,56 @@ pub(super) struct Report<'a> {
     pub(super) release: Option<(StagedBinary, String)>,
 }
 
-pub(super) enum Reuse<'a> {
+#[derive(Clone, Copy)]
+pub(super) struct ReleaseTarget<'a> {
+    pub(super) directory: &'a Path,
+    pub(super) max_fold_buffer_bytes: Option<u32>,
+    pub(super) fold_options: FoldOptions,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum VerificationTarget<'a> {
+    Temporary,
     Session(&'a Graph, &'a Evidence),
-    Publication(&'a VerifiedExecutable),
+    Trial,
+    Release(ReleaseTarget<'a>),
+    Verified(&'a VerifiedExecutable),
 }
 
 pub(super) fn verify<'a>(
-    program: &Buildable<'a>,
-    directory: Option<&Path>,
+    program: Buildable<'a>,
     criteria: Vec<Criterion<'a>>,
-    reuse: Option<Reuse<'_>>,
-    mode: CheckRun,
-    fold_options: FoldOptions,
+    target: VerificationTarget<'_>,
 ) -> Outcome<Report<'a>> {
-    let folds = match &reuse {
-        Some(Reuse::Publication(verified)) => verified.evidence.folds.clone(),
-        _ if fold_options.lookup_budget.is_some() || fold_options.max_lanes.is_some() => {
-            Some(Arc::new(FoldPlan::derive(program, fold_options)))
+    let (directory, program, folds) = match target {
+        VerificationTarget::Verified(verified) => (
+            None,
+            program.with_fold_buffer_cap(verified.max_fold_buffer_bytes),
+            verified.evidence.folds.clone(),
+        ),
+        VerificationTarget::Release(release) => {
+            let program = program.with_fold_buffer_cap(release.max_fold_buffer_bytes);
+            let options = release.fold_options;
+            let folds = (options.lookup_budget.is_some() || options.max_lanes.is_some())
+                .then(|| Arc::new(FoldPlan::derive(&program, options)));
+            (Some(release.directory), program, folds)
         }
-        _ => None,
+        VerificationTarget::Temporary
+        | VerificationTarget::Session(..)
+        | VerificationTarget::Trial => (None, program, None),
     };
-    let code = Code::new(program, folds.as_deref())?;
+    let code = Code::new(&program, folds.as_deref())?;
     let interface = program.graph().entry_interface();
-    let (previous, publication) = match reuse {
-        Some(Reuse::Session(graph, evidence))
+    let (previous, publication) = match target {
+        VerificationTarget::Session(graph, evidence)
             if code.imports.is_empty() && code.crc32.is_none() && evidence.code == code =>
         {
             (Some((graph, evidence)), None)
         }
-        Some(Reuse::Publication(verified)) if verified.evidence.code == code => {
+        VerificationTarget::Verified(verified) if verified.evidence.code == code => {
             (None, Some(verified))
         }
-        Some(Reuse::Publication(_)) => {
+        VerificationTarget::Verified(_) => {
             return Err(failure(
                 "release_artifact_mismatch",
                 None,
@@ -360,7 +378,9 @@ pub(super) fn verify<'a>(
                 limits,
             )
             .map_err(failed)?;
-            if mode == CheckRun::Candidate && !matches!(execution, Execution::Exited { .. }) {
+            if matches!(target, VerificationTarget::Trial)
+                && !matches!(execution, Execution::Exited { .. })
+            {
                 return Err(super::incomplete_candidate(
                     first,
                     "candidate did not finish a native run",
