@@ -227,33 +227,19 @@ fn distinguish_prior(
             .nodes
             .iter()
             .filter_map(|(&id, node)| {
-                let Node::Requirement {
-                    inputs,
-                    targets,
-                    expected_result: Some(expected),
-                    substitute: using,
-                    ..
-                } = node
-                else {
-                    return None;
-                };
-                (targets.as_slice() == [function]
-                    && *using == substitute
+                let (using, example) = returns::Example::from_requirement(id, node)?;
+                (example.target == function
+                    && using == substitute
                     && !trial.nodes.get(&id).is_some_and(|prior| prior == node)
-                    && return_value_compatible(trial, expected)
-                    && input_values_compatible(trial, inputs)
+                    && return_value_compatible(trial, example.expected)
+                    && input_values_compatible(trial, example.inputs)
                     && signature_matches(
                         trial,
                         check.result.function,
-                        expected.ty(),
-                        inputs.iter().map(Input::ty),
+                        example.expected.ty(),
+                        example.inputs.iter().map(Input::ty),
                     ))
-                .then_some(returns::Example {
-                    requirement: id,
-                    target: function,
-                    inputs,
-                    expected,
-                })
+                .then_some(example)
             })
             .take(4)
             .collect();

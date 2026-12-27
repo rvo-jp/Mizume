@@ -1008,28 +1008,17 @@ impl VerifiedLibrary {
     pub(crate) fn matching_example(
         &self,
         graph: &Graph,
-        FunctionExample {
-            requirement: id,
-            target,
-            inputs,
-            expected,
-        }: FunctionExample<'_>,
+        example: FunctionExample<'_>,
     ) -> Option<FunctionCheck> {
-        let observed = self.checks.get(&id)?;
-        let Node::Requirement {
-            targets: current_targets,
-            inputs: current_inputs,
-            expected_result: Some(current_expected),
-            substitute: None,
-            ..
-        } = graph.nodes.get(&id)?
+        let observed = self.checks.get(&example.requirement)?;
+        let (None, current) = FunctionExample::from_requirement(
+            example.requirement,
+            graph.nodes.get(&example.requirement)?,
+        )?
         else {
             return None;
         };
-        (current_targets.as_slice() == [target]
-            && current_inputs == inputs
-            && current_expected == expected)
-            .then(|| observed.clone())
+        (current == example).then(|| observed.clone())
     }
 }
 

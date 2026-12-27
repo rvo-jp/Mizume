@@ -52,23 +52,11 @@ pub(crate) fn verify(
     let mut examples: BTreeMap<Id, Vec<Example<'_>>> =
         exports.iter().map(|&export| (export, Vec::new())).collect();
     for (&id, node) in &approved.nodes {
-        if let Node::Requirement {
-            targets,
-            retained: true,
-            expected_result: Some(expected),
-            substitute: None,
-            inputs,
-            ..
-        } = node
-            && let [export] = targets.as_slice()
-            && let Some(selected) = examples.get_mut(export)
+        if matches!(node, Node::Requirement { retained: true, .. })
+            && let Some((None, example)) = Example::from_requirement(id, node)
+            && let Some(selected) = examples.get_mut(&example.target)
         {
-            selected.push(Example {
-                requirement: id,
-                target: *export,
-                inputs,
-                expected,
-            });
+            selected.push(example);
         }
     }
     let mut receipts = Vec::new();

@@ -33,8 +33,9 @@ use std::{
     process::Stdio,
 };
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Eq, PartialEq)]
 pub(crate) struct Example<'a> {
+    /// Observation identifier: the saved requirement ID or a per-run probe ID.
     pub requirement: Id,
     pub target: Id,
     pub inputs: &'a [Input],
