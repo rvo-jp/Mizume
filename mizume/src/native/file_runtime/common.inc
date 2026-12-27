@@ -50,3 +50,40 @@ struct read_budget {
 };
 
 static int extend(struct bytes *buffer, const void *data, size_t count);
+
+/* Bounded range operations shared by file reads and artifact copies. */
+static size_t available_budget(const struct read_budget *budget, uint64_t ceiling) {
+    if (budget == NULL) {
+        return byte_limit;
+    }
+    for (; budget != NULL; budget = budget->parent) {
+        if (budget->per_read < ceiling) {
+            ceiling = budget->per_read;
+        }
+        if (budget->remaining != NULL && *budget->remaining < ceiling) {
+            ceiling = *budget->remaining;
+        }
+    }
+    return (size_t)ceiling;
+}
+
+static void charge_budget(struct read_budget *budget, size_t consumed) {
+    for (; budget != NULL; budget = budget->parent) {
+        if (budget->remaining != NULL) {
+            *budget->remaining -= consumed;
+        }
+    }
+}
+
+static ssize_t read_at(int fd, unsigned char *buffer, size_t length, uint64_t offset) {
+    ssize_t count;
+    do {
+        count = pread(fd, buffer, length, (off_t)offset);
+    } while (count < 0 && errno == EINTR);
+    return count;
+}
+
+static int contains_file_range(uint64_t base, uint64_t extent, uint64_t offset, uint64_t length) {
+    return base <= INT64_MAX && extent <= INT64_MAX - base
+        && offset <= extent && length <= extent - offset;
+}

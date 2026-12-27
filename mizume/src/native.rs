@@ -31,11 +31,17 @@ pub(crate) use returns::{
 
 // Compile the private file runtime as one translation unit.
 const FILE_RUNTIME_SOURCE: &str = concat!(
+    "#line 1 \"mizume/src/native/file_runtime/common.inc\"\n",
     include_str!("native/file_runtime/common.inc"),
+    "#line 1 \"mizume/src/native/file_runtime/publication.inc\"\n",
     include_str!("native/file_runtime/publication.inc"),
+    "#line 1 \"mizume/src/native/file_runtime/inputs.inc\"\n",
     include_str!("native/file_runtime/inputs.inc"),
+    "#line 1 \"mizume/src/native/file_runtime/folds.inc\"\n",
     include_str!("native/file_runtime/folds.inc"),
+    "#line 1 \"mizume/src/native/file_runtime/lines.inc\"\n",
     include_str!("native/file_runtime/lines.inc"),
+    "#line 1 \"mizume/src/native/file_runtime/values.inc\"\n",
     include_str!("native/file_runtime/values.inc"),
 );
 

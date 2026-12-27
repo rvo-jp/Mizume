@@ -227,18 +227,6 @@ struct input_scan {
     int completed;
 };
 
-static void protect_candidate_input(int candidate, const char *path, struct input_scan input) {
-#ifdef MIZUME_CHECK_OUTPUT_PATHS
-    if (candidate && input.completed) {
-        record_completed_input(path);
-    }
-#else
-    (void)candidate;
-    (void)path;
-    (void)input;
-#endif
-}
-
 /* Visit bytes from a stream before waiting for a full window. */
 static struct input_scan scan_fold(struct fold_reader *reader, size_t window,
                      void *state, fold_update apply, const struct fold_schedule *schedule) {
@@ -580,7 +568,7 @@ static int read_blocks(const char *path, struct read_budget *budget,
             : (plan != NULL ? scan_fixed_blocks_and_copy : scan_fixed_blocks);
     const struct input_scan input = scan_fold(&reader, fold_window(capacity, reader.limit),
         &scan, visit, NULL);
-    protect_candidate_input(fold_submits_candidate(destination), path, input);
+    protect_candidate_input(destination, path, input.completed);
     status = input.status;
     if (status == 0) {
         status = writer.status != 0 ? writer.status : scan.status;
@@ -702,7 +690,7 @@ static int transform_file(const char *path, struct read_budget *budget,
     }
     struct fold_output writer = {state, plan, output.fd, buffer, fold_output_limit(&output, destination->max_output), 0};
     const struct input_scan input = scan_fold(&reader, window, &writer, transform_and_write, NULL);
-    protect_candidate_input(fold_submits_candidate(destination), path, input);
+    protect_candidate_input(destination, path, input.completed);
     status = input.status == 0 ? writer.status : input.status;
     if (status == 0 && plan->finish != NULL) {
         size_t count = 0;

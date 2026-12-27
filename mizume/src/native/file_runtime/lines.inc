@@ -564,13 +564,8 @@ static int select_lines(const char *path, struct read_budget *budget,
     if (!writes_output) {
         selection.output.fd = -1;
     } else if (framed) {
-        if (destination->path != NULL || destination->artifact != NULL || destination->candidate ||
-            has_deferred_destination() || plan->stdout_frame_max > sizeof(selection.output.buffer)) {
-            status = bad_data;
-        } else if (!stdout_is_writable()) {
-            status = io_error;
-        }
-        selection.output.fd = STDOUT_FILENO;
+        status = plan->stdout_frame_max > sizeof(selection.output.buffer)
+            ? bad_data : prepare_framed_stdout(destination, &selection.output.fd);
     } else {
         status = prepare_fold_output(&output, destination);
         if (status == 0) {
@@ -598,7 +593,7 @@ static int select_lines(const char *path, struct read_budget *budget,
     }
     const struct input_scan input = read_lines(&reader, capacity, maximum, &selection, visit,
         (struct line_boundary){boundary, state}, history);
-    protect_candidate_input(fold_submits_candidate(destination), path, input);
+    protect_candidate_input(destination, path, input.completed);
     status = input.status;
     if (status == 0 && !framed && plan->finish != NULL) {
         status = plan->finish(state);
@@ -1051,7 +1046,7 @@ int32_t mizume_file_count_line_keys(const char *path, struct read_budget *budget
         } else {
             const struct input_scan input = read_lines(&reader, capacity, maximum, &counts, count_line_key,
                 (struct line_boundary){boundary, state}, history);
-            protect_candidate_input(fold_submits_candidate(destination), path, input);
+            protect_candidate_input(destination, path, input.completed);
             status = input.status;
             if (status == 0 && plan->finish != NULL) {
                 status = plan->finish(state);
@@ -1181,7 +1176,7 @@ int32_t mizume_file_line_pair(const char *left, struct read_budget *left_budget,
     const char *paths[2] = {left, right};
     for (unsigned index = 0; index < 2; ++index) {
         const struct input_scan input = finish_line_cursor(&cursors[index], status);
-        protect_candidate_input(fold_submits_candidate(destination), paths[index], input);
+        protect_candidate_input(destination, paths[index], input.completed);
         status = input.status;
     }
     if (writing) {

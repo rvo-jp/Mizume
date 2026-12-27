@@ -290,10 +290,6 @@ struct fold_destination {
     int32_t candidate;
 };
 
-static int fold_submits_candidate(const struct fold_destination *destination) {
-    return destination != NULL && destination->candidate;
-}
-
 static int prepare_fold_output(struct output_transaction *output,
                                const struct fold_destination *destination) {
     struct scoped_artifact *artifact = destination->artifact;
@@ -367,6 +363,32 @@ void mizume_artifact_append(struct scoped_artifact *artifact, const unsigned cha
     artifact->status = write_output(artifact->output.fd, data, count);
     if (artifact->status == 0) {
         artifact->length += count;
+    }
+}
+
+void mizume_artifact_append_range(struct scoped_artifact *artifact, int fd, struct read_budget *budget,
+                                  uint64_t extent, uint64_t offset, uint64_t length) {
+    if (artifact->status != 0) {
+        return;
+    }
+    if (!contains_file_range(0, extent, offset, length)
+        || length > artifact->max_bytes - artifact->length
+        || (budget != NULL && length > available_budget(budget, INT64_MAX))) {
+        artifact->status = bad_data;
+        return;
+    }
+    unsigned char window[32768];
+    while (length != 0 && artifact->status == 0) {
+        const size_t chunk = length < sizeof window ? (size_t)length : sizeof window;
+        const ssize_t count = read_at(fd, window, chunk, offset);
+        if (count <= 0) {
+            artifact->status = io_error;
+            return;
+        }
+        charge_budget(budget, (size_t)count);
+        mizume_artifact_append(artifact, window, (size_t)count);
+        offset += (size_t)count;
+        length -= (size_t)count;
     }
 }
 
@@ -589,8 +611,29 @@ static void record_completed_input(const char *path) {
 }
 #endif
 
-static int has_deferred_destination(void) {
-    return deferred_output.path != NULL;
+static void protect_candidate_input(const struct fold_destination *destination,
+                                    const char *path, int completed) {
+#ifdef MIZUME_CHECK_OUTPUT_PATHS
+    if (destination != NULL && destination->candidate && completed) {
+        record_completed_input(path);
+    }
+#else
+    (void)destination;
+    (void)path;
+    (void)completed;
+#endif
+}
+
+static int prepare_framed_stdout(const struct fold_destination *destination, int *fd) {
+    if (destination->path != NULL || destination->artifact != NULL
+        || destination->candidate || deferred_output.path != NULL) {
+        return bad_data;
+    }
+    if (!stdout_is_writable()) {
+        return io_error;
+    }
+    *fd = STDOUT_FILENO;
+    return 0;
 }
 
 static void require_published(int status) {

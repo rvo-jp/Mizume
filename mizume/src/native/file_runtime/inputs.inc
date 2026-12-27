@@ -125,37 +125,6 @@ static int read_checked(int fd, void *buffer, size_t capacity, size_t remaining,
     return 0;
 }
 
-static size_t available_budget(const struct read_budget *budget, uint64_t ceiling) {
-    if (budget == NULL) {
-        return byte_limit;
-    }
-    for (; budget != NULL; budget = budget->parent) {
-        if (budget->per_read < ceiling) {
-            ceiling = budget->per_read;
-        }
-        if (budget->remaining != NULL && *budget->remaining < ceiling) {
-            ceiling = *budget->remaining;
-        }
-    }
-    return (size_t)ceiling;
-}
-
-static void charge_budget(struct read_budget *budget, size_t consumed) {
-    for (; budget != NULL; budget = budget->parent) {
-        if (budget->remaining != NULL) {
-            *budget->remaining -= consumed;
-        }
-    }
-}
-
-static ssize_t read_at(int fd, unsigned char *buffer, size_t length, uint64_t offset) {
-    ssize_t count;
-    do {
-        count = pread(fd, buffer, length, (off_t)offset);
-    } while (count < 0 && errno == EINTR);
-    return count;
-}
-
 struct fold_input_range {
     int32_t fd;
     uint64_t extent;
@@ -163,11 +132,6 @@ struct fold_input_range {
     uint64_t length;
     uint64_t base;
 };
-
-static int contains_file_range(uint64_t base, uint64_t extent, uint64_t offset, uint64_t length) {
-    return base <= INT64_MAX && extent <= INT64_MAX - base
-        && offset <= extent && length <= extent - offset;
-}
 
 struct fold_reader {
     struct read_budget *budget;
@@ -228,32 +192,6 @@ static int read_fold_window(struct fold_reader *reader, unsigned char *buffer,
 
 static int close_fold_reader(const struct fold_reader *reader) {
     return reader->positioned || reader->fd < 0 || close(reader->fd) == 0;
-}
-
-void mizume_artifact_append_range(struct scoped_artifact *artifact, int fd, struct read_budget *budget,
-                                  uint64_t extent, uint64_t offset, uint64_t length) {
-    if (artifact->status != 0) {
-        return;
-    }
-    if (!contains_file_range(0, extent, offset, length)
-        || length > artifact->max_bytes - artifact->length
-        || (budget != NULL && length > available_budget(budget, INT64_MAX))) {
-        artifact->status = bad_data;
-        return;
-    }
-    unsigned char window[32768];
-    while (length != 0 && artifact->status == 0) {
-        const size_t chunk = length < sizeof window ? (size_t)length : sizeof window;
-        const ssize_t count = read_at(fd, window, chunk, offset);
-        if (count <= 0) {
-            artifact->status = io_error;
-            return;
-        }
-        charge_budget(budget, (size_t)count);
-        mizume_artifact_append(artifact, window, (size_t)count);
-        offset += (size_t)count;
-        length -= (size_t)count;
-    }
 }
 
 static int read_file(struct bytes *buffer, const char *path, struct read_budget *budget, int *missing) {
