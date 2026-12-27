@@ -743,18 +743,16 @@ fn classify(graph: &Graph, node: &Node) -> impl Iterator<Item = (Signal, Option<
                 | Node::WithFileBytes { path, .. } => {
                     Some((Signal::file(FileEffect::Read), Some(*path)))
                 }
-                Node::WithFileInput { .. } => {
-                    FileInputSource::supplied(node).find_map(|source| match source {
-                        FileInputSource::Named(path) => {
-                            Some((Signal::file(FileEffect::Read), Some(*path)))
-                        }
-                        FileInputSource::Artifact(source) => candidate_read(source),
-                        FileInputSource::View(_) => {
-                            Some((Signal::Observed(Effect::FileViewRead), None))
-                        }
-                        _ => None,
-                    })
-                }
+                Node::WithFileInput { .. } => match FileInputSource::selected(node) {
+                    Some(FileInputSource::Named(path)) => {
+                        Some((Signal::file(FileEffect::Read), Some(*path)))
+                    }
+                    Some(FileInputSource::Artifact(source)) => candidate_read(source),
+                    Some(FileInputSource::View(_)) => {
+                        Some((Signal::Observed(Effect::FileViewRead), None))
+                    }
+                    Some(FileInputSource::Relative(_) | FileInputSource::Section(_)) | None => None,
+                },
                 Node::AppendArtifactRange { source, .. } => candidate_read(source),
                 Node::WithDirectoryInput { path, .. } => {
                     Some((Signal::file(FileEffect::ReadRelative), Some(*path)))

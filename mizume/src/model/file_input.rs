@@ -11,7 +11,7 @@ macro_rules! file_input_sources {
         impl<'a> FileInputSource<'a> {
             pub(crate) const KEYS: &'static [&'static str] = &[$(stringify!($field)),+];
 
-            pub(crate) fn supplied(node: &'a Node) -> impl Iterator<Item = Self> {
+            fn supplied(node: &'a Node) -> impl Iterator<Item = Self> {
                 let sources = match node {
                     Node::WithFileInput { $($field),+, .. } => {
                         [$($field.as_ref().map(|value| Self::$source(value))),+]

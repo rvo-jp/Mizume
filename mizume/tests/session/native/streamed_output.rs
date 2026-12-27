@@ -495,6 +495,20 @@ fn an_artifact_view_verifies_the_candidate_before_preparing_its_destination() {
     assert_eq!(fs::read(&source).unwrap(), b"Anamed");
     assert_eq!(fs::read(temp.path().join("-")).unwrap(), b"named");
     session.close();
+
+    let mut mcp = Session::open_as("mcp", &temp.path().join("private.spg.json"));
+    initialize(&mut mcp, "2025-11-25");
+    let (failed, summary) = tool(
+        &mut mcp,
+        "overview",
+        json!({"names":["inspect"],"include_file_effects":true}),
+    );
+    assert!(!failed, "{summary}");
+    assert_eq!(
+        summary["roots"][0]["file_effects"]["candidate_read"]["operation"],
+        scope
+    );
+    mcp.close();
 }
 
 #[test]

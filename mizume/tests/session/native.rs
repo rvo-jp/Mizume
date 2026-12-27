@@ -2460,6 +2460,12 @@ fn directory_file_scope_reads_a_sparse_range_with_one_shared_budget() {
     };
     let limit = session.insert(requirement(3, 8));
     session.ok(json!({"op":"commit"}));
+    session.close();
+    let mut saved: serde_json::Value = serde_json::from_slice(&fs::read(&graph).unwrap()).unwrap();
+    let open_key = open.as_u64().unwrap().to_string();
+    saved["nodes"][open_key]["path"] = serde_json::Value::Null;
+    fs::write(&graph, serde_json::to_vec(&saved).unwrap()).unwrap();
+    let mut session = Session::open(&graph);
     session.ok(json!({"op":"compile","output":binary}));
 
     let run = |program: &std::path::Path, allowed_end, expected_code, expected_output: &[u8]| {
