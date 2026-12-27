@@ -11,8 +11,11 @@
 | 実行結果の候補と確定、入力の上書き防止 | [実行結果の発行](FILE_PUBLICATION.md) |
 | C のヘッダー、外部ライブラリ、ABI | [C と C++ の相互運用](C_INTEROP.md) |
 | 依存モジュール、呼び出しの改訂、実装の補完 | [モジュールの構築と互換変更](EDITING.md) |
-| 保存例、検証結果の再利用、回帰の修復 | [受け入れ条件と回復](VERIFICATION.md)・[変更レビュー](VERIFICATION.md#変更範囲と検証状況を確認する) |
-| 発行の承認条件、候補の比較、互換性の検証 | [成果物の検証と発行](DELIVERY.md) |
+| 保存例の指定、回帰の調査と修復 | [受け入れ条件と回復](VERIFICATION.md)・[変更レビュー](VERIFICATION.md#変更範囲と検証状況を確認する) |
+| 全入力の互換性・事後条件、仕様を変えてよい範囲 | [公開関数の結果を制約する](RESULT_CONTRACTS.md) |
+| 観測や証明を別の版・処理系・操作で使う条件 | [検証の証拠を引き継ぐ](VERIFICATION_EVIDENCE.md) |
+| 発行、再試行、候補の比較と選択 | [成果物の検証と発行](DELIVERY.md) |
+| 発行ホストの承認、資源の上限、外部の試験 | [発行環境の設定](DELIVERY_POLICY.md)・[ネイティブの発行検査](NATIVE_PROBES.md) |
 | Git のマージドライバーと統合時の検査 | [Git での構造統合](BRANCH_MERGE.md) |
 
 [Mizume の文書一覧](../README.md)・[Codex CLI と Claude Code での編集](../guide/AGENT_INTEGRATION.md)

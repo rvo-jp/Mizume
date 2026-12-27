@@ -53,7 +53,7 @@ API の使い方を調べる場合は `overview` に `view:"public_api"` と関�
 mizume call project.spg.json overview '{"view":"public_api","names":["normalize"]}'
 ```
 
-閲覧中の公開関数にモジュール単位の事後条件が適用される場合、ページの `module_postconditions` に該当件数と最大4件の `id`、`module` を返す。宣言の詳細は要求 ID で照会できる。各版での適用と検証の規則は [モジュールの事後条件](DELIVERY.md#承認した出力条件を確定に使う) に示す。
+閲覧中の公開関数にモジュール単位の事後条件が適用される場合、ページの `module_postconditions` に該当件数と最大4件の `id`、`module` を返す。宣言の詳細は要求 ID で照会できる。各版での適用と検証の規則は [モジュールの事後条件](RESULT_CONTRACTS.md#承認した出力条件を確定に使う) に示す。
 
 閲覧中の公開関数または所属モジュールにファイルの許可条件がある場合、宣言済みの条件をページ全体で一度 `file_contracts` に返す。要求 ID、保持状態、該当する `selected_targets`、許可する作用と引数を確認できる。`count` は該当する要求の全件数。本文は保持されたものを先に最大4件。各行で、このページに関係する許可の `permission_count` を数え、最大8件を表示する。すべての許可や適用対象が必要な場合は要求 ID を `nodes` で読む。 `when` がある行は、指定した真偽値の引数に適用される宣言を示す。
 

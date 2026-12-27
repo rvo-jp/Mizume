@@ -72,7 +72,7 @@ C のポインタと長さは、一組のバイト引数として扱う。公開
 
 `command_line.output` は、戻り値を発行するCLIが受け取る専用の宛先を指定する。 [戻り値の発行](FILE_PUBLICATION.md#戻り値のバイト列を発行する)
 
-保持要求で、公開境界の動作、委譲、ファイル作用や読み取り予算を引き継ぐ。`preserve_reference` は修復候補を選ぶ条件、`preserve_result_from` と `postcondition` は確定・発行時に検査する条件として使う。`allowed_file_effects` は対象の仮引数や真偽値の条件で作用を限定できる。 [戻り値の互換性](DELIVERY.md#承認した戻り値の互換性を発行条件にする)・[出力条件](DELIVERY.md#承認した出力条件を確定に使う)・[ファイル効果の要求](FILE_POLICY.md#ファイル効果を照会して保存条件にする)・[読み取り上限](FILE_POLICY.md#読み取り上限を実行入口で指定する)
+保持要求で、公開境界の動作、委譲、ファイル作用や読み取り予算を引き継ぐ。`preserve_reference` は修復候補を選ぶ条件、`preserve_result_from` と `postcondition` は確定・発行時に検査する条件として使う。`allowed_file_effects` は対象の仮引数や真偽値の条件で作用を限定できる。 [戻り値の互換性](RESULT_CONTRACTS.md#承認した戻り値の互換性を発行条件にする)・[出力条件](RESULT_CONTRACTS.md#承認した出力条件を確定に使う)・[ファイル効果の要求](FILE_POLICY.md#ファイル効果を照会して保存条件にする)・[読み取り上限](FILE_POLICY.md#読み取り上限を実行入口で指定する)
 
 型付き入口の個数違いを検証するには、想定した個数外の `inputs` と `exit_code: 64` を指定する。テスト用のパスとファイル名は ASCII 英数字で始まる 128 バイト以内の名前とし、2 文字目以降には `.`・`_`・`-` も使える（例 `input.tsv`）。ノードの意味と確定時の条件は [具体設計](DESIGN.md) に記す。
 

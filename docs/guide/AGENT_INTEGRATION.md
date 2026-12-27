@@ -40,7 +40,7 @@ mizume call demo.spg.json apply - < edits.json
 
 ### 発行環境で承認条件を固定する
 
-CI や発行担当のプロセスに承認条件を置く。 [発行ポリシーの設定](../reference/DELIVERY.md#発行に使う承認を環境で固定する)・[候補の比較](../reference/DELIVERY.md#確定前に発行候補を比較する)
+CI や発行担当のプロセスに承認条件を置く。 [発行ポリシーの設定](../reference/DELIVERY_POLICY.md#発行に使う承認を環境で固定する)・[候補の比較](../reference/DELIVERY.md#確定前に発行候補を比較する)
 
 ### 旧ライブラリから保持例の候補を作る
 
