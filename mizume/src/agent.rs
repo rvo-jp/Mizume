@@ -25,7 +25,7 @@ use crate::{
     refactor::PublicMigration,
     review::{Baseline, ExampleScope, Projection, Section as ReviewSection, Verify, verify},
 };
-use catalog::{SchemaItem, SchemaLookupError};
+use catalog::{SchemaItem, SchemaLookupError, Tool};
 use edits::apply;
 use protocol::Request;
 use serde::Deserialize;
@@ -351,24 +351,24 @@ fn inspect_c_header(args: InspectCHeader, kernel: &Kernel) -> Outcome<Value> {
 }
 
 fn call(
-    name: &str,
+    tool: Tool,
     args: Value,
     kernel: &mut Kernel,
     retained: Option<&mut Option<RetainedPreflight>>,
     catalog: Catalog,
-) -> Option<Outcome<Value>> {
+) -> Outcome<Value> {
     use crate::native::equivalence::proof_receipt;
     let _proofs = proof_receipt::request_scope();
     let previous_hits = proof_receipt::hits();
-    let mut result = match name {
-        "overview" => overview::run(args, kernel, retained),
-        "alias_c_export" => with_args(args, |args| {
+    let mut result = match tool {
+        Tool::Overview => overview::run(args, kernel, retained),
+        Tool::AliasCExport => with_args(args, |args| {
             kernel.agent_write(|kernel| case_alias::alias(kernel, args))
         }),
-        "nodes" => with_args(args, |args| nodes(args, kernel)),
-        "describe" => with_args(args, |args| describe(args, catalog)),
-        "inspect_c_header" => with_args(args, |args| inspect_c_header(args, kernel)),
-        "apply" => with_args(args, |args: Apply| {
+        Tool::Nodes => with_args(args, |args| nodes(args, kernel)),
+        Tool::Describe => with_args(args, |args| describe(args, catalog)),
+        Tool::InspectCHeader => with_args(args, |args| inspect_c_header(args, kernel)),
+        Tool::Apply => with_args(args, |args: Apply| {
             let discarding = args.draft == DraftMode::Discard;
             let edit = |kernel: &mut Kernel| {
                 guard_snapshot(kernel, args.revision, args.snapshot_sha256.as_deref())?;
@@ -380,15 +380,15 @@ fn call(
                 kernel.agent_write(edit)
             }
         }),
-        "deliver" => kernel.agent_write(|kernel| delivery::deliver(args, kernel, retained)),
-        "build" => with_args(args, |args| {
+        Tool::Deliver => kernel.agent_write(|kernel| delivery::deliver(args, kernel, retained)),
+        Tool::Build => with_args(args, |args| {
             kernel.agent_write(|kernel| build(args, kernel))
         }),
-        "verify" => with_args(args, |args| match args {
+        Tool::Verify => with_args(args, |args| match args {
             VerificationRequest::ApiCase { api_case } => api_usage::observe_case(kernel, api_case),
             VerificationRequest::Saved(saved) => verify(kernel, saved),
         }),
-        "review" => with_args(args, |args: Review| {
+        Tool::Review => with_args(args, |args: Review| {
             if args.allow_toolchain_change && args.baseline_evidence.is_none() {
                 return Err(failure(
                     "invalid_arguments",
@@ -431,7 +431,7 @@ fn call(
                 args.allow_toolchain_change,
             )
         }),
-        "recover" => with_args(args, |args: Recover| {
+        Tool::Recover => with_args(args, |args: Recover| {
             kernel.agent_write(|kernel| {
                 let receipt = kernel.recover(
                     args.revision,
@@ -442,7 +442,6 @@ fn call(
                 Ok(json!(receipt))
             })
         }),
-        _ => return None,
     };
     let hits = proof_receipt::hits() - previous_hits;
     if hits != 0
@@ -452,7 +451,7 @@ fn call(
         response.insert("reused_solver_checks".into(), json!(hits));
         response.insert("approved_proof_receipt_sha256".into(), json!(approval));
     }
-    Some(result)
+    result
 }
 
 fn guard_snapshot(kernel: &Kernel, revision: u32, expected: Option<&str>) -> Outcome<()> {

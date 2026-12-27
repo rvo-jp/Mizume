@@ -1,4 +1,4 @@
-use super::{Catalog, call, delivery::RetainedPreflight, tools};
+use super::{Catalog, Tool, call, delivery::RetainedPreflight, tools};
 use crate::kernel::{Kernel, Outcome, failure};
 use serde_json::Value;
 use std::path::Path;
@@ -29,13 +29,14 @@ impl AgentSession {
     }
 
     pub(super) fn call(&mut self, name: &str, args: Value) -> Option<Outcome<Value>> {
-        call(
-            name,
+        let tool = Tool::from_name(name)?;
+        Some(call(
+            tool,
             args,
             &mut self.kernel,
             Some(&mut self.retained),
             self.catalog,
-        )
+        ))
     }
 }
 
@@ -47,8 +48,9 @@ pub(crate) fn call_once(path: &Path, name: &str, args: Value) -> Outcome<Value> 
             "expected an argument object",
         ));
     }
-    if (name == "apply" && args.get("draft").is_some())
-        || (name == "nodes" && args.get("draft") == Some(&Value::Bool(true)))
+    let tool = Tool::from_name(name);
+    if (tool == Some(Tool::Apply) && args.get("draft").is_some())
+        || (tool == Some(Tool::Nodes) && args.get("draft") == Some(&Value::Bool(true)))
     {
         return Err(failure(
             "mcp_session_required",
@@ -57,6 +59,6 @@ pub(crate) fn call_once(path: &Path, name: &str, args: Value) -> Outcome<Value> 
         ));
     }
     let mut kernel = Kernel::open(path)?;
-    call(name, args, &mut kernel, None, Catalog::default())
-        .ok_or_else(|| failure("unknown_tool", None, name))?
+    let tool = tool.ok_or_else(|| failure("unknown_tool", None, name))?;
+    call(tool, args, &mut kernel, None, Catalog::default())
 }
