@@ -15,11 +15,11 @@
 
 `i64` のリテラルは `{"kind":"i64","value":"-9223372036854775808"}` と指定できる。関数例の引数と期待値には `{"i64":"-9223372036854775808"}` を使う。絶対値が `2^53−1` 以下の整数には JSON の数値も使える。それを超える値は十進文字列で指定する。保存と反例の応答にも同じ規則を使う。
 
-レコードを返す関数では `expected_result: {"record":10,"fields":{"11":0,"12":{"size":4}}}` のように、照合するフィールド ID をキーにする。その関数が返すレコード型と、各フィールドの所属・型を確定時に検査する。実測値の `fields` には指定したフィールドの値が入る。フィールドを追加した場合も既存の条件をそのまま検査できる。旧版レビューで指定されたフィールドを候補に適用できない場合は `not_run` を返す。
+レコードを返す関数では `expected_result: {"record":10,"fields":{"11":0,"12":{"size":4}}}` のように、照合するフィールド ID をキーにする。その関数が返すレコード型と、各フィールドの所属・型を確定時に検査する。実測値の `fields` には指定したフィールドの値が入る。フィールドを追加した場合も既存の条件をそのまま検査できる。
 
-レコード型のフィールドには、たとえば `{"record":20,"fields":{"21":{"record":10,"fields":{"12":{"size":4}}}}}` と同じ形式を入れ子にして使う。戻り値の条件は各階層で観測するフィールドを選べる。レコードを受け取る公開関数の `inputs` にも同じ形式を使い、各階層で全フィールドに同じ型の値を指定する。フィールド ID と宣言順からネイティブの引数を作る。非公開レコードの内部はこの形式で指定できない。レコード型を変更して旧入力を再利用できない場合、候補上での結果は `not_run` と `incompatible_example` になる。 [入力の検証](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/migration/test_records.py)
+レコード型のフィールドには、たとえば `{"record":20,"fields":{"21":{"record":10,"fields":{"12":{"size":4}}}}}` と同じ形式を入れ子にして使う。戻り値の条件は各階層で観測するフィールドを選べる。レコードを受け取る公開関数の `inputs` にも同じ形式を使い、各階層で全フィールドに同じ型の値を指定する。フィールド ID と宣言順からネイティブの引数を作る。非公開レコードの内部はこの形式で指定できない。 [入力の検証](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/migration/test_records.py)
 
-`targets` に `c_export` の ID を一つ指定すると、別にビルドした動的ライブラリをロードし、その公開シンボルを C ABI で呼び出す。結果に `function` と `c_export` の両方の ID を返す。`u32` の入力・期待値は同じ 32 ビットの `i32` として表す。バイトビューは C 側でポインタと長さに展開する。C 例では `substitute` を使えない。過去の C 例をレビューするときは公開名と C 署名で対応付け、同じ名前の宣言が差し替えられても旧条件を照合する。公開名の消失や署名違い、承認済みの引数配置や負の長さへの応答の変更は、その旧例の `not_run` と旧 C 宣言の差分の両方に現れる。 [動的ライブラリのシンボル探索](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/dlopen.3.html)・[C 例の回帰試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_native_library.py)
+`targets` に `c_export` の ID を一つ指定すると、別にビルドした動的ライブラリをロードし、その公開シンボルを C ABI で呼び出す。結果に `function` と `c_export` の両方の ID を返す。`u32` の入力・期待値は同じ 32 ビットの `i32` として表す。バイトビューは C 側でポインタと長さに展開する。C 例では `substitute` を使えない。 [動的ライブラリのシンボル探索](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/dlopen.3.html)・[C 例の回帰試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_native_library.py)
 
 Kernel は対象と到達先を一時試験バイナリにコンパイルする。到達する Hole やファイル・配列操作は生成前に診断する。対象・入力の重複はまとめる。外部 C に依存する直接例は対象関数ごとに分け、リンクするシンボルを指定して、特定の入力で呼び出しが最適化されても同じ初期化処理が走るようにする。C 公開シンボルの例は、生成した動的ライブラリ全体をロードする。外部 C を取り込む SPG では、C 公開シンボルの例と直接例に別の試験バイナリを使う。外部 C の実装を含む組では、入力ごとに別プロセスと一時作業ディレクトリで試す。同じ依存差し替え条件の組を一つのプロセスで試せる場合も、指定された期限までに完了しないか異常終了した場合は各入力を別プロセスで再実行する。 [外部初期化を分離する試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_native_archive.py)
 
@@ -68,3 +68,15 @@ Kernel は保存済み入力で参照を実行し、`legacy_field` と出力バ�
 たとえば料金関数の通常実装が加算、テスト用実装が減算なら、加算を利用側に複製した変更を、差し替え時の戻り値で検出できる。これは指定入力で観測した結果を検査する。異なる呼び方が同じ値を返す場合もあり、呼び出し回数・全入力での委譲を保証するには別の条件が要る。
 
 Kernel は差し替えの組ごとにテスト用モジュールをビルドし、同じ組・対象・入力の実行を共有する。LLVM の内部エイリアスで指定した関数への参照先を切り替え、SPG は保持する。別の組の例、通常条件、実行ファイルと動的ライブラリはそれぞれ自身の実装でビルドする。応答の `function_checks` と確定時の失敗診断には、使った差し替えと実測値が入る。[LLVM のエイリアス](https://llvm.org/docs/LangRef.html#aliases)
+
+## 保存した条件を実行する
+
+MCP の `verify`、シェルの `mizume call <project> verify`、JSON Lines の `{"op":"verify"}` は、同じ保存条件と承認済みの証明を検査する。JSON Lines でも `summary:true`、`strict:true`、`reuse:true` を指定できる。厳密検証の失敗は、シェルでは終了コード、JSON Lines では該当行の `ok:false`、MCP ではツールエラーで示す。証明だけがある場合の `native_checks` は0で、証明の結果は別のフィールドで返す。
+
+`summary:true` を加えると、現在版の全結果の代わりに実行・失敗・構造・手動の各条件数と最大 4 件の診断を返す。失敗した関数例の診断には要求 ID と期待値・実測値が付く。
+
+同じ接続で `reuse:true` を使う場合は [再利用の対象と条件](VERIFICATION_EVIDENCE.md#同じセッションで検証結果を再利用する)を参照。
+
+`apply` と `deliver` の `"diagnostics":"summary"` は、実行例の失敗が 5 件以上ある場合に応答を要約する。全条件を検査したうえで、失敗例を最大 4 件表示し、先頭の診断に `native_failure_summary` を付ける。`total_examples` と `shown_examples` は失敗例の全数と表示数。`groups` は先頭から最大 8 組の件数と要求 ID を返し、残りの組数を `omitted_groups` に返す。関数例は関数・C 公開境界・実行状態、実行ファイルの例は実行状態でまとめ、別の組から優先して例を取る。修復不能の理由など、実行例以外の診断も返す。すべての失敗例を見るにはこの指定を省くか `"diagnostics":"full"` を指定する。保留した作業版を再開する場合も、表示方法は呼び出しごとに指定できる。
+
+`verify` の厳密モードで未解決のファイル効果や委譲条件がある場合は、要求 ID と `pending_condition` を返す。保持された条件については同じ診断が `deliver` の事前検証と確定を止める。

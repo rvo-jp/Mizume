@@ -63,14 +63,6 @@ C 公開宣言の保存例では、同じ宣言 ID から両版の実装へた�
 
 `verify` に `{"reference":"passing.spg.json"}` を渡すと、現在の検証結果と、参照版から復元した候補の試験結果を一度に取得できる。参照版は呼び出し側が選ぶ。現在の版を一度実行し、同じ失敗例を使って上記の候補を調べる。一意に通る場合、`snapshot_repair` に候補数・試験数・ID、`verified_candidate_requirements` に候補で合格した実行条件、`suggested_call` に基準リビジョンと `verify:true` を持つ `apply` を返す。この応答中の `function_checks` は現在の版の観測値。提示した置換は具体的なノード値を保持し、適用時点に再び全条件を検査する。基準リビジョンが進んだ場合は拒否する。照会後に参照ファイルが変更されても置換の意味は変わらない。候補が一意に決まらない場合や参照が無効な場合は、通常の検証結果に `snapshot_diagnostics` を添える。照会でプロジェクトを更新することはない。
 
-MCP の `verify`、シェルの `mizume call <project> verify`、JSON Lines の `{"op":"verify"}` は、同じ保存条件と承認済みの証明を検査する。JSON Lines でも `summary:true`、`strict:true`、`reuse:true` を指定できる。厳密検証の失敗は、シェルでは終了コード、JSON Lines では該当行の `ok:false`、MCP ではツールエラーで示す。証明だけがある場合の `native_checks` は0で、証明の結果は別のフィールドで返す。
-
-`summary:true` を加えると、現在版の全結果の代わりに実行・失敗・構造・手動の各条件数と最大 4 件の診断を返す。失敗した関数例の診断には要求 ID と期待値・実測値が付く。参照版を併用したときも修復候補と `suggested_call` を返す。
-
-同じ接続で `reuse:true` を使う場合は [再利用の対象と条件](VERIFICATION_EVIDENCE.md#同じセッションで検証結果を再利用する)を参照。
-
-`apply` と `deliver` の `"diagnostics":"summary"` は、実行例の失敗が 5 件以上ある場合に応答を要約する。全条件を検査したうえで、失敗例を最大 4 件表示し、先頭の診断に `native_failure_summary` を付ける。`total_examples` と `shown_examples` は失敗例の全数と表示数。`groups` は先頭から最大 8 組の件数と要求 ID を返し、残りの組数を `omitted_groups` に返す。関数例は関数・C 公開境界・実行状態、実行ファイルの例は実行状態でまとめ、別の組から優先して例を取る。修復不能の理由など、実行例以外の診断も返す。すべての失敗例を見るにはこの指定を省くか `"diagnostics":"full"` を指定する。保留した作業版を再開する場合も、表示方法は呼び出しごとに指定できる。
-
 ## 履歴を使う修復
 
 ### Git 履歴から参照版を選んで回帰を直す
@@ -108,6 +100,8 @@ MCP またはシェルで `recover {}` を呼ぶと、Kernel が現在の確定�
 ```
 
 十分な証拠と方針から選べる組は質問を省く。一組でも判断が残る場合は未確定の組を返し、全条件を満たす一意の修復ができた時点で全組を確定する。使った保存方針の ID は成功時の `reference_policies` に入る。 [適用範囲を変えた測定](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/benchmarks/HISTORY_RECOVERY.md#保存した互換方針を後の修復に使う)
+
+発行する場合は [確定済みの版から発行する手順](DELIVERY.md#通常の発行と再試行)を使う。
 
 ## 承認済みのフィールド対応を復旧する
 
