@@ -2370,8 +2370,9 @@ c_done_{id}:
                 return self.encode_binary_record(id, *layout, *output, *offset, *value);
             }
             Node::BinaryRecordWidth { layout } => {
-                return crate::model::BinaryLayout::declared_width(self.graph, *layout)
+                return crate::model::BinaryLayout::resolve(self.graph, *layout)
                     .expect("checked binary frame width")
+                    .width
                     .to_string();
             }
             Node::Size { value } => return value.to_string(),

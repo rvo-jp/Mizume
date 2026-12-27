@@ -80,9 +80,15 @@ pub(crate) struct BinaryLayout {
 }
 
 #[derive(Debug)]
-pub(crate) struct BinaryLayouts {
-    pub(crate) record: Id,
-    members: Vec<(Arc<BinaryLayout>, bool)>,
+pub(crate) struct BinaryLayouts(Layouts);
+
+#[derive(Debug)]
+enum Layouts {
+    Physical(Arc<BinaryLayout>),
+    Family {
+        record: Id,
+        members: Vec<(Arc<BinaryLayout>, bool)>,
+    },
 }
 
 impl BinaryLayouts {
@@ -102,10 +108,7 @@ impl BinaryLayouts {
         ) {
             return Err("select a declared binary record layout");
         }
-        graph
-            .nodes
-            .binary_formats(|| BinaryFormats::collect(graph))
-            .get(id)
+        graph.binary_formats().get(id)
     }
 
     fn family(
@@ -122,7 +125,10 @@ impl BinaryLayouts {
                 .ok_or_else(|| member_error("select a declared binary record layout"))?
                 .as_ref()
                 .map_err(|reason| member_error(reason))?;
-            let layout = Arc::clone(&layout.members[0].0);
+            let Layouts::Physical(layout) = &layout.0 else {
+                unreachable!("resolve family members before assembling families");
+            };
+            let layout = Arc::clone(layout);
             if *record.get_or_insert(layout.record) != layout.record {
                 return Err(member_error(
                     "use the same nominal record for every physical layout",
@@ -135,22 +141,39 @@ impl BinaryLayouts {
             }
             layouts.push((layout, member.writable));
         }
-        Ok(Self {
+        Ok(Self(Layouts::Family {
             record: record.ok_or("declare at least one physical layout")?,
             members: layouts,
-        })
+        }))
+    }
+
+    pub(crate) fn record(&self) -> Id {
+        match &self.0 {
+            Layouts::Physical(layout) => layout.record,
+            Layouts::Family { record, .. } => *record,
+        }
+    }
+
+    fn members(&self) -> impl Iterator<Item = (&BinaryLayout, bool)> {
+        let (physical, family) = match &self.0 {
+            Layouts::Physical(layout) => (Some(layout.as_ref()), &[][..]),
+            Layouts::Family { members, .. } => (None, members.as_slice()),
+        };
+        physical.into_iter().map(|layout| (layout, true)).chain(
+            family
+                .iter()
+                .map(|(layout, writable)| (layout.as_ref(), *writable)),
+        )
     }
 
     pub(crate) fn selected(&self, write: bool) -> impl Iterator<Item = &BinaryLayout> {
-        self.members
-            .iter()
-            .filter_map(move |(layout, writable)| (!write || *writable).then_some(layout.as_ref()))
+        self.members()
+            .filter_map(move |(layout, writable)| (!write || writable).then_some(layout))
     }
 
     pub(crate) fn max_frame_width(&self) -> u32 {
-        self.members
-            .iter()
-            .map(|(layout, _)| layout.width)
+        self.selected(false)
+            .map(|layout| layout.width)
             .max()
             .expect("nonempty binary format")
     }
@@ -228,11 +251,11 @@ impl BinaryLayouts {
         let Ok(new) = Self::resolve(after, target) else {
             return false;
         };
-        if relocate(old.record) != Some(new.record) {
+        if relocate(old.record()) != Some(new.record()) {
             return false;
         }
         let Some(record) = before
-            .record_fields(old.record)
+            .record_fields(old.record())
             .expect("validated source record")
             .iter()
             .copied()
@@ -242,18 +265,17 @@ impl BinaryLayouts {
             return false;
         };
         let next_record = after
-            .record_fields(new.record)
+            .record_fields(new.record())
             .expect("validated source record");
         let by_stamp: BTreeMap<_, _> = new
-            .members
-            .iter()
+            .members()
             .map(|member| (member.0.stamp, member))
             .collect();
-        old.members.iter().all(|(layout, writable)| {
+        old.members().all(|(layout, writable)| {
             by_stamp
                 .get(&layout.stamp)
                 .is_some_and(|(next, next_writable)| {
-                    writable == next_writable
+                    writable == *next_writable
                         && layout.preserves(next, &record, next_record, &relocate)
                 })
         })
@@ -265,16 +287,15 @@ impl BinaryLayouts {
 pub(super) struct BinaryFormats(BTreeMap<Id, Result<BinaryLayouts, String>>);
 
 impl BinaryFormats {
-    fn collect(graph: &Graph) -> Self {
+    pub(super) fn collect(graph: &Graph) -> Self {
         let mut formats = BTreeMap::new();
         let mut families = Vec::new();
         for (&id, node) in &graph.nodes {
             match node {
                 Node::BinaryRecordLayout { .. } => {
-                    let layout = BinaryLayout::derive(graph, id).map(|layout| BinaryLayouts {
-                        record: layout.record,
-                        members: vec![(Arc::new(layout), true)],
-                    });
+                    let layout = BinaryLayout::derive(graph, id)
+                        .map(Arc::new)
+                        .map(|layout| BinaryLayouts(Layouts::Physical(layout)));
                     formats.insert(id, layout.map_err(str::to_owned));
                 }
                 Node::BinaryLayoutFamily { members, .. } => families.push((id, members)),
@@ -353,7 +374,10 @@ impl BinaryLayout {
         if Self::declared_width(graph, id).is_none() {
             return Err("select a declared binary record layout");
         }
-        BinaryLayouts::resolve(graph, id).map(|format| format.members[0].0.as_ref())
+        match &BinaryLayouts::resolve(graph, id)?.0 {
+            Layouts::Physical(layout) => Ok(layout),
+            Layouts::Family { .. } => unreachable!("checked physical declaration"),
+        }
     }
 
     fn derive(graph: &Graph, id: Id) -> Result<Self, &'static str> {
@@ -452,4 +476,67 @@ struct ObservationSignature {
     nonnegative: bool,
     constant: i32,
     coefficients: BTreeMap<Id, i64>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn shared_formats_recompute_after_a_dependent_draft_edit() {
+        let original: Graph = serde_json::from_value(json!({
+            "format": 1, "revision": 1, "next_id": 7, "entry": null,
+            "nodes": {
+                "1": {"kind": "module", "name": "wire", "functions": [], "exports": [], "formats": [5, 6]},
+                "2": {"kind": "record_field", "name": "value", "ty": "i32"},
+                "3": {"kind": "record_type", "name": "record", "fields": [2]},
+                "4": {"kind": "binary_record_layout", "name": "v1", "record": 3, "width": 8,
+                    "stamp": [77, 90, 76, 1], "fields": [{"field": 2, "offset": 4, "endian": "little"}]},
+                "5": {"kind": "binary_layout_family", "name": "first", "members": [{"layout": 4}]},
+                "6": {"kind": "binary_layout_family", "name": "second", "members": [{"layout": 4}]}
+            }
+        })).unwrap();
+        let physical = BinaryLayout::resolve(&original, Id(4)).unwrap();
+        for family in [Id(5), Id(6)] {
+            let layout = BinaryLayouts::resolve(&original, family).unwrap();
+            assert!(std::ptr::eq(
+                physical,
+                layout.selected(false).next().unwrap()
+            ));
+        }
+
+        let mut draft = original.clone();
+        let field = |ty| Node::RecordField {
+            name: "value".into(),
+            ty,
+            default: None,
+        };
+        draft.nodes.insert(Id(2), field(Type::I64));
+        assert_eq!(
+            BinaryLayouts::resolve(&draft, Id(5)).unwrap_err(),
+            "layout 4: store each field or observation inside the same frame"
+        );
+        assert_eq!(BinaryLayout::resolve(&original, Id(4)).unwrap().width, 8);
+        assert!(BinaryLayouts::preserves_public(
+            Id(5),
+            &draft,
+            &original,
+            Some
+        ));
+
+        draft.nodes.insert(Id(2), field(Type::I32));
+        assert_eq!(
+            BinaryLayouts::resolve(&draft, Id(5))
+                .unwrap()
+                .max_frame_width(),
+            8
+        );
+        assert!(BinaryLayouts::preserves_public(
+            Id(5),
+            &original,
+            &draft,
+            Some
+        ));
+    }
 }

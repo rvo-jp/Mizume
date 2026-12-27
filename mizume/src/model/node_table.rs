@@ -1,7 +1,7 @@
 //! Keep immutable node pages shared when a draft changes only part of a graph.
 
 use super::{
-    CallArguments, CallInvocation, Id, Membership, Node, StructuralInputs,
+    CallArguments, CallInvocation, Graph, Id, Membership, Node, StructuralInputs,
     binary_layout::BinaryFormats, incoming::Incoming,
 };
 use crate::{check::Analysis, effects::EffectIndex};
@@ -92,6 +92,15 @@ impl Clone for Storage {
     }
 }
 
+impl Graph {
+    pub(super) fn binary_formats(&self) -> &BinaryFormats {
+        self.nodes
+            .0
+            .binary_formats
+            .get_or_init(|| BinaryFormats::collect(self))
+    }
+}
+
 impl NodeTable {
     fn page_number(id: Id) -> u32 {
         id.0 >> PAGE_BITS
@@ -107,13 +116,6 @@ impl NodeTable {
         storage.names.take();
         storage.binary_formats.take();
         storage
-    }
-
-    pub(super) fn binary_formats(
-        &self,
-        initialize: impl FnOnce() -> BinaryFormats,
-    ) -> &BinaryFormats {
-        self.0.binary_formats.get_or_init(initialize)
     }
 
     pub(crate) fn role_declarations(&self, key: &str) -> &[Id] {

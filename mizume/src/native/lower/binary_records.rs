@@ -224,7 +224,7 @@ impl Function<'_> {
             .selected(matches!(access, BinaryAccess::Patch(_)))
             .collect();
         if selected.is_empty() {
-            return (access.invalid().to_owned(), layouts.record);
+            return (access.invalid().to_owned(), layouts.record());
         }
         let length = format!("%{name}_family_length");
         writeln!(
@@ -263,14 +263,14 @@ impl Function<'_> {
         writeln!(self.body, "{name}_absent:").unwrap();
         let result = access.invalid();
         inputs.push(format!("[ {result}, %{name}_absent ]"));
-        let ty = access.llvm_type(layouts.record);
+        let ty = access.llvm_type(layouts.record());
         writeln!(
             self.body,
             "  br label %{name}_done\n{name}_done:\n  %{name}_selected = phi {ty} {}",
             inputs.join(", ")
         )
         .unwrap();
-        (format!("%{name}_selected"), layouts.record)
+        (format!("%{name}_selected"), layouts.record())
     }
 
     fn access_binary_frame(

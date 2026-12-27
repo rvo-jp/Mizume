@@ -3733,7 +3733,7 @@ impl<'graph> Checker<'graph> {
     ) -> Option<&'graph BinaryLayouts> {
         match BinaryLayouts::resolve(self.graph, layout) {
             Ok(layout) => {
-                self.can_access_record(id, layout.record, scope);
+                self.can_access_record(id, layout.record(), scope);
                 let views: BTreeSet<_> = layout
                     .selected(write)
                     .flat_map(|layout| layout.observations.iter().map(|field| field.view))
@@ -3775,7 +3775,7 @@ impl<'graph> Checker<'graph> {
                 (
                     layouts.max_frame_width(),
                     None,
-                    Type::Record(layouts.record),
+                    Type::Record(layouts.record()),
                 )
             }
             Some(BlockShape::Framed {
@@ -4596,7 +4596,7 @@ impl<'graph> Checker<'graph> {
                     outcome.sum,
                     outcome.decoded,
                     outcome.invalid,
-                    Type::Record(layout.record),
+                    Type::Record(layout.record()),
                 ) {
                     self.analysis.error(
                         "invalid_binary_read_outcome",
@@ -4625,7 +4625,7 @@ impl<'graph> Checker<'graph> {
                 let layout = self.binary_layout(id, *layout, scope, true)?;
                 self.expect(*output, Type::ByteOutput, scope);
                 self.expect(*offset, Type::Size, scope);
-                self.expect(*value, Type::Record(layout.record), scope);
+                self.expect(*value, Type::Record(layout.record()), scope);
                 Some(Type::Bool)
             }
             Node::BinaryRecordWidth { layout } => {
@@ -5269,7 +5269,7 @@ impl<'graph> Checker<'graph> {
                             );
                         }
                         if let Some(layouts) = self.binary_layout(id, layout, scope, true)
-                            && input_ty != Type::Record(layouts.record)
+                            && input_ty != Type::Record(layouts.record())
                         {
                             self.analysis.error("invalid_block_encoding", id,
                                 "encode blocks from a decoded input of the output layout's nominal record type");

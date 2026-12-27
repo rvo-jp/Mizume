@@ -52,7 +52,9 @@ pub(super) fn emit_file_fold(
             .map(|layout| {
                 (
                     layout,
-                    BinaryLayout::declared_width(graph, layout).expect("checked output layout"),
+                    BinaryLayout::resolve(graph, layout)
+                        .expect("checked output layout")
+                        .width,
                 )
             });
         let binding = block.binding;
