@@ -133,6 +133,8 @@ MCP の `verify`、シェルの `mizume call <project> verify`、JSON Lines の 
 
 `summary:true` を加えると、現在版の全結果の代わりに実行・失敗・構造・手動の各条件数と最大 4 件の診断を返す。失敗した関数例の診断には要求 ID と期待値・実測値が付く。参照版を併用したときも修復候補と `suggested_call` を返す。
 
+同じ接続で `reuse:true` を使う場合は [再利用の対象と条件](VERIFICATION_EVIDENCE.md#同じセッションで検証結果を再利用する)を参照。
+
 `apply` と `deliver` の `"diagnostics":"summary"` は、実行例の失敗が 5 件以上ある場合に応答を要約する。全条件を検査したうえで、失敗例を最大 4 件表示し、先頭の診断に `native_failure_summary` を付ける。`total_examples` と `shown_examples` は失敗例の全数と表示数。`groups` は先頭から最大 8 組の件数と要求 ID を返し、残りの組数を `omitted_groups` に返す。関数例は関数・C 公開境界・実行状態、実行ファイルの例は実行状態でまとめ、別の組から優先して例を取る。修復不能の理由など、実行例以外の診断も返す。すべての失敗例を見るにはこの指定を省くか `"diagnostics":"full"` を指定する。保留した作業版を再開する場合も、表示方法は呼び出しごとに指定できる。
 
 ## 履歴を使う修復
@@ -232,3 +234,9 @@ Kernel は承認した出力との差をネイティブ実行で確認できた�
 `prior_summary` と `prior_examples` で `compare_baseline: true` を指定すると、同じ旧例を基準版でも実行する。各行の `baseline` にその結果、`comparison` に両版の判定を返す。ネイティブ実行の関数 ID は各版のものを使う。基準版で合格し、候補で期待値に反した例が `regression`。`fails_in_both` は両版で不合格だった例で、同じ出力や原因を意味しない。`resolved` は候補で合格に変わった例、`passes_in_both` は両版で合格した例。実行できないか結果が判断不能だった場合は `baseline_unchecked` または `candidate_unchecked` になり、両方が該当する場合は候補を優先する。一括応答の `baseline_comparison` に分類別の総数が入り、最大 4 件の事例は回帰、未確認、両版の不合格、解消の順に表示する。旧条件の変更が依頼で許可されたかはレビューで判断する。
 
 `section:"preservation"` は、旧 C 公開宣言、改訂・削除された旧構造条件、構造上の影響範囲に入る保持例の両版実行を一度に確認する。`preservation.status` は、旧宣言の削除や型変更、旧構造条件の違反、基準版で合格した旧例の不一致があれば `failed`。保持要求そのものの改訂、判断待ちの構造条件や Hole、両版で不合格の例、実行できなかった例などが残れば `needs_review`。`passed` は今回の範囲に該当する問題が観測されなかったことを表し、旧例が 0 件のときも返り得る。`items` には宣言、旧構造条件、旧例、保持要求の改訂から最大 2 件ずつを載せる。個別の続きは対応する照会で取得する。新規条件は `verify`、未記録の要求と外部利用側の動作は別の受け入れ検証で確認する。
+
+### C 公開入口の旧例との差を確認する
+
+旧例で C 公開入口が返したレコードに値の差がある場合、`review` の `prior_examples`・`prior_summary`・`preservation` と発行拒否の `release_preservation.items` は `c_output_differences` を返す。`lengths` は差のある長さを C の引数順に最大4件表示する。`argument` は公開 C 宣言の0始まりの引数位置、`parameter` は Mizume 関数の0始まりの引数位置。`field` は候補がその位置に使うフィールド ID、`expected` は旧例がその位置に要求する値、`actual` は候補の実測値。C の戻り値にも差があれば、同じ三項目を `returned` に返す。出力バイトだけに差がある場合は既存の `observation.outputs` を参照する。
+
+C 公開宣言の差が同じ結果レコードの長さの割り当てに限られ、旧例の回帰をその割り当てだけで説明できる場合、発行拒否の `release_preservation.checks.c_output_slot_edits`、または `review` の `preservation.c_output_slot_edits` に最大4件の `replace` 編集を返す。変更対象ごとに、候補の実測値を承認版の引数位置に戻した場合の結果を、既に合格したものも含めて選択済みの旧例すべてと照合する。出力バイトの違い、未確認の旧例、承認された例外がある場合は候補を返さない。再試行では、候補の算出に使った同じリビジョンと編集列にこの編集を追加し、同じ承認情報を指定した `deliver` で発行物を再検証する。診断を返した操作では編集を適用しない。

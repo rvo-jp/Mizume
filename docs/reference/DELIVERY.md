@@ -7,7 +7,7 @@
 
 `deliver` は `revision`、`apply` と共通の `edits` と任意の `call_policy`、`build` と共通の `output` を受け取る。既定の `artifact:"executable"` には終了コード条件が少なくとも 1 件、`artifact:"dylib"` と `artifact:"static_archive"` には C 公開宣言を対象にした実行例が少なくとも 1 件必要。静的アーカイブは、その `.a` をリンクして検査する。指定した成果物を作業領域で作り、全ネイティブ試験が合格すると確定する。応答には `revision`、`inserted`、`verified_requirements`、確定前後の構造差分 `changes`、発行結果 `artifact` が入る。`artifact.status` が `published` なら `artifact.output` に検証した成果物がある。開始時に出力名が使用済みの場合、検証に失敗した場合、SPG を保存できなかった場合は、その編集を取り消す。 [静的アーカイブの発行](C_INTEROP.md#確定版の-c-公開関数を静的アーカイブにする)
 
-承認済みのリリースを継承する場合は `preserve_from` にその完全な Git コミット ID を指定する。今回の保存条件の検査に加え、確定予定の版に対して `preservation` と同じ旧契約の検査を行い、`passed` の場合に発行する。基準版からの回帰があれば `release_preservation_failed`、条件の改訂や未確認事項が残れば `release_preservation_needs_review` を返し、編集も発行も取り消す。診断には基準 ID、件数、少数の事例が入る。
+承認済みのリリースを継承する場合は `preserve_from` にその完全な Git コミット ID を指定する。今回の保存条件の検査に加え、確定予定の版に対して `preservation` と同じ旧契約の検査を行い、`passed` の場合に発行する。基準版からの回帰があれば `release_preservation_failed`、条件の改訂や未確認事項が残れば `release_preservation_needs_review` を返し、編集も発行も取り消す。診断には基準 ID、件数、少数の事例が入る。 [C の長さや戻り値に差がある場合](VERIFICATION.md#c-公開入口の旧例との差を確認する)
 
 新しい要求を実装前に承認する場合は、同じ SPG に保持付きの実行例・委譲・ファイル条件を保存し、そのコミットの完全な ID を発行時の `plan_from` に指定する。計画版には、まだ合格していない実行例や Hole があってよい。候補で各条件の ID と内容を照合し、実行または静的検査で満たしたことを求める。`planned_requirements` に計画の ID と確認件数を返す。条件の消失・改訂・未確認は `planned_requirements_unmet` として発行・確定を取り消す。自由記述だけの保持要求は `manual` に数え、別途判断する。計画には機械で確認できる条件が一件以上必要。承認済みの旧版も守る場合は、`preserve_from` と `plan_from` を併用する。発行する側が承認した ID を指定する。 [発行と取り消しの試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/migration/test_release_plan.py)
 
@@ -31,7 +31,7 @@
 
 編集を含むときは SPG の保存後に成果物を発行する。確定直後に他のプロセスが出力名を取得した場合などは、確定したリビジョンと `artifact.status: "failed"`、`artifact.diagnostics` が返る。応答を受け取る前にセッションが切れた場合は、再接続して `overview` のリビジョンと出力先を確認する。
 
-発行担当が旧ライブラリの検証結果を承認している場合は、その完全な Git ID を `preserve_from` に、記録ファイル名を `baseline_evidence` に渡せる。旧結果を参照し、今回発行するライブラリの条件は実行して確認する。 [承認した旧観測を発行に使う](VERIFICATION_EVIDENCE.md#承認済みの旧実行結果を引き継ぐ)
+発行担当が承認した旧ライブラリの観測を使える。 [指定方法と再検査の範囲](VERIFICATION_EVIDENCE.md#承認済みの旧実行結果を引き継ぐ)
 
 発行を再試行する際は、確定したリビジョンと同じ承認条件、新しい出力名を `deliver` に渡し、`edits:[]` を指定する。保存済みのリビジョンと SPG を維持し、発行候補そのものを最初から検証する。開発と発行を別工程にする場合も同じ操作を使える。発行担当が提出版のリビジョンを指定し、信頼する設定から旧版と計画の承認 ID を渡す。 `build` は確定版から開発用の成果物を生成し、`status:"built"` を返す。保存した動作例が失敗する版でも、コンパイルに成功すれば生成できる。引き渡す工程では `deliver` の `artifact.status:"published"` を確認し、`artifact.sha256` を受け渡したファイルと照合できる。 [別工程での LZ4 の発行](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/LZ4_COMPATIBILITY.md#提出された版を変更せずに発行する)
 
@@ -71,7 +71,7 @@ SPG の確定後に出力先が競合したり、配置直前に発行方針の�
 
 承認した静的アーカイブを使う場合は、発行方針に `retain_native_preflight:true` と `native_headers` を設定する。候補の外部 C 宣言を承認済みヘッダーと照合し、候補と基準版をそれぞれの確定したアーカイブで検証する。承認後はこの成果物と事前検証時の観測を使うため、アーカイブの配布元が利用できなくなっても発行できる。ホストがこの設定を選ぶ場合は、検証から発行までに変わり得る実行環境の条件を発行工程で扱う。承認済み観測ファイル、`history_independent`、外部から読み込んだ承認済み証明記録を使う発行は通常の経路で検証する。 [静的アーカイブの発行試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_native_archive.py)
 
-ホストが `native_probe.retain_preflight:true` を指定すると、事前検証の外部プローブの結果も保持する。承認ではプローブを再実行せず、検査時と同じバイナリを発行する。この設定は、検査時点の観測を承認する場合に使う。発行直前の環境や外部システムを確かめる試験では通常の再検証を使う。事前検証の応答には確認結果を返し、次版で承認に使う `native_probe.event_contract` は発行成功時に返す。[外部プローブの発行試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/migration/test_release_probe_events.py)
+ホストが `native_probe.retain_preflight:true` を指定すると、事前検証の外部プローブの結果も保持する。承認ではプローブを再実行せず、検査時と同じバイナリを発行する。この設定は、検査時点の観測を承認する場合に使う。発行直前の環境や外部システムを確かめる試験では通常の再検証を使う。事前検証の応答には確認結果を返し、次版で承認に使う `native_probe.event_contract` は発行成功時に返す。[外部プローブの発行試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/migration/test_release_probe_events.py) [外部プローブの設定と検査契約](NATIVE_PROBES.md)
 
 #### 一回の要求で選択して発行する
 
