@@ -4,8 +4,9 @@ use crate::{
     check::{CheckedGraph, external_link_required},
     kernel::{Outcome, failure},
     model::{
-        C_VOID_RESOURCE_TAG, CAbiType, CArgument, CLengthEncoding, CSignatureRef, Graph, Id, Node,
-        Substitution, c_abi::exports, c_resource_pointer,
+        C_VOID_RESOURCE_TAG, CAbiType, CArgument, CSignatureRef, Graph, Id, Node, Substitution,
+        c_abi::{COperand, acquisition_operands, exports},
+        c_resource_pointer,
     },
 };
 use std::{
@@ -174,30 +175,17 @@ fn render_c_header(
             } => (
                 signature.returns().c_spelling().to_owned(),
                 c_parameters(
-                    |parameter| {
-                        signature
-                            .params()
-                            .nth(parameter)
-                            .expect("validated C argument")
-                    },
-                    |parameter| signature.passes_length_by_reference(parameter),
+                    arguments.iter().map(|&part| signature.operand(part)),
                     resource_tag,
-                    &arguments,
                 ),
             ),
-            CDeclaration::Acquire(tag, params, parent) => {
-                let arguments =
-                    CArgument::natural(params.iter().copied(), parent.map(|(index, _)| index));
-                (
-                    c_resource_pointer(tag).into_owned(),
-                    c_parameters(
-                        |parameter| params[parameter],
-                        |_| false,
-                        parent.map(|(_, tag)| tag),
-                        &arguments,
-                    ),
-                )
-            }
+            CDeclaration::Acquire(tag, params, parent) => (
+                c_resource_pointer(tag).into_owned(),
+                c_parameters(
+                    acquisition_operands(params, parent.map(|(index, _)| index)),
+                    parent.map(|(_, tag)| tag),
+                ),
+            ),
             CDeclaration::Release(tag, output) => (
                 output.map_or("void", CAbiType::c_spelling).to_owned(),
                 c_resource_pointer(tag).into_owned(),
@@ -209,31 +197,17 @@ fn render_c_header(
     Ok(header)
 }
 
-fn c_parameters(
-    parameter_type: impl Fn(usize) -> CAbiType,
-    length_by_reference: impl Fn(usize) -> bool,
-    resource_tag: Option<&str>,
-    arguments: &[CArgument],
-) -> String {
-    let params: Vec<_> = arguments
-        .iter()
-        .map(|argument| match *argument {
-            CArgument::Value { parameter } | CArgument::Address { parameter } => {
-                parameter_type(parameter).c_spelling().to_owned()
+fn c_parameters(operands: impl Iterator<Item = COperand>, resource_tag: Option<&str>) -> String {
+    let params: Vec<_> = operands
+        .map(|operand| match operand {
+            COperand::Value { ty, .. } | COperand::Address { ty, .. } => {
+                Cow::Borrowed(ty.c_spelling())
             }
-            CArgument::Length {
-                parameter,
-                encoding,
-            } => {
-                let spelling = match encoding {
-                    CLengthEncoding::I32 => "int32_t",
-                    CLengthEncoding::Size if length_by_reference(parameter) => "size_t *",
-                    CLengthEncoding::Size => "size_t",
-                };
-                spelling.to_owned()
-            }
-            CArgument::Resource => {
-                c_resource_pointer(resource_tag.expect("validated resource argument")).into_owned()
+            COperand::SignedLength { .. } => Cow::Borrowed("int32_t"),
+            COperand::SizeLength { .. } => Cow::Borrowed("size_t"),
+            COperand::CountAddress { .. } => Cow::Borrowed("size_t *"),
+            COperand::Resource => {
+                c_resource_pointer(resource_tag.expect("validated resource argument"))
             }
         })
         .collect();
@@ -283,33 +257,18 @@ fn emit_c_export(
     let params: Vec<_> = signature
         .public_arguments()
         .iter()
-        .map(|&argument| match argument {
-            CArgument::Value { parameter } => {
-                let param = signature
-                    .params()
-                    .nth(parameter)
-                    .expect("validated C parameter");
-                format!("{} %p{parameter}", lower::llvm_type(param.graph_type()))
+        .map(|&part| match signature.operand(part) {
+            COperand::Value { parameter, ty } => {
+                format!("{} %p{parameter}", lower::llvm_type(ty.graph_type()))
             }
-            CArgument::Address { parameter } => format!("ptr %p{parameter}"),
-            CArgument::Length {
-                parameter,
-                encoding: CLengthEncoding::I32,
-            } => {
+            COperand::Address { parameter, .. } => format!("ptr %p{parameter}"),
+            COperand::SignedLength { parameter } => {
                 signed_lengths.push(parameter);
                 format!("i32 %narrow{parameter}")
             }
-            CArgument::Length {
-                parameter,
-                encoding: CLengthEncoding::Size,
-            } => {
-                if signature.passes_length_by_reference(parameter) {
-                    format!("ptr %count{parameter}")
-                } else {
-                    format!("i64 %len{parameter}")
-                }
-            }
-            CArgument::Resource => unreachable!("C exports do not accept opaque resources"),
+            COperand::SizeLength { parameter } => format!("i64 %len{parameter}"),
+            COperand::CountAddress { parameter } => format!("ptr %count{parameter}"),
+            COperand::Resource => unreachable!("C exports do not accept opaque resources"),
         })
         .collect();
     writeln!(

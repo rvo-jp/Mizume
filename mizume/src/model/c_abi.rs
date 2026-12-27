@@ -1,5 +1,62 @@
-//! Public C declarations represented by the semantic graph.
-use super::{CSignatureRef, Graph, Id, Node};
+//! Public C declarations and their resolved argument order.
+use super::{CAbiType, CArgument, CLengthEncoding, CSignatureRef, Graph, Id, Node};
+
+#[derive(Clone, Copy)]
+pub(crate) enum COperand {
+    Value { parameter: usize, ty: CAbiType },
+    Address { parameter: usize, ty: CAbiType },
+    SizeLength { parameter: usize },
+    SignedLength { parameter: usize },
+    CountAddress { parameter: usize },
+    Resource,
+}
+
+impl COperand {
+    pub(crate) fn resolve(
+        part: CArgument,
+        parameter_type: impl FnOnce(usize) -> CAbiType,
+        counted: impl FnOnce(usize) -> bool,
+    ) -> Self {
+        match part {
+            CArgument::Value { parameter } => Self::Value {
+                parameter,
+                ty: parameter_type(parameter),
+            },
+            CArgument::Address { parameter } => Self::Address {
+                parameter,
+                ty: parameter_type(parameter),
+            },
+            CArgument::Length {
+                parameter,
+                encoding: CLengthEncoding::I32,
+            } => Self::SignedLength { parameter },
+            CArgument::Length { parameter, .. } if counted(parameter) => {
+                Self::CountAddress { parameter }
+            }
+            CArgument::Length { parameter, .. } => Self::SizeLength { parameter },
+            CArgument::Resource => Self::Resource,
+        }
+    }
+}
+
+impl CSignatureRef<'_> {
+    pub(crate) fn operand(self, part: CArgument) -> COperand {
+        COperand::resolve(
+            part,
+            |parameter| self.params().nth(parameter).expect("validated C argument"),
+            |parameter| self.passes_length_by_reference(parameter),
+        )
+    }
+}
+
+pub(crate) fn acquisition_operands(
+    params: &[CAbiType],
+    resource_position: Option<usize>,
+) -> impl Iterator<Item = COperand> + '_ {
+    CArgument::natural(params.iter().copied(), resource_position)
+        .into_iter()
+        .map(|part| COperand::resolve(part, |parameter| params[parameter], |_| false))
+}
 
 pub(crate) const C_SYMBOL_PATTERN: &str = "^[A-Za-z_][A-Za-z0-9_]*$";
 

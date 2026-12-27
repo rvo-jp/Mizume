@@ -21,10 +21,10 @@ use crate::{
     check::{Analysis, Buildable},
     effects::fold_path_decision,
     model::{
-        BinaryLayouts, BlockShape, CAbiType, CArgument, CLengthEncoding, CResourceBorrow,
-        CSignatureRef, FieldValue, FileInputRange, FileInputSource, FileValidation,
-        FoldDestination, FoldInput, FoldSource, Graph, Id, JsonField, LineCounts, Literal, Node,
-        Operator, RelativeFileRead, Type, WordFormat,
+        BinaryLayouts, BlockShape, CResourceBorrow, CSignatureRef, FieldValue, FileInputRange,
+        FileInputSource, FileValidation, FoldDestination, FoldInput, FoldSource, Graph, Id,
+        JsonField, LineCounts, Literal, Node, Operator, RelativeFileRead, Type, WordFormat,
+        c_abi::{COperand, acquisition_operands},
     },
 };
 use std::{
@@ -668,11 +668,10 @@ pub(crate) fn declare_imports(
         {
             let result =
                 release_returns.map_or(Cow::Borrowed("void"), |ty| llvm_type(ty.graph_type()));
-            let layout = CArgument::natural(
-                acquire_params.iter().copied(),
+            let parameters = llvm_c_parameters(acquisition_operands(
+                acquire_params,
                 acquire_borrow.map(CResourceBorrow::acquisition_position),
-            );
-            let parameters = llvm_c_parameters(&layout, |index| acquire_params[index], |_| false);
+            ));
             writeln!(
                 module,
                 "declare ptr @{acquire}({parameters})\ndeclare {result} @{release}(ptr)"
@@ -702,16 +701,7 @@ pub(crate) fn declare_imports(
             *borrow,
             layout.as_ref().map(|layout| layout.arguments.as_slice()),
         );
-        let params = llvm_c_parameters(
-            &arguments,
-            |parameter| {
-                signature
-                    .params()
-                    .nth(parameter)
-                    .expect("validated C argument")
-            },
-            |parameter| signature.passes_length_by_reference(parameter),
-        );
+        let params = llvm_c_parameters(arguments.iter().map(|&part| signature.operand(part)));
         writeln!(
             module,
             "declare {} @{symbol}({params})",
@@ -721,24 +711,15 @@ pub(crate) fn declare_imports(
     }
 }
 
-fn llvm_c_parameters(
-    layout: &[CArgument],
-    parameter_type: impl Fn(usize) -> CAbiType,
-    length_by_reference: impl Fn(usize) -> bool,
-) -> String {
-    let parameters: Vec<_> = layout
-        .iter()
-        .map(|argument| match *argument {
-            CArgument::Value { parameter } => llvm_type(parameter_type(parameter).graph_type()),
-            CArgument::Address { .. } | CArgument::Resource => Cow::Borrowed("ptr"),
-            CArgument::Length {
-                parameter,
-                encoding,
-            } => Cow::Borrowed(match encoding {
-                CLengthEncoding::I32 => "i32",
-                CLengthEncoding::Size if length_by_reference(parameter) => "ptr",
-                CLengthEncoding::Size => "i64",
-            }),
+fn llvm_c_parameters(operands: impl Iterator<Item = COperand>) -> String {
+    let parameters: Vec<_> = operands
+        .map(|operand| match operand {
+            COperand::Value { ty, .. } => llvm_type(ty.graph_type()),
+            COperand::Address { .. } | COperand::CountAddress { .. } | COperand::Resource => {
+                Cow::Borrowed("ptr")
+            }
+            COperand::SizeLength { .. } => Cow::Borrowed("i64"),
+            COperand::SignedLength { .. } => Cow::Borrowed("i32"),
         })
         .collect();
     parameters.join(", ")
@@ -1863,29 +1844,28 @@ index_failure_{id}:
             .iter()
             .map(|&argument| self.expression(argument))
             .collect();
-        let layout = CArgument::natural(
-            acquire_params.iter().copied(),
+        let arguments: Vec<_> = acquisition_operands(
+            acquire_params,
             acquire_borrow.map(CResourceBorrow::acquisition_position),
-        );
-        let arguments: Vec<_> = layout
-            .iter()
-            .map(|argument| match *argument {
-                CArgument::Value { parameter } => format!(
-                    "{} {}",
-                    llvm_type(acquire_params[parameter].graph_type()),
-                    values[parameter]
-                ),
-                CArgument::Address { parameter } => {
-                    self.c_byte_components(scope, parameter, &values[parameter]);
-                    format!("ptr %c_ptr_{scope}_{parameter}")
-                }
-                CArgument::Length { parameter, .. } => format!("i64 %c_len_{scope}_{parameter}"),
-                CArgument::Resource => {
-                    let owner = acquire_scope.expect("validated parent acquisition scope");
-                    format!("ptr %resource_{owner}")
-                }
-            })
-            .collect();
+        )
+        .map(|operand| match operand {
+            COperand::Value { parameter, ty } => {
+                format!("{} {}", llvm_type(ty.graph_type()), values[parameter])
+            }
+            COperand::Address { parameter, .. } => {
+                self.c_byte_components(scope, parameter, &values[parameter]);
+                format!("ptr %c_ptr_{scope}_{parameter}")
+            }
+            COperand::SizeLength { parameter } => format!("i64 %c_len_{scope}_{parameter}"),
+            COperand::Resource => {
+                let owner = acquire_scope.expect("validated parent acquisition scope");
+                format!("ptr %resource_{owner}")
+            }
+            COperand::SignedLength { .. } | COperand::CountAddress { .. } => {
+                unreachable!("resource acquisition only accepts ordinary byte lengths")
+            }
+        })
+        .collect();
         let arguments = arguments.join(", ");
         writeln!(
             self.body,
@@ -2017,28 +1997,17 @@ resource_body_{scope}:"#
         );
         let mut operands = Vec::new();
         let mut overflow = None;
-        for argument in arguments.iter() {
-            let operand = match *argument {
-                CArgument::Value { parameter } | CArgument::Address { parameter } => {
+        for &part in arguments.iter() {
+            let operand = match signature.operand(part) {
+                COperand::Value { parameter, .. } | COperand::Address { parameter, .. } => {
                     values[parameter].clone()
                 }
-                CArgument::Resource => {
+                COperand::Resource => {
                     format!("ptr %resource_{}", scope.expect("validated resource scope"))
                 }
-                CArgument::Length {
-                    parameter,
-                    encoding: CLengthEncoding::Size,
-                } => {
-                    if signature.passes_length_by_reference(parameter) {
-                        format!("ptr %c_count_{id}_{parameter}")
-                    } else {
-                        format!("i64 %c_len_{id}_{parameter}")
-                    }
-                }
-                CArgument::Length {
-                    parameter,
-                    encoding: CLengthEncoding::I32,
-                } => {
+                COperand::SizeLength { parameter } => format!("i64 %c_len_{id}_{parameter}"),
+                COperand::CountAddress { parameter } => format!("ptr %c_count_{id}_{parameter}"),
+                COperand::SignedLength { parameter } => {
                     let limit = format!("%c_overflow_{id}_{parameter}");
                     writeln!(
                         self.body,

@@ -1,7 +1,7 @@
 //! Load each tested C symbol from the separately generated native library.
 use super::emit_string;
 use crate::{
-    model::{BYTE_LIMIT, CArgument, CLengthEncoding, CSignatureRef, Graph, Id, Type},
+    model::{BYTE_LIMIT, CSignatureRef, Graph, Id, Type, c_abi::COperand},
     native::lower::llvm_type,
 };
 use std::{fmt::Write, path::Path};
@@ -104,28 +104,17 @@ pub(super) fn invoke(
     let args: Vec<_> = signature
         .public_arguments()
         .iter()
-        .map(|&component| match component {
-            CArgument::Value { parameter } => args[parameter].clone(),
-            CArgument::Address { parameter } => format!("ptr %c_view{case}_{parameter}.address"),
-            CArgument::Length {
-                parameter,
-                encoding: CLengthEncoding::I32,
-            } => {
+        .map(|&part| match signature.operand(part) {
+            COperand::Value { parameter, .. } => args[parameter].clone(),
+            COperand::Address { parameter, .. } => format!("ptr %c_view{case}_{parameter}.address"),
+            COperand::SignedLength { parameter } => {
                 let name = format!("%c_view{case}_{parameter}");
                 writeln!(ir, "  {name}.i32 = trunc i64 {name}.length to i32").unwrap();
                 format!("i32 {name}.i32")
             }
-            CArgument::Length {
-                parameter,
-                encoding: CLengthEncoding::Size,
-            } => {
-                if signature.passes_length_by_reference(parameter) {
-                    format!("ptr %c_view{case}_{parameter}.count")
-                } else {
-                    format!("i64 %c_view{case}_{parameter}.length")
-                }
-            }
-            CArgument::Resource => unreachable!("C exports do not accept opaque resources"),
+            COperand::SizeLength { parameter } => format!("i64 %c_view{case}_{parameter}.length"),
+            COperand::CountAddress { parameter } => format!("ptr %c_view{case}_{parameter}.count"),
+            COperand::Resource => unreachable!("C exports do not accept opaque resources"),
         })
         .collect();
     let args = args.join(", ");
