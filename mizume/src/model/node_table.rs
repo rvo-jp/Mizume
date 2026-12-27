@@ -239,10 +239,12 @@ impl NodeTable {
         if let Some(cached) = slot.as_ref().filter(|cached| cached.entry == entry) {
             return Arc::clone(&cached.index);
         }
-        *slot = Some(CachedEffects {
+        let previous = slot.replace(CachedEffects {
             entry,
             index: Arc::clone(&index),
         });
+        drop(slot);
+        drop(previous);
         index
     }
 

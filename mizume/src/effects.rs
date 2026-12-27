@@ -896,7 +896,12 @@ mod tests {
                 .report()
                 .contains_key(&Effect::File(FileEffect::Write))
         );
-        assert!(scope.file_uses(FileEffect::Write).is_some());
+        let paths = scope
+            .file_uses(FileEffect::Write)
+            .expect("path origins were resolved");
+        assert_eq!(paths.count, 1);
+        assert_eq!(paths.origins[0].parameter, Some(Id(5)));
+        assert_eq!(paths.origins[0].witness.operation, Id(7));
         assert!(Arc::ptr_eq(
             &executable,
             &EffectIndex::of(&graph.clone(), false)
