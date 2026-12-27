@@ -1,70 +1,22 @@
 //! Project committed graph information for an agent's next decision.
 mod entry_contract;
+mod request;
 
-use super::{
-    MAX_NAMES, PAGE, PAGE_CURSOR_DESCRIPTION, RetainedPreflight, api_usage, catalog, cursor, page,
-    request_cursor, with_args,
-};
+pub(super) use request::Overview;
+use request::{ApiDecision, ApiRequest, DeclarationQuery, DeclarationView, Query};
+
+use super::{PAGE, RetainedPreflight, api_usage, catalog, cursor, page, with_args};
 use crate::{
     effects::{Effect, EffectIndex, EffectScope},
     kernel::{Kernel, Outcome, failure},
-    model::{BoundArgumentValue, DeclarationKind, FileEffect, Graph, Id, Node, PredicatePin},
+    model::{DeclarationKind, FileEffect, Graph, Id, Node, PredicatePin},
     refactor::{IdOrName, pinned_result, resolve_module},
 };
-use serde::{Deserialize, Serializer, ser::SerializeMap};
+use serde::{Serializer, ser::SerializeMap};
 use serde_json::{Map, Value, json};
 use std::{collections::BTreeSet, ops::Bound};
 
 const OVERVIEW_NODE_BYTES: usize = 12 * 1024;
-
-#[derive(Deserialize, PartialEq, Eq, schemars::JsonSchema)]
-#[serde(rename_all = "snake_case")]
-enum OverviewView {
-    EntryContract,
-    PublicApi,
-    PublicCApi,
-    ModulePin,
-    PredicatePin,
-    ResultCompletion,
-}
-
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub(super) struct Overview {
-    #[serde(default)]
-    refresh: bool,
-    #[serde(default)]
-    #[schemars(
-        description = "Return the committed snapshot fingerprint for apply or deliver across sessions."
-    )]
-    include_snapshot_sha256: bool,
-    view: Option<OverviewView>,
-    #[schemars(description = api_usage::EXAMPLE_QUERY_DESCRIPTION)]
-    case: Option<api_usage::ExampleQuery>,
-    for_call: Option<api_usage::CallContext>,
-    #[serde(default)]
-    case_decision: bool,
-    #[serde(default)]
-    include_node_guide: bool,
-    #[serde(default)]
-    include_nodes: bool,
-    #[serde(default)]
-    include_file_effects: bool,
-    #[serde(default)]
-    include_file_paths: bool,
-    #[schemars(description = "Select a named CLI option value for entry_contract file effects.")]
-    option_value: Option<BoundArgumentValue>,
-    file_effect: Option<FileEffect>,
-    #[serde(default, deserialize_with = "request_cursor")]
-    #[schemars(with = "Id", description = PAGE_CURSOR_DESCRIPTION)]
-    after: Option<Id>,
-    module: Option<IdOrName>,
-    #[schemars(description = "Select a public Boolean function for predicate_pin.")]
-    function: Option<Id>,
-    #[serde(default)]
-    #[schemars(length(max = MAX_NAMES))]
-    names: Vec<String>,
-}
 
 pub(super) fn run(
     args: Value,
@@ -79,7 +31,7 @@ pub(super) fn run(
             *slot = None;
         }
         let include_snapshot_sha256 = args.include_snapshot_sha256;
-        let mut response = project(args, kernel)?;
+        let mut response = project(args.query()?, kernel)?;
         if include_snapshot_sha256 {
             response["snapshot_sha256"] = json!(kernel.snapshot_sha256()?);
         }
@@ -126,163 +78,51 @@ fn result_completion(kernel: &Kernel, selector: &IdOrName, after: Option<Id>) ->
     Ok(response)
 }
 
-fn project(args: Overview, kernel: &Kernel) -> Outcome<Value> {
-    if args.option_value.is_some() && args.view != Some(OverviewView::EntryContract) {
-        return Err(failure(
-            "invalid_arguments",
-            None,
-            "option_value applies to entry_contract",
-        ));
+fn project(query: Query, kernel: &Kernel) -> Outcome<Value> {
+    match query {
+        Query::EntryContract {
+            effects,
+            paths,
+            option,
+        } => entry_contract::project(kernel.committed(), effects, paths, option.as_ref()),
+        Query::ModulePin(module) => module_pin(kernel.committed(), &module),
+        Query::PredicatePin(function) => predicate_pin(kernel.committed(), function),
+        Query::ResultCompletion { module, after } => result_completion(kernel, &module, after),
+        Query::Declarations(args) => project_declarations(args, kernel),
     }
-    let has_detail_filters = !args.names.is_empty()
-        || args.case.is_some()
-        || args.case_decision
-        || args.for_call.is_some()
-        || args.include_nodes
-        || args.include_node_guide
-        || args.file_effect.is_some();
-    if args.view == Some(OverviewView::ResultCompletion) {
-        if has_detail_filters
-            || args.function.is_some()
-            || args.include_file_effects
-            || args.include_file_paths
-        {
-            return Err(failure(
-                "invalid_arguments",
-                None,
-                "result_completion accepts a module and an optional blocker cursor",
-            ));
-        }
-        let selector = args.module.as_ref().ok_or_else(|| {
-            failure(
-                "invalid_arguments",
-                None,
-                "result_completion needs a module name or ID",
-            )
-        })?;
-        return result_completion(kernel, selector, args.after);
-    }
-    let has_filters = args.module.is_some() || args.after.is_some() || has_detail_filters;
-    if args.view == Some(OverviewView::PredicatePin) {
-        if has_filters || args.include_file_effects || args.include_file_paths {
-            return Err(failure(
-                "invalid_arguments",
-                None,
-                "predicate_pin accepts a single function ID",
-            ));
-        }
-        let function = args.function.ok_or_else(|| {
-            failure(
-                "invalid_arguments",
-                None,
-                "predicate_pin needs a public Boolean function ID",
-            )
-        })?;
-        let graph = kernel.committed();
-        let pinned_predicate = PredicatePin::capture(graph, function).ok_or_else(|| {
-            failure(
-                "invalid_postcondition_predicate",
-                function,
-                "select a complete public Boolean function",
-            )
-        })?;
-        return Ok(json!({
-            "revision": graph.revision,
-            "next_id": graph.next_id,
-            "postcondition": {"pinned_predicate": pinned_predicate},
-        }));
-    }
-    if args.function.is_some() {
-        return Err(failure(
-            "invalid_arguments",
-            None,
-            "function applies to predicate_pin",
-        ));
-    }
-    if args.view == Some(OverviewView::EntryContract) {
-        if has_filters {
-            return Err(failure(
-                "invalid_arguments",
-                None,
-                "entry_contract selects the executable entry and does not accept a filter or node projection",
-            ));
-        }
-        return entry_contract::project(
-            kernel.committed(),
-            args.include_file_effects,
-            args.include_file_paths,
-            args.option_value.as_ref(),
-        );
-    }
-    if args.view == Some(OverviewView::ModulePin) {
-        let selector = args.module.as_ref().ok_or_else(|| {
-            failure(
-                "invalid_arguments",
-                None,
-                "module_pin needs a module name or ID",
-            )
-        })?;
-        let graph = kernel.committed();
-        let module = resolve_module(graph, selector)?;
-        let Node::Module { name, .. } = &graph.nodes[&module] else {
-            unreachable!("module resolution selects a module");
-        };
-        return Ok(json!({
-            "revision": graph.revision,
-            "module": name,
-            "scope": "module",
-            "sha256": crate::modules::fingerprint(graph, name)?,
-        }));
-    }
-    if args.names.len() > MAX_NAMES {
-        return Err(failure(
-            "too_many_names",
-            None,
-            format!("request at most {MAX_NAMES} names"),
-        ));
-    }
-    if args.for_call.is_some()
-        && (args.view != Some(OverviewView::PublicApi)
-            || args.case.is_some()
-            || args.case_decision
-            || args.after.is_some()
-            || args.include_file_effects
-            || args.include_file_paths
-            || args.file_effect.is_some())
-    {
-        return Err(failure(
-            "invalid_arguments",
-            None,
-            "for_call requires public_api and evaluates the entire selector by signature and file policy",
-        ));
-    }
-    let public_api = args.view.is_some();
-    let c_api = args.view == Some(OverviewView::PublicCApi);
-    if args.case.is_some() && !public_api {
-        return Err(failure(
-            "invalid_arguments",
-            None,
-            "case requires a public API view",
-        ));
-    }
-    if args.case_decision && (args.case.is_none() || args.after.is_some()) {
-        return Err(failure(
-            "invalid_arguments",
-            None,
-            "case_decision requires a case and evaluates the entire selector without a cursor",
-        ));
-    }
-    if public_api
-        && ((args.names.is_empty() && args.module.is_none() && args.file_effect.is_none())
-            || args.include_nodes
-            || args.include_node_guide)
-    {
-        return Err(failure(
-            "invalid_arguments",
-            None,
-            "API views need names, a module, or a file effect filter and exclude bodies and node guides",
-        ));
-    }
+}
+
+fn predicate_pin(graph: &Graph, function: Id) -> Outcome<Value> {
+    let pinned_predicate = PredicatePin::capture(graph, function).ok_or_else(|| {
+        failure(
+            "invalid_postcondition_predicate",
+            function,
+            "select a complete public Boolean function",
+        )
+    })?;
+    Ok(json!({
+        "revision": graph.revision,
+        "next_id": graph.next_id,
+        "postcondition": {"pinned_predicate": pinned_predicate},
+    }))
+}
+
+fn module_pin(graph: &Graph, selector: &IdOrName) -> Outcome<Value> {
+    let module = resolve_module(graph, selector)?;
+    let Node::Module { name, .. } = &graph.nodes[&module] else {
+        unreachable!("module resolution selects a module");
+    };
+    Ok(json!({
+        "revision": graph.revision,
+        "module": name,
+        "scope": "module",
+        "sha256": crate::modules::fingerprint(graph, name)?,
+    }))
+}
+
+fn project_declarations(args: DeclarationQuery, kernel: &Kernel) -> Outcome<Value> {
+    let public_api = matches!(&args.view, DeclarationView::Public { .. });
+    let c_api = matches!(&args.view, DeclarationView::Public { c_api: true, .. });
     let names: BTreeSet<_> = args.names.iter().map(String::as_str).collect();
     let graph = kernel.committed();
     let module = args
@@ -420,57 +260,68 @@ fn project(args: Overview, kernel: &Kernel) -> Outcome<Value> {
         named = ids;
         Box::new(named[start..].iter().map(|id| (id, &graph.nodes[id])))
     };
-    if args.case_decision || args.for_call.is_some() {
-        let mut missing = names.clone();
-        let candidates: Vec<_> = rows
-            .filter_map(|(&id, node)| {
-                let (function, name) = match node {
-                    Node::Function { name, .. } if !c_api => (id, name),
-                    Node::CExport {
-                        function, symbol, ..
-                    } if c_api => (*function, symbol),
-                    _ => return None,
-                };
-                if !matches_scope(function, name) {
-                    return None;
+    let (case, root_detail) = match args.view {
+        DeclarationView::Roots {
+            include_nodes,
+            include_node_guide,
+        } => (None, Some((include_nodes, include_node_guide))),
+        DeclarationView::Public {
+            request: ApiRequest::Page(case),
+            ..
+        } => (case, None),
+        DeclarationView::Public {
+            request: ApiRequest::Decision(decision),
+            ..
+        } => {
+            let mut missing = names.clone();
+            let candidates: Vec<_> = rows
+                .filter_map(|(&id, node)| {
+                    let (function, name) = match node {
+                        Node::Function { name, .. } if !c_api => (id, name),
+                        Node::CExport {
+                            function, symbol, ..
+                        } if c_api => (*function, symbol),
+                        _ => return None,
+                    };
+                    if !matches_scope(function, name) {
+                        return None;
+                    }
+                    missing.remove(name.as_str());
+                    Some(id)
+                })
+                .collect();
+            if let Some(name) = missing.first() {
+                return Err(failure(
+                    "name_not_found",
+                    module,
+                    format!("no public API matching {:.80} in the selected scope", name),
+                ));
+            }
+            return match decision {
+                ApiDecision::Call(context) => {
+                    api_usage::call_compatibility(graph, &memberships, candidates, context)
                 }
-                missing.remove(name.as_str());
-                Some(id)
-            })
-            .collect();
-        if let Some(name) = missing.first() {
-            return Err(failure(
-                "name_not_found",
-                module,
-                format!("no public API matching {:.80} in the selected scope", name),
-            ));
+                ApiDecision::Case(case) => {
+                    api_usage::decision(graph, &memberships, candidates, case, |id| {
+                        summarize(id, &graph.nodes[&id])
+                            .expect("selected API has a summary")
+                            .1
+                    })
+                }
+            };
         }
-        if let Some(context) = args.for_call {
-            return api_usage::call_compatibility(graph, &memberships, candidates, context);
-        }
-        return api_usage::decision(
-            graph,
-            &memberships,
-            candidates,
-            args.case.expect("case was validated"),
-            |id| {
-                summarize(id, &graph.nodes[&id])
-                    .expect("selected API has a summary")
-                    .1
-            },
-        );
-    }
+    };
     let mut roots: Vec<_> = rows
         .filter_map(|(&id, node)| summarize(id, node))
         .take(PAGE + 1)
         .collect();
     let next = page(&mut roots);
-    if public_api {
-        return api_usage::project(graph, &memberships, roots, next, c_api, args.case);
-    }
+    let Some((include_nodes, include_node_guide)) = root_detail else {
+        return api_usage::project(graph, &memberships, roots, next, c_api, case);
+    };
     let mut result = json!({"revision":graph.revision,"entry":graph.entry,"next_id":graph.next_id,
         "node_count":graph.nodes.len(),"next_after":next});
-    if args.include_nodes {
+    if include_nodes {
         include_overview_nodes(graph, &roots, &mut result);
     } else if !names.is_empty() {
         let mut budget = api_usage::ParameterBudget::default();
@@ -484,7 +335,7 @@ fn project(args: Overview, kernel: &Kernel) -> Outcome<Value> {
         }
     }
     result["roots"] = Value::Array(roots.into_iter().map(|(_, root)| root).collect());
-    if args.include_node_guide {
+    if include_node_guide {
         result["node_guide"] = json!(catalog::node_guide());
     }
     Ok(result)
