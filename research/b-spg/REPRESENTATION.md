@@ -9,7 +9,7 @@
 | --- | --- |
 | 選んだ成果に必要な計算・検査・取得先 | [台帳と件数表](DESIGN.md#台帳で比べる二つの表現)・[供給元の選択](SEMANTIC_BINDINGS.md#どの供給元を待つかも成果の条件から導く) |
 | 計算や選択の意味を保った実装の差替え | [数値の観測点](NUMERIC_OBSERVATIONS.md)・[近似誤差の相関](APPROXIMATE_OBSERVATIONS.md)・[再帰の条件](CONSTRUCTIVE_RECURSION.md)・[計画と決定の時点](SEMANTIC_BINDINGS.md#実行中に後段だけを選び直す) |
-| 誰が何をいつ選べ、その根拠で公開できるか | [選択を支える観測](DECISION_EVIDENCE.md)・[主体に分かれた情報](LOCAL_DECISIONS.md)・[保存状態を変えた後の計画](REVISION_PLANS.md#保存状態を差し替えた後も同じ計画を使う) |
+| 誰が何をいつ選べ、その根拠で公開できるか | [選択を支える観測](DECISION_EVIDENCE.md)・[再開時に共有する選択](CHOICE_OBSERVATIONS.md)・[主体に分かれた情報](LOCAL_DECISIONS.md)・[保存状態を変えた後の計画](REVISION_PLANS.md#保存状態を差し替えた後も同じ計画を使う) |
 | 共同の条件と実行順、同時に扱う資源 | [同じ補完に課す要求](INCOMPLETE_DESIGNS.md)・[局所検証](REQUIREMENT_COMPOSITION.md)・[共有資源](RESOURCE_SCHEDULES.md) |
 | 公開まで値をどう持ち、何が読まれるか | [成果の保持](OUTCOME_VALUES.md)・[借用と寿命](BORROWED_VALUES.md)・[順序付きの逐次公開](ORDERED_PUBLICATION.md) |
 | 一緒に公開する作用と、受け手が組み合わせられる観測 | [一括公開の範囲](ATOMIC_OBSERVATIONS.md)・[作用の前後関係](EFFECT_ORDER.md)・[組み合わせで明らかになる情報](EFFECT_ORDER.md#一緒に観測できる公開を検査する)・[進行の約束](PROGRESS_CONTRACTS.md) |
