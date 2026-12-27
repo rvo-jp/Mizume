@@ -32,7 +32,7 @@ mizume call demo.spg.json apply - < edits.json
 | 公開関数を選ぶ | [型、ファイル作用、保存契約で候補を調べる](../reference/AGENT_TOOLS.md#型とファイル作用で呼び出し先を探す) |
 | 変更をレビューする | [影響先、保存条件、基準版との回帰を調べる](../reference/VERIFICATION.md#変更範囲と検証状況を確認する) |
 | 作業版を直す | [失敗した一括編集を同じ接続で再開する](../reference/AGENT_TOOLS.md#失敗した編集の再開) |
-| C ライブラリの契約を引き継ぐ | [既存ライブラリを検査する](../reference/C_INTEROP.md#既存の共有ライブラリを承認済み契約で検査する)・[保持例の候補を作る](#旧ライブラリから保持例の候補を作る) |
+| C ライブラリの契約を引き継ぐ | [既存ライブラリを検査する](../reference/C_CONTRACTS.md#既存の共有ライブラリを承認済み契約で検査する)・[保持例の候補を作る](#旧ライブラリから保持例の候補を作る) |
 
 ### 検証した成果物を発行する
 
@@ -55,9 +55,9 @@ mizume observe-library contract.spg.json build/libdecoder.dylib include/decoder.
 mizume call contract.spg.json apply '{"revision":1,"edits":[{"op":"retain_c_observations","observations":"observed.json"}]}'
 ```
 
-旧版が仕様を満たすと判断できる入力と、出力領域の全体を比較できる例を選ぶ。候補 JSON の結果を確認してから、出力に含まれる確定リビジョンを `apply` に指定する。登録後の承認記録は `check-library` で取得できる。 [件数とサイズの上限](../reference/C_INTEROP.md#旧ライブラリから保持例を準備する)・[zlib の実測](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/ZLIB_COUNTS.md#旧バイナリが返す値を保持例にする)
+旧版が仕様を満たすと判断できる入力と、出力領域の全体を比較できる例を選ぶ。候補 JSON の結果を確認してから、出力に含まれる確定リビジョンを `apply` に指定する。登録後の承認記録は `check-library` で取得できる。 [件数とサイズの上限](../reference/C_CONTRACTS.md#旧ライブラリから保持例を準備する)・[zlib の実測](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/ZLIB_COUNTS.md#旧バイナリが返す値を保持例にする)
 
-既存の共有ライブラリを CI で検査する場合は、承認済みの契約ファイルを使い、Rust・C++ などの通常のビルドで用意したライブラリに対して実行する。 [判定と観測記録の仕様](../reference/C_INTEROP.md#既存の共有ライブラリを承認済み契約で検査する)
+既存の共有ライブラリを CI で検査する場合は、承認済みの契約ファイルを使い、Rust・C++ などの通常のビルドで用意したライブラリに対して実行する。 [判定と観測記録の仕様](../reference/C_CONTRACTS.md#既存の共有ライブラリを承認済み契約で検査する)
 
 ```sh
 mizume check-library approved.spg.json build/libdecoder.dylib include/decoder.h
