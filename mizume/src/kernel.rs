@@ -24,8 +24,8 @@ use crate::{
         PackedParameters, PublicMigration, ReferenceRecordExamples,
     },
     review::{
-        Baseline, Comparison, GitBaseline, GitComparison, Projection, Section, evidence, proofs,
-        result_equivalence,
+        Baseline, Comparison, GitBaseline, GitComparison, Projection, RecordedEvidenceRequest,
+        Section, evidence, proofs, result_equivalence,
     },
     store::{SaveError, Store, fingerprint, load_snapshot},
 };
@@ -1101,7 +1101,10 @@ impl Kernel {
                     .expect("review was prepared")
                     .render(
                         projection,
-                        evidence_name.map(|name| (name, allow_toolchain_change)),
+                        evidence_name.map(|filename| RecordedEvidenceRequest {
+                            filename,
+                            allow_toolchain_change,
+                        }),
                     )
             }
         }

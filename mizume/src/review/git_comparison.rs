@@ -48,6 +48,11 @@ pub(crate) struct GitComparison {
     comparison: Comparison,
 }
 
+pub(crate) struct RecordedEvidenceRequest<'a> {
+    pub filename: &'a str,
+    pub allow_toolchain_change: bool,
+}
+
 struct RecordedExamples {
     filename: String,
     evidence: evidence::Evidence,
@@ -64,28 +69,36 @@ impl GitComparison {
         &self.commit
     }
 
-    fn record(&self, request: Option<(&str, bool)>) -> Outcome<Option<RecordedExamples>> {
+    fn record(
+        &self,
+        request: Option<RecordedEvidenceRequest<'_>>,
+    ) -> Outcome<Option<RecordedExamples>> {
         request
-            .map(|(filename, allow_toolchain_change)| {
-                let evidence = evidence::load(
-                    &self.path,
-                    &self.commit,
-                    filename,
-                    self.comparison.historical(),
-                    allow_toolchain_change,
-                )?;
-                Ok(RecordedExamples {
-                    filename: filename.to_owned(),
-                    evidence,
-                })
-            })
+            .map(
+                |RecordedEvidenceRequest {
+                     filename,
+                     allow_toolchain_change,
+                 }| {
+                    let evidence = evidence::load(
+                        &self.path,
+                        &self.commit,
+                        filename,
+                        self.comparison.historical(),
+                        allow_toolchain_change,
+                    )?;
+                    Ok(RecordedExamples {
+                        filename: filename.to_owned(),
+                        evidence,
+                    })
+                },
+            )
             .transpose()
     }
 
     pub(crate) fn render(
         &self,
         projection: Projection,
-        evidence_request: Option<(&str, bool)>,
+        evidence_request: Option<RecordedEvidenceRequest<'_>>,
     ) -> Outcome<Value> {
         let evidence = self.record(evidence_request)?;
         let mut report = self.comparison.render(
@@ -101,7 +114,7 @@ impl GitComparison {
         plan: Option<&plan::PreparedPlan>,
         explicit: &BTreeSet<Id>,
         target: Option<Id>,
-        evidence_request: Option<(&str, bool)>,
+        evidence_request: Option<RecordedEvidenceRequest<'_>>,
     ) -> Outcome<ReleaseComparison> {
         let evidence = self.record(evidence_request)?;
         let revisions = self.comparison.select_revisions(plan, explicit, target)?;
@@ -124,8 +137,8 @@ pub(crate) struct ReleaseComparison {
 }
 
 impl ReleaseComparison {
-    pub(crate) fn revisions(&self) -> &plan::Revisions {
-        &self.revisions
+    pub(crate) fn revised_requirements(&self) -> &BTreeSet<Id> {
+        &self.revisions.requirements
     }
 
     pub(crate) fn baseline(&self) -> (&str, &Graph) {

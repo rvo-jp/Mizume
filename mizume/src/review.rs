@@ -17,7 +17,9 @@ mod replay_cache;
 pub(crate) mod result_equivalence;
 mod rules;
 mod verification;
-pub(crate) use git_comparison::{GitBaseline, GitComparison, ReleaseComparison};
+pub(crate) use git_comparison::{
+    GitBaseline, GitComparison, RecordedEvidenceRequest, ReleaseComparison,
+};
 pub(crate) use native_observations::{
     observe as observe_library, retain as retain_library_observations,
 };

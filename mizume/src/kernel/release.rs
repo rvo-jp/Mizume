@@ -8,7 +8,7 @@ use crate::{
     native::{self, c_interface::approval},
     refactor::PublicMigration,
     review::{
-        GitBaseline, ReleaseComparison, evidence, plan, proofs,
+        GitBaseline, RecordedEvidenceRequest, ReleaseComparison, evidence, plan, proofs,
         release_policy::{PolicyFile, Preflight, retention_unavailable},
     },
 };
@@ -398,7 +398,10 @@ impl Kernel {
                         release.revise_requirements_for,
                         release
                             .baseline_evidence
-                            .map(|name| (name, release.allow_toolchain_change)),
+                            .map(|filename| RecordedEvidenceRequest {
+                                filename,
+                                allow_toolchain_change: release.allow_toolchain_change,
+                            }),
                     )?,
                 );
             }
@@ -411,11 +414,7 @@ impl Kernel {
                     "select the approved baseline for these revisions",
                 ));
             };
-            proofs::require_preserved(
-                &self.committed,
-                draft,
-                &comparison.revisions().requirements,
-            )?;
+            proofs::require_preserved(&self.committed, draft, comparison.revised_requirements())?;
         }
         if let Some(probe) = release.native_probe {
             let baseline = prepared
