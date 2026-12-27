@@ -8,34 +8,11 @@ use crate::{
     kernel::{Failure, Outcome, failure, insert_node},
     model::{Graph, Id, Node},
 };
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::{borrow::Cow, collections::BTreeSet, path::Path, sync::Arc};
 
 const MAX_ANCESTORS: usize = 8;
 pub(crate) const MAX_APPROVED_EXAMPLES: usize = 4;
-
-#[derive(Serialize)]
-pub(crate) struct Recovery {
-    pub anchor_commit: String,
-    reference_commit: String,
-    inspected_snapshots: usize,
-    pub snapshot_repair: snapshot_repair::Repair,
-    verified_requirements: Vec<Id>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    restored_c_binding: Option<RestoredCBinding>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    example_expectation_source: Option<&'static str>,
-    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
-    reference_policies: BTreeSet<Id>,
-}
-
-#[derive(Serialize)]
-struct RestoredCBinding {
-    declaration: Id,
-    symbol: String,
-    previous_function: Id,
-    restored_function: Id,
-}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -111,16 +88,22 @@ pub(crate) struct ApprovedExamples<'a> {
 }
 
 pub(crate) struct RecoveryPlan {
-    pub receipt: Recovery,
-    pub replacements: Vec<(Id, Node)>,
-    pub examples: Vec<(Id, Node)>,
+    pub(crate) anchor_commit: String,
+    pub(crate) reference_commit: String,
+    pub(crate) inspected_snapshots: usize,
+    pub(crate) repair: snapshot_repair::Repair,
+    pub(crate) verified_requirements: Vec<Id>,
+    pub(crate) uses_reference_expectations: bool,
+    pub(crate) reference_policies: BTreeSet<Id>,
+    pub(crate) replacements: Vec<(Id, Node)>,
+    pub(crate) examples: Vec<(Id, Node)>,
 }
 
 struct CheckedRepair {
     repair: snapshot_repair::Repair,
     passed: Vec<Id>,
     examples: Vec<(Id, Node)>,
-    example_expectation_source: Option<&'static str>,
+    uses_reference_expectations: bool,
     reference_policies: BTreeSet<Id>,
 }
 
@@ -130,7 +113,7 @@ pub(crate) fn propose(
     instruction: Instruction<'_>,
     current: &Verification<'_>,
     check_candidate: Option<&mut snapshot_repair::CheckCandidate<'_>>,
-) -> Outcome<RecoveryPlan> {
+) -> Outcome<Option<RecoveryPlan>> {
     let failed: Vec<_> = current
         .function_checks
         .iter()
@@ -138,11 +121,7 @@ pub(crate) fn propose(
         .map(|c| c.requirement)
         .collect();
     if failed.is_empty() {
-        return Err(failure(
-            "no_failing_function_example",
-            None,
-            "automatic recovery needs a failing saved public function example",
-        ));
+        return Ok(None);
     }
     if !current.exited_normally() {
         return Err(inconclusive());
@@ -188,46 +167,22 @@ pub(crate) fn propose(
                 )
                 .map_err(|diagnostics| note_reference(diagnostics, graph, &commit))?;
                 let repair = checked.repair;
-                let restored_c_binding = match repair.nodes() {
-                    [id] => match (&graph.nodes[id], &reference.nodes[id]) {
-                        (
-                            Node::CExport {
-                                function: previous, ..
-                            },
-                            Node::CExport {
-                                symbol,
-                                function: restored,
-                                ..
-                            },
-                        ) => Some(RestoredCBinding {
-                            declaration: *id,
-                            symbol: symbol.clone(),
-                            previous_function: *previous,
-                            restored_function: *restored,
-                        }),
-                        _ => None,
-                    },
-                    _ => None,
-                };
                 let replacements = repair
                     .nodes()
                     .iter()
                     .map(|&id| (id, reference.nodes[&id].clone()))
                     .collect();
-                return Ok(RecoveryPlan {
-                    receipt: Recovery {
-                        anchor_commit: history.anchor().to_owned(),
-                        reference_commit: commit,
-                        inspected_snapshots: inspected,
-                        snapshot_repair: repair,
-                        verified_requirements: checked.passed,
-                        restored_c_binding,
-                        example_expectation_source: checked.example_expectation_source,
-                        reference_policies: checked.reference_policies,
-                    },
+                return Ok(Some(RecoveryPlan {
+                    anchor_commit: history.anchor().to_owned(),
+                    reference_commit: commit,
+                    inspected_snapshots: inspected,
+                    repair,
+                    verified_requirements: checked.passed,
+                    uses_reference_expectations: checked.uses_reference_expectations,
+                    reference_policies: checked.reference_policies,
                     replacements,
                     examples: checked.examples,
-                });
+                }));
             }
         }
         newer = Some(reference);
@@ -339,7 +294,7 @@ fn against_reference(
         repair,
         passed,
         examples,
-        example_expectation_source: using_reference.then_some("reference"),
+        uses_reference_expectations: using_reference,
         reference_policies,
     })
 }

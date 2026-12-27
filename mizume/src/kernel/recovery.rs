@@ -1,15 +1,17 @@
 //! Recover a saved version from an approved historical observation.
-use super::{Failure, Kernel, Outcome, failure, no_transaction};
+use super::{Kernel, Outcome, failure, no_transaction};
 use crate::{
     history::{self, History},
     model::{Graph, Id, Node},
     native::{
         self,
         history_repair::{self, Approval, Instruction},
+        snapshot_repair,
     },
     review::{proofs, result_equivalence},
 };
 use serde::Serialize;
+use std::collections::BTreeSet;
 
 enum RecoveryMode<'a> {
     Examples(Instruction<'a>),
@@ -37,6 +39,20 @@ impl<'a> RecoveryMode<'a> {
     }
 }
 
+#[derive(Clone, Copy)]
+enum ProofMode {
+    Default,
+    IndependentModules,
+}
+
+fn no_failing_example() -> super::Failure {
+    failure(
+        "no_failing_function_example",
+        None,
+        "automatic recovery needs a failing saved public function example",
+    )
+}
+
 impl Kernel {
     pub fn recover(
         &mut self,
@@ -60,14 +76,7 @@ impl Kernel {
         let instruction = match mode {
             RecoveryMode::IndependentModules => {
                 current.passed_requirements_with_proofs(true)?;
-                return self.recover_from_proof(
-                    failure(
-                        "no_module_result_regression",
-                        None,
-                        "no retained module result regression",
-                    ),
-                    true,
-                );
+                return self.recover_from_proof(ProofMode::IndependentModules);
             }
             RecoveryMode::Examples(instruction) => instruction,
         };
@@ -77,34 +86,33 @@ impl Kernel {
             |candidate: &Graph| self.verify_repair_candidate(candidate, false, &mut proof_batch);
         let check_candidate = proofs::has_checks(&self.committed)
             .then_some(&mut check as &mut dyn FnMut(&Graph) -> Outcome<bool>);
-        let plan = match history_repair::propose(
+        let plan = history_repair::propose(
             &self.committed,
             self.store.path(),
             instruction,
             &current,
             check_candidate,
-        ) {
-            Ok(plan) => plan,
-            Err(errors)
-                if may_restore_proof
-                    && matches!(errors.as_slice(), [item] if item.code == "no_failing_function_example")
-                    && self.committed.nodes.values().any(|node| {
-                        matches!(
-                            node,
-                            Node::Requirement {
-                                retained: true,
-                                preserve_result_from: Some(_),
-                                ..
-                            }
-                        )
-                    })
-                    && current.passed_requirements_with_proofs(true).is_ok() =>
+        )?;
+        let Some(plan) = plan else {
+            if may_restore_proof
+                && self.committed.nodes.values().any(|node| {
+                    matches!(
+                        node,
+                        Node::Requirement {
+                            retained: true,
+                            preserve_result_from: Some(_),
+                            ..
+                        }
+                    )
+                })
+                && current.passed_requirements_with_proofs(true).is_ok()
             {
-                return self.recover_from_proof(errors, false);
+                return self.recover_from_proof(ProofMode::Default);
             }
-            Err(errors) => return Err(errors),
+            return Err(no_failing_example());
         };
-        let receipt = plan.receipt;
+        let restored_c_binding =
+            RestoredCBinding::from_replacements(&self.committed, &plan.replacements);
         for (id, node) in plan.replacements {
             self.replace(id, node)?;
         }
@@ -112,22 +120,27 @@ impl Kernel {
             let id = self.insert(example)?;
             debug_assert_eq!(id, expected);
         }
-        self.finish_recovery(RecoveryDetails::Snapshot(receipt))
+        self.finish_recovery(RecoveryDetails::Snapshot(SnapshotRecovery {
+            anchor_commit: plan.anchor_commit,
+            reference_commit: plan.reference_commit,
+            inspected_snapshots: plan.inspected_snapshots,
+            snapshot_repair: plan.repair,
+            verified_requirements: plan.verified_requirements,
+            restored_c_binding,
+            example_expectation_source: plan.uses_reference_expectations.then_some("reference"),
+            reference_policies: plan.reference_policies,
+        }))
     }
 
-    fn recover_from_proof(
-        &mut self,
-        no_failed_examples: Failure,
-        repair_independent: bool,
-    ) -> Outcome<RecoveryReceipt> {
+    fn recover_from_proof(&mut self, mode: ProofMode) -> Outcome<RecoveryReceipt> {
         let checks = result_equivalence::check(
             &mut self.proof_context(false),
             result_equivalence::Selection::DirectFunctions,
         );
         let Err(failed) = result_equivalence::require(&checks) else {
-            return self.recover_from_module_proof(no_failed_examples, repair_independent);
+            return self.recover_from_module_proof(mode);
         };
-        if repair_independent {
+        if matches!(mode, ProofMode::IndependentModules) {
             return Err(failed);
         }
         let [problem] = failed.as_slice() else {
@@ -178,17 +191,20 @@ impl Kernel {
         )
     }
 
-    fn recover_from_module_proof(
-        &mut self,
-        no_failed_examples: Failure,
-        repair_independent: bool,
-    ) -> Outcome<RecoveryReceipt> {
+    fn recover_from_module_proof(&mut self, mode: ProofMode) -> Outcome<RecoveryReceipt> {
         let checks = result_equivalence::check(
             &mut self.proof_context(false),
             result_equivalence::Selection::ModulesUntilFailure,
         );
         let Err(failed) = result_equivalence::require(&checks) else {
-            return Err(no_failed_examples);
+            return Err(match mode {
+                ProofMode::Default => no_failing_example(),
+                ProofMode::IndependentModules => failure(
+                    "no_module_result_regression",
+                    None,
+                    "no retained module result regression",
+                ),
+            });
         };
         let Some(regression) = checks
             .iter()
@@ -201,7 +217,7 @@ impl Kernel {
             .to_owned();
         let path = self.store.path();
         let draft = &mut self.draft.as_mut().ok_or_else(no_transaction)?.graph;
-        let (reference, restoration) = if repair_independent {
+        let (reference, restoration) = if matches!(mode, ProofMode::IndependentModules) {
             let restored_expressions = result_equivalence::restore_independent_module_expressions(
                 path, draft, regression,
             )?;
@@ -280,7 +296,7 @@ pub struct RecoveryReceipt {
 #[derive(Serialize)]
 #[serde(untagged)]
 enum RecoveryDetails {
-    Snapshot(history_repair::Recovery),
+    Snapshot(SnapshotRecovery),
     Proof(ProofRecovery),
 }
 
@@ -290,6 +306,60 @@ impl RecoveryDetails {
             Self::Snapshot(receipt) => &receipt.anchor_commit,
             Self::Proof(receipt) => &receipt.anchor_commit,
         }
+    }
+}
+
+#[derive(Serialize)]
+struct SnapshotRecovery {
+    anchor_commit: String,
+    reference_commit: String,
+    inspected_snapshots: usize,
+    snapshot_repair: snapshot_repair::Repair,
+    verified_requirements: Vec<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    restored_c_binding: Option<RestoredCBinding>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    example_expectation_source: Option<&'static str>,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    reference_policies: BTreeSet<Id>,
+}
+
+#[derive(Serialize)]
+struct RestoredCBinding {
+    declaration: Id,
+    symbol: String,
+    previous_function: Id,
+    restored_function: Id,
+}
+
+impl RestoredCBinding {
+    fn from_replacements(base: &Graph, replacements: &[(Id, Node)]) -> Option<Self> {
+        let [
+            (
+                declaration,
+                Node::CExport {
+                    function: restored_function,
+                    symbol,
+                    ..
+                },
+            ),
+        ] = replacements
+        else {
+            return None;
+        };
+        let Node::CExport {
+            function: previous_function,
+            ..
+        } = base.nodes.get(declaration)?
+        else {
+            return None;
+        };
+        Some(Self {
+            declaration: *declaration,
+            symbol: symbol.clone(),
+            previous_function: *previous_function,
+            restored_function: *restored_function,
+        })
     }
 }
 
