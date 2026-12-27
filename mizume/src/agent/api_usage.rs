@@ -297,11 +297,12 @@ pub(super) fn call_compatibility(
     let needs_paths = context
         .allowed_file_effects
         .iter()
-        .any(|permission| !matches!(permission, FilePermission::Any(_)));
+        .any(|permission| permission.needs_path_origin());
     let mut proofs = context
         .require_retained
         .then(|| file_proofs::Proofs::collect(graph, &context.allowed_file_effects, &context.when));
     let needs_paths = needs_paths || proofs.as_ref().is_some_and(|proofs| proofs.needs_paths);
+    let requested = context.allowed_file_effects.iter().copied().collect();
     let mut effects = None;
     let mut coverage = CallCoverage {
         missing_retained_file_policy: context.require_retained.then_some(0),
@@ -322,9 +323,7 @@ pub(super) fn call_compatibility(
             coverage.incompatible_signature += 1;
             continue;
         }
-        let Some(allowed) =
-            FileGrants::for_call(graph, params, context.allowed_file_effects.iter().copied())
-        else {
+        let Some(allowed) = FileGrants::for_call(graph, params, &requested) else {
             coverage.incompatible_signature += 1;
             continue;
         };

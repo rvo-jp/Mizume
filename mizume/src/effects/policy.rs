@@ -8,7 +8,8 @@ use std::{borrow::Cow, collections::BTreeSet};
 pub(crate) struct FileGrants<'a>(Cow<'a, BTreeSet<FilePermission>>);
 
 impl FileGrants<'static> {
-    pub(crate) fn new(
+    /// The caller supplies validated path formals of the function being assessed.
+    pub(crate) fn from_checked_paths(
         whole: impl IntoIterator<Item = FileEffect>,
         paths: impl IntoIterator<Item = (FileEffect, Id)>,
     ) -> Self {
@@ -24,22 +25,32 @@ impl FileGrants<'static> {
                 .collect(),
         ))
     }
+}
 
-    /// Bind positions and roles against the actual formals. Explicit IDs are already scoped.
+impl<'a> FileGrants<'a> {
+    /// Call selectors may name roles, argument positions, or whole effects.
+    /// A position or role that does not bind to a path makes this call ineligible.
     pub(crate) fn for_call(
         graph: &Graph,
         params: &[Id],
-        allowed: impl IntoIterator<Item = FilePermission>,
+        allowed: &'a BTreeSet<FilePermission>,
     ) -> Option<Self> {
+        if allowed
+            .iter()
+            .all(|permission| !permission.needs_path_origin())
+        {
+            return Some(Self(Cow::Borrowed(allowed)));
+        }
         let permissions = allowed
-            .into_iter()
-            .map(|permission| permission.for_parameters(graph, params))
+            .iter()
+            .map(|&permission| match permission {
+                FilePermission::Parameter { .. } => None,
+                _ => permission.for_parameters(graph, params),
+            })
             .collect::<Option<BTreeSet<_>>>()?;
         Some(Self(Cow::Owned(permissions)))
     }
-}
 
-impl FileGrants<'_> {
     pub(super) fn as_borrowed(&self) -> FileGrants<'_> {
         FileGrants(Cow::Borrowed(self.0.as_ref()))
     }
@@ -279,12 +290,4 @@ fn resolve_condition(
         position,
         equals,
     })
-}
-
-pub(crate) fn validate_policy(
-    graph: &Graph,
-    targets: &[Id],
-    policy: &FileEffectPolicy,
-) -> Result<(), String> {
-    scopes(graph, targets, policy).map(drop)
 }

@@ -525,7 +525,7 @@ mod tests {
         const PATHS: u32 = 256;
         let mut graph = Graph::default();
         let mut params: Vec<_> = (1..=PATHS).map(Id).collect();
-        let mut roles = FileRoles::new(FileGrants::new([FileEffect::Read], []));
+        let mut roles = FileRoles::new(FileGrants::from_checked_paths([FileEffect::Read], []));
         for &id in &params {
             graph
                 .nodes
@@ -550,7 +550,7 @@ mod tests {
                         position: (PATHS + bit) as usize,
                         equals,
                     }),
-                    FileGrants::new([], permissions),
+                    FileGrants::from_checked_paths([], permissions),
                 );
             }
         }

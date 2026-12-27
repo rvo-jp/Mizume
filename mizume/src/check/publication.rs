@@ -44,7 +44,7 @@ impl CheckedPublication {
     pub(super) fn file_permissions(&self) -> FileGrants<'static> {
         let path_write = matches!(self.source, PublicationSource::Path)
             .then_some((FileEffect::Write, self.paths.destination));
-        FileGrants::new([FileEffect::Read, FileEffect::ReadRelative], path_write)
+        FileGrants::from_checked_paths([FileEffect::Read, FileEffect::ReadRelative], path_write)
     }
 }
 
@@ -257,7 +257,7 @@ fn check_publication_verifier(
         )
         .then_some((FileEffect::Read, parameter))
     });
-    let allowed = FileGrants::new([], protected_inputs);
+    let allowed = FileGrants::from_checked_paths([], protected_inputs);
     let index = EffectIndex::of(graph, true);
     let mut diagnostic = Diagnostic::new(
         "output_verifier_effects",

@@ -18,7 +18,7 @@ use crate::diagnostic::{
 };
 use crate::digest::is_sha256;
 use crate::effects::{
-    self, Effect, EffectIndex, PendingFileEffects,
+    self, Effect, EffectIndex, PendingFileEffects, PreparedFilePolicy,
     check_requirements as check_file_effect_requirements,
 };
 use crate::model::{
@@ -644,7 +644,8 @@ pub(crate) fn validate_transition<'a>(
 pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
     let mut analysis = Analysis::default();
     let memberships = graph.function_memberships();
-    structure(graph, &memberships, &mut analysis);
+    let mut file_policies = Vec::new();
+    structure(graph, &memberships, &mut analysis, &mut file_policies);
     let layouts = if analysis.diagnostics.is_empty() {
         value_layout::check_owned_layouts(graph, &mut analysis)
     } else {
@@ -671,8 +672,11 @@ pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
             parameter_flow::check_current(graph, &mut analysis.diagnostics);
             effects::check_policy_paths(graph, &mut analysis.diagnostics);
             if analysis.diagnostics.is_empty() {
-                analysis.pending_file_effects =
-                    check_file_effect_requirements(graph, &mut analysis.diagnostics);
+                analysis.pending_file_effects = check_file_effect_requirements(
+                    graph,
+                    &file_policies,
+                    &mut analysis.diagnostics,
+                );
                 publication::check_effects(graph, &checker.memberships, &mut analysis);
             }
         }
@@ -701,9 +705,9 @@ pub(crate) fn analyze_retired_rule(
     // Both snapshots were already checked. Only the old links and obligations
     // need checking in the candidate, independently of the current rules.
     let mut analysis = Analysis::default();
-    if let Some(allowed) = allowed_file_effects {
-        check_file_effect_policy(graph, id, targets, allowed, &mut analysis);
-    }
+    let file_policy = allowed_file_effects
+        .as_ref()
+        .and_then(|policy| prepare_file_effect_policy(graph, id, targets, policy, &mut analysis));
     if let Some(delegation) = delegation {
         check_delegation_requirement(
             graph,
@@ -724,13 +728,10 @@ pub(crate) fn analyze_retired_rule(
         );
     }
     if analysis.diagnostics.is_empty()
-        && let Some(allowed) = allowed_file_effects
-        && let Some(pending) = effects::check_requirement(
+        && let Some(policy) = file_policy
+        && let Some(pending) = policy.check(
             graph,
             effects.expect("historical file policies have an effect index"),
-            id,
-            targets,
-            allowed,
             &mut analysis.diagnostics,
         )
     {
@@ -739,15 +740,19 @@ pub(crate) fn analyze_retired_rule(
     analysis
 }
 
-fn check_file_effect_policy(
+fn prepare_file_effect_policy<'a>(
     graph: &Graph,
     id: Id,
     targets: &[Id],
-    policy: &FileEffectPolicy,
+    policy: &'a FileEffectPolicy,
     analysis: &mut Analysis,
-) {
-    if let Err(message) = effects::validate_policy(graph, targets, policy) {
-        analysis.error("invalid_file_effect_requirement", id, message);
+) -> Option<PreparedFilePolicy<'a>> {
+    match PreparedFilePolicy::new(graph, id, targets, policy) {
+        Ok(policy) => Some(policy),
+        Err(message) => {
+            analysis.error("invalid_file_effect_requirement", id, message);
+            None
+        }
     }
 }
 
@@ -1007,7 +1012,12 @@ pub(crate) fn executable_inputs_match(types: &[Type], inputs: &[Input], exit_cod
         || inputs.iter().map(Input::ty).eq(types.iter().copied())
 }
 
-fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &mut Analysis) {
+fn structure<'a>(
+    graph: &'a Graph,
+    memberships: &BTreeMap<Id, Membership>,
+    analysis: &mut Analysis,
+    file_policies: &mut Vec<PreparedFilePolicy<'a>>,
+) {
     if graph.format != FORMAT {
         analysis.error(
             "unsupported_format",
@@ -1558,8 +1568,11 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         }
                     }
                 }
-                if let Some(allowed) = allowed_file_effects {
-                    check_file_effect_policy(graph, id, targets, allowed, analysis);
+                if let Some(allowed) = allowed_file_effects
+                    && let Some(policy) =
+                        prepare_file_effect_policy(graph, id, targets, allowed, analysis)
+                {
+                    file_policies.push(policy);
                 }
                 if let Some(limits) = file_read_limits
                     && !valid_file_read_limits(graph, targets, limits)

@@ -93,7 +93,7 @@ impl Proofs {
             }
             proofs.needs_paths |= allowed
                 .iter()
-                .any(|permission| !matches!(permission, FilePermission::Any(_)));
+                .any(|permission| permission.needs_path_origin());
             for &target in targets {
                 proofs.by_target.entry(target).or_default().push(id);
             }

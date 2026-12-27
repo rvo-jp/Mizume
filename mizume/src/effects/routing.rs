@@ -310,7 +310,7 @@ pub(super) fn policy_decision<'a>(
     scopes: impl Iterator<Item = (Id, &'a ScopedPolicy<'a>)>,
     remaining: &mut usize,
 ) -> Result<(Decision, usize), ChoiceFailure> {
-    let mut roles = FileRoles::new(FileGrants::new(FileEffect::ALL, []));
+    let mut roles = FileRoles::new(FileGrants::from_checked_paths(FileEffect::ALL, []));
     for (id, scope) in scopes {
         let condition = scope.condition.map(|mut condition| {
             if params.get(condition.position) != Some(&condition.parameter) {

@@ -132,6 +132,10 @@ pub(crate) enum FilePermission {
 }
 
 impl FilePermission {
+    pub(crate) fn needs_path_origin(self) -> bool {
+        !matches!(self, Self::Any(_))
+    }
+
     pub(crate) fn role(self) -> Option<Id> {
         match self {
             Self::Role { role, .. } => Some(role),

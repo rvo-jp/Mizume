@@ -7,7 +7,7 @@ mod read_budgets;
 pub(crate) mod routing;
 
 pub(crate) use entry::EffectScope;
-pub(crate) use policy::{FileGrants, validate_policy};
+pub(crate) use policy::FileGrants;
 pub(crate) use policy_path::{
     bind as bind_file_paths, check_definition as check_policy_path_definition,
 };
@@ -16,8 +16,8 @@ pub(crate) use read_budgets::ReadBudgets;
 use crate::{
     diagnostic::{Diagnostic, FileEffectEvidence},
     model::{
-        FileEffect, FileEffectPolicy, FileInputSource, FilePermission, FoldDestination, FoldSource,
-        Graph, Id, Node, PublicationSource, StandardStream,
+        FileEffect, FileEffectPolicy, FileInputSource, FoldDestination, FoldSource, Graph, Id,
+        Node, PublicationSource, StandardStream,
     },
 };
 use paths::{FileUse, Operation, PathIndex};
@@ -98,7 +98,7 @@ impl EffectIndex {
             policy
                 .permissions()
                 .iter()
-                .any(|permission| !matches!(permission, FilePermission::Any(_)))
+                .any(|permission| permission.needs_path_origin())
         });
         Some(Self::of(graph, include_paths))
     }
@@ -481,34 +481,20 @@ pub(crate) fn assess_call_file_policy(
 
 pub(crate) fn check_requirements(
     graph: &Graph,
+    policies: &[PreparedFilePolicy<'_>],
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Vec<PendingFileEffects> {
-    let contracts: Vec<_> = graph
-        .nodes
-        .iter()
-        .filter_map(|(&requirement, node)| {
-            if let Node::Requirement {
-                allowed_file_effects: Some(allowed),
-                targets,
-                ..
-            } = node
-            {
-                Some((requirement, targets, allowed))
-            } else {
-                None
-            }
-        })
-        .collect();
-    let Some(index) =
-        EffectIndex::for_policies(graph, contracts.iter().map(|(_, _, allowed)| *allowed))
-    else {
+    if policies.is_empty() {
         return Vec::new();
-    };
-    contracts
-        .into_iter()
-        .filter_map(|(requirement, targets, allowed)| {
-            check_requirement(graph, index, requirement, targets, allowed, diagnostics)
-        })
+    }
+    let needs_paths = policies
+        .iter()
+        .flat_map(|policy| &policy.scopes)
+        .any(|scope| scope.allowed.has_paths(None));
+    let index = EffectIndex::of(graph, needs_paths);
+    policies
+        .iter()
+        .filter_map(|policy| policy.check(graph, index, diagnostics))
         .collect()
 }
 
@@ -630,54 +616,83 @@ pub(crate) fn check_requirement(
     policy: &FileEffectPolicy,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<PendingFileEffects> {
-    let scopes = policy::scopes(graph, targets, policy)
-        .expect("file policy targets are checked before effect analysis");
-    let mut unresolved = None;
-    for scope in scopes {
-        let target = scope.function;
-        let outcome = assess_file_policy_under(
-            graph,
-            index,
-            target,
-            scope
-                .condition
-                .into_iter()
-                .map(|condition| (condition.parameter, condition.equals))
-                .collect(),
-            &scope.allowed,
-        );
-        match outcome {
-            FilePolicyResult::Satisfied => {}
-            FilePolicyResult::Unknown {
-                witness, effect, ..
-            } => {
-                unresolved.get_or_insert(PendingFileEffects {
-                    requirement,
-                    target,
-                    witness,
-                    effect,
-                });
-            }
-            FilePolicyResult::Violated(evidence) => {
-                let (code, message) = if evidence.parameter.is_some() {
-                    (
-                        "file_path_not_allowed",
-                        "a file operation may use an argument outside its saved policy",
-                    )
-                } else {
-                    (
-                        "file_effect_not_allowed",
-                        "a function may reach a file operation outside its saved policy",
-                    )
-                };
-                let mut diagnostic = Diagnostic::new(code, requirement, message);
-                diagnostic.file_effect = Some(evidence);
-                diagnostics.push(diagnostic);
-                return None;
+    PreparedFilePolicy::new(graph, requirement, targets, policy)
+        .expect("file policy targets are checked before effect analysis")
+        .check(graph, index, diagnostics)
+}
+
+/// Resolved targets and grants from the current validation pass.
+pub(crate) struct PreparedFilePolicy<'a> {
+    requirement: Id,
+    scopes: Vec<policy::ScopedPolicy<'a>>,
+}
+
+impl<'a> PreparedFilePolicy<'a> {
+    pub(crate) fn new(
+        graph: &Graph,
+        requirement: Id,
+        targets: &[Id],
+        policy: &'a FileEffectPolicy,
+    ) -> Result<Self, String> {
+        Ok(Self {
+            requirement,
+            scopes: policy::scopes(graph, targets, policy)?,
+        })
+    }
+
+    pub(crate) fn check(
+        &self,
+        graph: &Graph,
+        index: &EffectIndex,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) -> Option<PendingFileEffects> {
+        let mut unresolved = None;
+        for scope in &self.scopes {
+            let target = scope.function;
+            let outcome = assess_file_policy_under(
+                graph,
+                index,
+                target,
+                scope
+                    .condition
+                    .into_iter()
+                    .map(|condition| (condition.parameter, condition.equals))
+                    .collect(),
+                &scope.allowed,
+            );
+            match outcome {
+                FilePolicyResult::Satisfied => {}
+                FilePolicyResult::Unknown {
+                    witness, effect, ..
+                } => {
+                    unresolved.get_or_insert(PendingFileEffects {
+                        requirement: self.requirement,
+                        target,
+                        witness,
+                        effect,
+                    });
+                }
+                FilePolicyResult::Violated(evidence) => {
+                    let (code, message) = if evidence.parameter.is_some() {
+                        (
+                            "file_path_not_allowed",
+                            "a file operation may use an argument outside its saved policy",
+                        )
+                    } else {
+                        (
+                            "file_effect_not_allowed",
+                            "a function may reach a file operation outside its saved policy",
+                        )
+                    };
+                    let mut diagnostic = Diagnostic::new(code, self.requirement, message);
+                    diagnostic.file_effect = Some(evidence);
+                    diagnostics.push(diagnostic);
+                    return None;
+                }
             }
         }
+        unresolved
     }
-    unresolved
 }
 
 fn classify(graph: &Graph, node: &Node) -> impl Iterator<Item = (Signal, Option<Id>)> {
