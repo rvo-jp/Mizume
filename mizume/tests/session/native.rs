@@ -2416,7 +2416,7 @@ fn directory_file_scope_reads_a_sparse_range_with_one_shared_budget() {
     let file_body = empty_block(&mut session);
     let source = json!({"directory":directory,"name":name,"length":length,"status":status});
     let open = session.insert(json!({
-        "kind":"with_file_input","relative":source,"extent":extent,"body":file_body
+        "kind":"with_file_input","path":null,"relative":source,"extent":extent,"body":file_body
     }));
     let window = session.insert(json!({
         "kind":"byte_buffer","name":"window","range":{"input":open,"offset":start,"length":count}
@@ -2513,6 +2513,16 @@ fn directory_file_scope_reads_a_sparse_range_with_one_shared_budget() {
     session.ok(json!({"op":"replace","id":open,"node":{
         "kind":"with_file_input","path":extra_path,"relative":source,"extent":extent,"body":file_body
     }}));
+    assert!(diagnostic(
+        &session.ask(json!({"op":"commit"})),
+        "conflicting_file_inputs"
+    ));
+    session.ok(json!({"op":"replace","id":open,"node":{
+        "kind":"with_file_input","path":null,"extent":extent,"body":file_body
+    }}));
+    for id in [extra_path, name, length] {
+        session.ok(json!({"op":"remove","id":id}));
+    }
     assert!(diagnostic(
         &session.ask(json!({"op":"commit"})),
         "conflicting_file_inputs"

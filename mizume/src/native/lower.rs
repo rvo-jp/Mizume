@@ -22,8 +22,9 @@ use crate::{
     effects::fold_path_decision,
     model::{
         BinaryLayouts, BlockShape, CAbiType, CArgument, CLengthEncoding, CResourceBorrow,
-        CSignatureRef, FieldValue, FileInputRange, FileValidation, FoldDestination, Graph, Id,
-        JsonField, LineCounts, Literal, Node, Operator, RelativeFileRead, Type, WordFormat,
+        CSignatureRef, FieldValue, FileInputRange, FileInputSource, FileValidation,
+        FoldDestination, Graph, Id, JsonField, LineCounts, Literal, Node, Operator,
+        RelativeFileRead, Type, WordFormat,
     },
 };
 use std::{
@@ -1154,36 +1155,22 @@ range_body_{id}:"#
                 } => {
                     self.with_file_bytes(id, path, body, on_missing, on_unavailable, on_limit);
                 }
-                Node::WithFileInput {
-                    path: Some(path),
-                    extent,
-                    body,
-                    ..
-                } => self.with_named_file_input(id, path, extent, body),
-                Node::WithFileInput {
-                    artifact: Some(reference),
-                    extent,
-                    body,
-                    ..
+                ref node @ Node::WithFileInput { extent, body, .. } => {
+                    match FileInputSource::selected(node).expect("file input source was checked") {
+                        FileInputSource::Named(path) => {
+                            self.with_named_file_input(id, *path, extent, body);
+                        }
+                        FileInputSource::Artifact(reference) | FileInputSource::View(reference) => {
+                            self.with_borrowed_input(id, *reference, extent, body);
+                        }
+                        FileInputSource::Relative(relative) => {
+                            self.with_relative_file_input(id, relative, extent, body);
+                        }
+                        FileInputSource::Section(section) => {
+                            self.with_file_section(id, section, extent, body);
+                        }
+                    }
                 }
-                | Node::WithFileInput {
-                    view: Some(reference),
-                    extent,
-                    body,
-                    ..
-                } => self.with_borrowed_input(id, reference, extent, body),
-                Node::WithFileInput {
-                    relative: Some(ref relative),
-                    extent,
-                    body,
-                    ..
-                } => self.with_relative_file_input(id, relative, extent, body),
-                Node::WithFileInput {
-                    section: Some(ref section),
-                    extent,
-                    body,
-                    ..
-                } => self.with_file_section(id, section, extent, body),
                 Node::WithArtifact { .. } => self.with_artifact(id),
                 Node::WithArtifactValue {
                     value,

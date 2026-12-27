@@ -1,6 +1,6 @@
 use super::{Function, entry, llvm_type};
 use crate::model::{
-    BYTE_LIMIT, FileInputRange, FileInputSection, Id, Node, RelativeFileRead, Type,
+    BYTE_LIMIT, FileInputRange, FileInputSection, FileInputSource, Id, Node, RelativeFileRead, Type,
 };
 use std::fmt::{Arguments, Write};
 
@@ -150,17 +150,16 @@ relative_file_done_{id}:"#
 
     fn file_range_binding(&self, input: Id) -> ReadBinding {
         let (extent, base, budget) = match &self.graph.nodes[&input] {
-            Node::WithFileInput {
-                extent,
-                artifact,
-                view,
-                section,
-                ..
-            } => {
-                let base = if artifact.is_some() || view.is_some() || section.is_some() {
-                    format!("%range_base_{input}")
-                } else {
-                    "0".to_owned()
+            node @ Node::WithFileInput { extent, .. } => {
+                let source =
+                    FileInputSource::selected(node).expect("file input source was checked");
+                let base = match source {
+                    FileInputSource::Named(_) | FileInputSource::Relative(_) => "0".to_owned(),
+                    FileInputSource::Artifact(_)
+                    | FileInputSource::View(_)
+                    | FileInputSource::Section(_) => {
+                        format!("%range_base_{input}")
+                    }
                 };
                 (*extent, base, format!("%range_budget_{input}"))
             }

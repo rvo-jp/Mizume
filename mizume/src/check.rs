@@ -23,10 +23,11 @@ use crate::model::{
     ApprovedPostcondition, ArchivePin, ArrayRepeat, ArtifactOutcome, BYTE_LIMIT, BinaryLayouts,
     BlockInput, BlockShape, CAbiType, CArgument, CBufferResult, CLengthEncoding, CResourceBorrow,
     CSignature, CSignatureRef, Delegation, FORMAT, FileEffect, FileEffectPolicy, FileInputRange,
-    FilePermission, FileReadLimit, FoldDestination, Graph, Id, Input, LineIndexKind, Literal,
-    MAX_PROTECTED_INPUTS, Membership, Node, PairedLineOrder, PairedLineOutcome, PredicatePin,
-    PublicationSource, RecordFrame, RecordFrameSource, RecordProjection, ReturnValue, Role, Type,
-    USAGE_EXIT, predicate_arguments, valid_fixture_argument,
+    FileInputSource, FilePermission, FileReadLimit, FoldDestination, Graph, Id, Input,
+    LineIndexKind, Literal, MAX_PROTECTED_INPUTS, Membership, Node, PairedLineOrder,
+    PairedLineOutcome, PredicatePin, PublicationSource, RecordFrame, RecordFrameSource,
+    RecordProjection, ReturnValue, Role, Type, USAGE_EXIT, predicate_arguments,
+    valid_fixture_argument,
 };
 use publication::CheckedPublication;
 pub(crate) use publication::CheckedVerifier;
@@ -3165,29 +3166,19 @@ impl Checker<'_> {
                         self.nested_block(*on_limit, scope);
                     }
                 }
-                Node::WithFileInput {
-                    path,
-                    artifact,
-                    view,
-                    section,
-                    relative,
-                    extent,
-                    body,
-                } => {
-                    match (path, artifact, view, section, relative) {
-                        (Some(path), None, None, None, None) => {
-                            self.expect(*path, Type::Path, scope)
-                        }
-                        (None, None, None, None, Some(relative)) => {
+                node @ Node::WithFileInput { extent, body, .. } => {
+                    match FileInputSource::selected(node) {
+                        Some(FileInputSource::Named(path)) => self.expect(*path, Type::Path, scope),
+                        Some(FileInputSource::Relative(relative)) => {
                             self.check_relative_source(statement, relative, scope);
                         }
-                        (None, Some(artifact), None, None, None) => {
-                            self.expect(*artifact, Type::ArtifactView, scope)
+                        Some(FileInputSource::Artifact(artifact)) => {
+                            self.expect(*artifact, Type::ArtifactView, scope);
                         }
-                        (None, None, Some(view), None, None) => {
-                            self.expect(*view, Type::FileView, scope)
+                        Some(FileInputSource::View(view)) => {
+                            self.expect(*view, Type::FileView, scope);
                         }
-                        (None, None, None, Some(section), None) => {
+                        Some(FileInputSource::Section(section)) => {
                             self.check_file_range(statement, &section.range, scope);
                             if !matches!(
                                 scope.bindings.get(&section.status),
@@ -3203,7 +3194,7 @@ impl Checker<'_> {
                                 );
                             }
                         }
-                        _ => self.analysis.error(
+                        None => self.analysis.error(
                             "conflicting_file_inputs",
                             statement,
                             "choose one named input, borrowed view, or file section",

@@ -6,6 +6,7 @@ mod binary_layout;
 pub(crate) mod c_abi;
 mod command_line;
 mod dependencies;
+mod file_input;
 mod incoming;
 mod node_table;
 mod predicate;
@@ -24,6 +25,7 @@ pub(crate) use command_line::{
     CommandLineRef, EntryInterface, valid_fixture_argument,
 };
 pub(crate) use dependencies::{same_function_dependencies, same_function_slice};
+pub(crate) use file_input::FileInputSource;
 pub(crate) use node_table::{DeclarationKind, NodeTable};
 pub(crate) use predicate::{
     BoundEquation, PredicateArgument, ResultEquation, direct_result, predicate_arguments,

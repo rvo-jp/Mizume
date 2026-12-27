@@ -16,8 +16,8 @@ pub(crate) use read_budgets::ReadBudgets;
 use crate::{
     diagnostic::{Diagnostic, FileEffectEvidence},
     model::{
-        FileEffect, FileEffectPolicy, FilePermission, FoldDestination, Graph, Id, Node,
-        PublicationSource, StandardStream,
+        FileEffect, FileEffectPolicy, FileInputSource, FilePermission, FoldDestination, Graph, Id,
+        Node, PublicationSource, StandardStream,
     },
 };
 use paths::{FileUse, Operation, PathIndex};
@@ -719,6 +719,10 @@ fn classify(graph: &Graph, node: &Node) -> impl Iterator<Item = (Signal, Option<
     );
     let tracks_publication_read =
         candidate || matches!(node, Node::ByteBuffer { .. } | Node::WithFileBytes { .. });
+    let candidate_read = |source| {
+        (!matches!(graph.nodes.get(source), Some(Node::ArtifactBorrow { .. })))
+            .then_some((Signal::Observed(Effect::CandidateRead), None))
+    };
     let execution = match node {
         Node::FoldFile {
             path,
@@ -736,26 +740,24 @@ fn classify(graph: &Graph, node: &Node) -> impl Iterator<Item = (Signal, Option<
                 Node::ByteBuffer {
                     source: Some(path), ..
                 }
-                | Node::WithFileInput {
-                    path: Some(path), ..
-                }
                 | Node::WithFileBytes { path, .. } => {
                     Some((Signal::file(FileEffect::Read), Some(*path)))
                 }
-                Node::WithFileInput {
-                    artifact: Some(source),
-                    ..
+                Node::WithFileInput { .. } => {
+                    FileInputSource::supplied(node).find_map(|source| match source {
+                        FileInputSource::Named(path) => {
+                            Some((Signal::file(FileEffect::Read), Some(*path)))
+                        }
+                        FileInputSource::Artifact(source) => candidate_read(source),
+                        FileInputSource::View(_) => {
+                            Some((Signal::Observed(Effect::FileViewRead), None))
+                        }
+                        _ => None,
+                    })
                 }
-                | Node::AppendArtifactRange { source, .. }
-                    if !matches!(graph.nodes.get(source), Some(Node::ArtifactBorrow { .. })) =>
-                {
-                    Some((Signal::Observed(Effect::CandidateRead), None))
-                }
+                Node::AppendArtifactRange { source, .. } => candidate_read(source),
                 Node::WithDirectoryInput { path, .. } => {
                     Some((Signal::file(FileEffect::ReadRelative), Some(*path)))
-                }
-                Node::WithFileInput { view: Some(_), .. } => {
-                    Some((Signal::Observed(Effect::FileViewRead), None))
                 }
                 Node::SaveBytes { path, .. } => {
                     Some((Signal::file(FileEffect::Write), Some(*path)))

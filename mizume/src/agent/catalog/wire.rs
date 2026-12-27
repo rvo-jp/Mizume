@@ -2,7 +2,7 @@
 use super::super::protocol::Request;
 use crate::{
     digest::{HEX_LEN, SHA256_PATTERN},
-    model::{CAbiType, ReadLimitScope},
+    model::{CAbiType, FileInputSource, ReadLimitScope},
 };
 use schemars::{JsonSchema, generate::SchemaSettings};
 use serde_json::{Map, Value, json};
@@ -77,9 +77,9 @@ pub(super) fn edits() -> &'static Value {
         let supplied = |field: &str| {
             json!({"required": [field], "properties": {field: {"not": {"type": "null"}}}})
         };
-        file_input["oneOf"] = json!([
-            supplied("path"), supplied("relative"), supplied("artifact"), supplied("view"), supplied("section")
-        ]);
+        file_input["oneOf"] = Value::Array(
+            FileInputSource::KEYS.iter().map(|key| supplied(key)).collect(),
+        );
         let fold = variant(&mut schema["$defs"]["Node"], "kind", "fold_file");
         fold["oneOf"] = json!([supplied("path"), supplied("range")]);
         fold["not"] = json!({"allOf":[supplied("range"),supplied("stdin_max_bytes")]});
