@@ -96,15 +96,21 @@ pub(super) fn invoke(
     // Byte fixtures use actual allocation lengths capped by the snapshot validator.
     // Narrowing a generated fixture to a signed C length cannot overflow.
     const { assert!(BYTE_LIMIT <= i32::MAX as usize) };
-    for (argument, (ty, counted)) in signature.abi_parameters().enumerate() {
+    let operands = signature.export_operands();
+    for (argument, ty) in signature.params().enumerate() {
         if ty.graph_type().is_borrowed_bytes() {
-            expand_view(ir, case, argument, &args[argument], counted);
+            expand_view(
+                ir,
+                case,
+                argument,
+                &args[argument],
+                operands.counts_length(argument),
+            );
         }
     }
-    let args: Vec<_> = signature
-        .public_arguments()
+    let args: Vec<_> = operands
         .iter()
-        .map(|&part| match signature.operand(part) {
+        .map(|operand| match operand {
             COperand::Value { parameter, .. } => args[parameter].clone(),
             COperand::Address { parameter, .. } => format!("ptr %c_view{case}_{parameter}.address"),
             COperand::SignedLength { parameter } => {

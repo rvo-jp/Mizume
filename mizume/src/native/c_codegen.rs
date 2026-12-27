@@ -4,8 +4,8 @@ use crate::{
     check::{CheckedGraph, external_link_required},
     kernel::{Outcome, failure},
     model::{
-        C_VOID_RESOURCE_TAG, CAbiType, CArgument, CSignatureRef, Graph, Id, Node, Substitution,
-        c_abi::{COperand, acquisition_operands, exports},
+        C_VOID_RESOURCE_TAG, CAbiType, CSignatureRef, Graph, Id, Node, Substitution,
+        c_abi::{COperand, COperands, acquisition_operands, exports},
         c_resource_pointer,
     },
 };
@@ -19,7 +19,7 @@ enum CDeclaration<'a> {
     Function {
         signature: CSignatureRef<'a>,
         resource_tag: Option<&'a str>,
-        arguments: Cow<'a, [CArgument]>,
+        arguments: COperands,
     },
     Acquire(&'a str, &'a [CAbiType], Option<(usize, &'a str)>),
     Release(&'a str, Option<CAbiType>),
@@ -85,10 +85,7 @@ fn render_c_header(
                         CDeclaration::Function {
                             signature,
                             resource_tag,
-                            arguments: signature.c_arguments(
-                                *borrow,
-                                layout.as_ref().map(|layout| layout.arguments.as_slice()),
-                            ),
+                            arguments: signature.import_operands(*borrow, layout.as_ref()),
                         },
                     );
                 }
@@ -144,7 +141,7 @@ fn render_c_header(
                 CDeclaration::Function {
                     signature,
                     resource_tag: None,
-                    arguments: signature.public_arguments(),
+                    arguments: signature.export_operands(),
                 },
             )
         }));
@@ -174,10 +171,7 @@ fn render_c_header(
                 arguments,
             } => (
                 signature.returns().c_spelling().to_owned(),
-                c_parameters(
-                    arguments.iter().map(|&part| signature.operand(part)),
-                    resource_tag,
-                ),
+                c_parameters(arguments.iter(), resource_tag),
             ),
             CDeclaration::Acquire(tag, params, parent) => (
                 c_resource_pointer(tag).into_owned(),
@@ -254,10 +248,10 @@ fn emit_c_export(
     let ty = lower::llvm_type(signature.returns().graph_type());
     let graph_ty = lower::llvm_type(signature.graph_returns());
     let mut signed_lengths = Vec::new();
-    let params: Vec<_> = signature
-        .public_arguments()
+    let operands = signature.export_operands();
+    let params: Vec<_> = operands
         .iter()
-        .map(|&part| match signature.operand(part) {
+        .map(|operand| match operand {
             COperand::Value { parameter, ty } => {
                 format!("{} %p{parameter}", lower::llvm_type(ty.graph_type()))
             }
@@ -293,7 +287,8 @@ fn emit_c_export(
         writeln!(module, "  br i1 {negative}, label %invalid_length, label %invoke\ninvalid_length:\n  ret {ty} {fallback}\ninvoke:").unwrap();
     }
     let mut args = Vec::new();
-    for (i, (param, counted)) in signature.abi_parameters().enumerate() {
+    for (i, param) in signature.params().enumerate() {
+        let counted = operands.counts_length(i);
         if param.graph_type().is_borrowed_bytes() {
             if counted {
                 writeln!(module, "  %len{i} = load i64, ptr %count{i}").unwrap();

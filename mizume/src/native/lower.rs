@@ -697,11 +697,8 @@ pub(crate) fn declare_imports(
             unreachable!("C imports were validated")
         };
         let signature = CSignatureRef::typed(signature, result.as_ref());
-        let arguments = signature.c_arguments(
-            *borrow,
-            layout.as_ref().map(|layout| layout.arguments.as_slice()),
-        );
-        let params = llvm_c_parameters(arguments.iter().map(|&part| signature.operand(part)));
+        let operands = signature.import_operands(*borrow, layout.as_ref());
+        let params = llvm_c_parameters(operands.iter());
         writeln!(
             module,
             "declare {} @{symbol}({params})",
@@ -1959,10 +1956,9 @@ resource_body_{scope}:"#
             unreachable!("C calls were validated")
         };
         let signature = CSignatureRef::typed(signature, result.as_ref());
+        let arguments = signature.import_operands(*borrow, layout.as_ref());
         let mut values = Vec::new();
-        for (index, (&arg, (param, counted))) in
-            args.iter().zip(signature.abi_parameters()).enumerate()
-        {
+        for (index, (&arg, param)) in args.iter().zip(signature.params()).enumerate() {
             let value = self.expression(arg);
             let ty = param.graph_type();
             if ty.is_borrowed_bytes() {
@@ -1979,7 +1975,7 @@ resource_body_{scope}:"#
                     format!("%c_ptr_{id}_{index}")
                 };
                 values.push(format!("ptr {pointer}"));
-                if counted {
+                if arguments.counts_length(index) {
                     writeln!(self.allocas, "  %c_count_{id}_{index} = alloca i64").unwrap();
                     writeln!(
                         self.body,
@@ -1991,14 +1987,10 @@ resource_body_{scope}:"#
                 values.push(format!("{} {value}", llvm_type(ty)));
             }
         }
-        let arguments = signature.c_arguments(
-            *borrow,
-            layout.as_ref().map(|layout| layout.arguments.as_slice()),
-        );
         let mut operands = Vec::new();
         let mut overflow = None;
-        for &part in arguments.iter() {
-            let operand = match signature.operand(part) {
+        for part in arguments.iter() {
+            let operand = match part {
                 COperand::Value { parameter, .. } | COperand::Address { parameter, .. } => {
                     values[parameter].clone()
                 }

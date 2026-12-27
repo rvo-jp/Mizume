@@ -1,5 +1,8 @@
 //! Public C declarations and their resolved argument order.
-use super::{CAbiType, CArgument, CLengthEncoding, CSignatureRef, Graph, Id, Node};
+use super::{
+    CAbiType, CArgument, CArgumentLayout, CLengthEncoding, CResourceBorrow, CSignatureRef, Graph,
+    Id, Node,
+};
 
 #[derive(Clone, Copy)]
 pub(crate) enum COperand {
@@ -12,7 +15,7 @@ pub(crate) enum COperand {
 }
 
 impl COperand {
-    pub(crate) fn resolve(
+    fn resolve(
         part: CArgument,
         parameter_type: impl FnOnce(usize) -> CAbiType,
         counted: impl FnOnce(usize) -> bool,
@@ -30,21 +33,58 @@ impl COperand {
                 parameter,
                 encoding: CLengthEncoding::I32,
             } => Self::SignedLength { parameter },
-            CArgument::Length { parameter, .. } if counted(parameter) => {
-                Self::CountAddress { parameter }
-            }
-            CArgument::Length { parameter, .. } => Self::SizeLength { parameter },
+            CArgument::Length {
+                parameter,
+                encoding: CLengthEncoding::Size,
+            } if counted(parameter) => Self::CountAddress { parameter },
+            CArgument::Length {
+                parameter,
+                encoding: CLengthEncoding::Size,
+            } => Self::SizeLength { parameter },
             CArgument::Resource => Self::Resource,
         }
     }
 }
 
+pub(crate) struct COperands(Vec<COperand>);
+
+impl COperands {
+    pub(crate) fn iter(&self) -> impl Iterator<Item = COperand> + '_ {
+        self.0.iter().copied()
+    }
+
+    pub(crate) fn counts_length(&self, parameter: usize) -> bool {
+        self.iter().any(|operand| {
+            matches!(operand, COperand::CountAddress { parameter: counted } if counted == parameter)
+        })
+    }
+}
+
 impl CSignatureRef<'_> {
-    pub(crate) fn operand(self, part: CArgument) -> COperand {
-        COperand::resolve(
-            part,
-            |parameter| self.params().nth(parameter).expect("validated C argument"),
-            |parameter| self.passes_length_by_reference(parameter),
+    pub(crate) fn export_operands(self) -> COperands {
+        self.resolve_operands(&self.public_arguments())
+    }
+
+    pub(crate) fn import_operands(
+        self,
+        borrow: Option<CResourceBorrow>,
+        layout: Option<&CArgumentLayout>,
+    ) -> COperands {
+        self.resolve_operands(&self.c_arguments(borrow, layout.map(|layout| &*layout.arguments)))
+    }
+
+    fn resolve_operands(self, parts: &[CArgument]) -> COperands {
+        COperands(
+            parts
+                .iter()
+                .map(|&part| {
+                    COperand::resolve(
+                        part,
+                        |parameter| self.params().nth(parameter).expect("validated C argument"),
+                        |parameter| self.passes_length_by_reference(parameter),
+                    )
+                })
+                .collect(),
         )
     }
 }
