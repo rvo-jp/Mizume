@@ -87,25 +87,18 @@ C の利用側から調べる場合は `view:"public_c_api"` を使う。`names`
 
 `overview.names` はモジュールに所属する関数も返し、`module` と組み合わせるとそのモジュール内に限定する。所属関数の要約には `module` と `exported` が付く。本文を取得しない名前照会では、戻り値の型に加え、`parameters` に引数名と型を宣言順で返す。引数情報は 1 ページあたり合計 2 KiB 以内とし、収まらない関数では引数の件数を返す。詳細が必要なら、得られた関数 ID を使って `nodes` で対象を絞る。
 
-`overview` に `{"view":"result_completion","module":"ledger"}` を指定すると、保存した制約で公開関数の結果 Hole を補完できるか分かる。`candidate` はリビジョンとスナップショットを固定した `candidate_call` を返す。その引数を `apply` に渡すと、補完した版の保存条件を検証して確定する。`blocked` は不足や不一致のある関数を返し、`next_after` で続きが取得できる。`no_result_holes` は公開関数の戻り式に直接の Hole がない状態。照会はソルバーやプログラムを起動せず、確定版を書き換えない。 [結果の補完](EDITING.md#固定した等式から戻り式を作る)
+`overview` に `{"view":"result_completion","module":"ledger"}` を指定すると、保存した制約で公開関数の結果 Hole を補完できるか分かる。`candidate` はリビジョンとスナップショットを固定した `candidate_call` を返す。その引数を `apply` に渡すと、補完した版の保存条件を検証して確定する。`blocked` は不足や不一致のある関数を返し、`next_after` で続きが取得できる。`no_result_holes` は公開関数の戻り式に直接の Hole がない状態。照会はソルバーやプログラムを起動せず、確定版を書き換えない。 [結果の補完](COMPLETION.md#固定した等式から戻り式を作る)
 
-`apply` に `revision` と `edits` を送る。編集の形は JSON Lines のセッションと共通。[基本操作](SESSION.md#基本操作)のほか、[`extract_parameter`](EDITING.md#定数からの引数抽出)、[`introduce_variant`](EDITING.md#公開関数の互換性を保つ引数化)、[`repair_literal`](VERIFICATION.md#戻り値の失敗から整数定数の修正候補を求める)も指定できる。対象関数内で値が一意なら `literal:{"value":3}` のように指定できる。定数を引数化すると Kernel が型を決定し、対象の呼び出しを一括更新する。新しい引数と各呼び出しの従来値にも ID を割り当てる。通常の挿入ノードには、`overview` の `next_id` から順に ID が割り当てられる。同じ一括編集の中で、後から挿入するノードも参照できる。成功応答には新しいリビジョンと `inserted` の編集番号・割当 ID が返る。
+`apply` に `revision` と `edits` を送る。編集の形は JSON Lines のセッションと共通。[基本操作](SESSION.md#基本操作)のほか、[`extract_parameter`](EDITING.md#定数からの引数抽出)、[`introduce_variant`](EDITING.md#公開関数の互換性を保つ引数化)、[`repair_literal`](VERIFICATION.md#戻り値の失敗から整数定数の修正候補を求める)も指定できる。通常の挿入ノードには、`overview` の `next_id` から順に ID が割り当てられる。同じ一括編集の中で、後から挿入するノードも参照できる。成功応答には新しいリビジョンと `inserted` の編集番号・割当 ID が返る。
 
-既存のモジュールに公開関数を加える場合は `export_function` にモジュールと関数の ID を指定する。新規関数の挿入と一緒に適用でき、公開一覧を取得して組み直す作業は Kernel が引き受ける。 [指定と確定時の検査](EDITING.md#モジュールへ公開関数を加える)
+| 編集したいこと | 操作 |
+| --- | --- |
+| 新しく挿入した関数を同じトランザクションで公開する | [`export_function`](MODULES.md#モジュールへ公開関数を加える) |
+| 既存の公開入口を残して呼び出しを移す | [`introduce_variant`](EDITING.md#公開関数の互換性を保つ引数化)・[`pack_parameters`](EDITING.md#連続する引数をレコードにまとめる) |
+| 既存の呼び出し全体に引数の定数条件を課す | [`apply.call_policy`](EDITING.md#呼び出し時の引数条件) |
+| 移行後に旧入口の利用を制限し、違反を修復する | [`forbid_calls`・`enforce_call_scope`](EDITING.md#モジュール内の旧関数の直接呼び出しを制限する)・[`enforce_call_contracts`](EDITING.md#保持した呼び出し条件をまとめて修復する) |
 
-既存公開関数を保ち、新しい引数付き API を公開する場合は `introduce_variant` で呼び出し元モジュールを指定する。 [互換性を保つ引数化](EDITING.md#公開関数の互換性を保つ引数化)
-
-連続するスカラー引数を既存レコードのフィールドへ束ねる場合は `pack_parameters` を使う。旧署名を保ち、指定モジュールの呼び出しと保存済みの直接例をまとめて移行できる。 [引数をレコードにまとめる操作](EDITING.md#連続する引数をレコードにまとめる)
-
-移行したモジュールが後続版で旧入口を直接使うことを制限する場合は、保持要求に `forbid_calls` を設定する。合意した例外は関数 ID で示す。 [旧入口の利用範囲](EDITING.md#モジュール内の旧関数の直接呼び出しを制限する)
-
-旧入口の委譲契約が確定版にあれば、`enforce_call_scope` で制限違反を一括で修復できる。編集の再開でも、制限を保存する変更と同時にも使える。 [呼び出しによる違反の修復](EDITING.md#モジュール内の旧関数の直接呼び出しを制限する)
-
-確定済みの旧入口の利用制限と引数伝播条件を調べて同じ編集で適用するには、`enforce_call_contracts` を使う。 [一括修復の条件と応答](EDITING.md#保持した呼び出し条件をまとめて修復する)
-
-公開関数を残す移行は `introduce_variant` にモジュール名・関数名・定数値・呼び出し側モジュール名を指定できる。リビジョンが分かれば対象 ID の照会を省ける。 [指定例](EDITING.md#公開関数の互換性を保つ引数化)
-
-ライブラリの API 変更では、対象名を `overview.names` で指定し、`apply.call_policy` で既存の全呼び出しに対する引数の定数条件を確定時に照合できる。 [指定形式と保証範囲](EDITING.md#呼び出し時の引数条件)
+リビジョンが分かる場合、名前と値を受け付ける操作では操作前の対象 ID の照会を省ける。 [名前と値で指定する移行](EDITING.md#公開関数の互換性を保つ引数化)
 
 保持した要求は `overview.roots` の `retained: true` で探せる。初回に入口の Hole と要求を一緒に確定し、実装セッションではその入口を完成させる。意図的な仕様改訂には要求 ID を指定した `{"op":"set_requirement_retained","id":6,"retained":false}` を使う。 [保持と改訂の意味](DESIGN.md#編集と永続化)
 
