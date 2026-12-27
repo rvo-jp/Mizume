@@ -1,6 +1,8 @@
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{
+    fmt::Write as _,
     fs,
     io::{Read, Seek, Write},
     path::{Path, PathBuf},
@@ -11,13 +13,57 @@ use std::{
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 pub fn run() -> Result<()> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let status = Command::new("cargo")
-        .current_dir(root)
-        .args(["test", "--workspace", "--locked"])
+    let workspace = Workspace::current()?;
+    eprintln!("Checking {}", workspace.root.display());
+    let status = workspace
+        .cargo("test")
+        .args(["--workspace", "--locked"])
         .status()?;
     ensure!(status.success(), "workspace tests failed");
-    smoke(root, &compiler(root)?)
+    smoke(&workspace.root, &compiler(&workspace)?)
+}
+
+struct Workspace {
+    root: PathBuf,
+    target: PathBuf,
+}
+
+impl Workspace {
+    fn current() -> Result<Self> {
+        let output = Command::new("cargo")
+            .args(["metadata", "--no-deps", "--format-version", "1", "--locked"])
+            .output()?;
+        let project: Value =
+            serde_json::from_slice(&succeeded(output, "Locating the Cargo workspace")?)?;
+        let root = PathBuf::from(
+            project["workspace_root"]
+                .as_str()
+                .context("Cargo workspace directory missing")?,
+        );
+        let build_location = Path::new(
+            project["target_directory"]
+                .as_str()
+                .context("Cargo target directory missing")?,
+        );
+        // Cargo can reuse artifacts across worktrees that share its target directory.
+        let mut key = String::with_capacity(64);
+        for byte in Sha256::digest(root.as_os_str().as_encoded_bytes()) {
+            write!(key, "{byte:02x}").expect("writing to a String succeeds");
+        }
+        let target = build_location.join("xtask-check").join(key);
+        Ok(Self { root, target })
+    }
+
+    fn cargo(&self, operation: &str) -> Command {
+        let mut command = Command::new("cargo");
+        command
+            .current_dir(&self.root)
+            .arg(operation)
+            .arg("--target-dir")
+            .arg(&self.target)
+            .env("CARGO_BUILD_BUILD_DIR", &self.target);
+        command
+    }
 }
 
 fn smoke(source: &Path, binary: &Path) -> Result<()> {
@@ -175,10 +221,9 @@ fn succeeded(output: Output, task: &str) -> Result<Vec<u8>> {
     Ok(output.stdout)
 }
 
-fn compiler(source: &Path) -> Result<PathBuf> {
-    let mut cargo = Command::new("cargo");
-    cargo.current_dir(source).args([
-        "build",
+fn compiler(workspace: &Workspace) -> Result<PathBuf> {
+    let mut cargo = workspace.cargo("build");
+    cargo.args([
         "--locked",
         "--release",
         "-p",
