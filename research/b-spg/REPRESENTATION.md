@@ -14,7 +14,7 @@
 | 公開まで値をどう持ち、何が読まれるか | [成果の保持](OUTCOME_VALUES.md)・[借用と寿命](BORROWED_VALUES.md)・[順序付きの逐次公開](ORDERED_PUBLICATION.md) |
 | 一緒に公開する作用と、受け手が組み合わせられる観測 | [一括公開の範囲](ATOMIC_OBSERVATIONS.md)・[作用の前後関係](EFFECT_ORDER.md)・[組み合わせで明らかになる情報](EFFECT_ORDER.md#一緒に観測できる公開を検査する)・[進行の約束](PROGRESS_CONTRACTS.md) |
 | 既存の約束を保ったまま編集・再開・交換する条件 | [公開操作を共有する場合](MODULE_INTERFACES.md)・[編集の意味](PROGRAM_EDITS.md)・[配送と状態の改訂](LIVE_REVISION.md)・[環境間の保存状態](PORTABLE_STATE.md)・[集計の変更](EDITABLE_AGGREGATES.md) |
-| 過去の外部操作への責務と監査 | [確定・再送・残務](EXTERNAL_COMMITMENTS.md)・[割当ての改訂](ALLOCATION_REVISION.md)・[過去の条件の再評価](COUNTERFACTUAL_REVIEW.md)・[後続を保つ取消し](SELECTIVE_REPAIR.md) |
+| 過去の外部操作への責務と監査 | [確定・再送・残務](EXTERNAL_COMMITMENTS.md)・[割当ての改訂](ALLOCATION_REVISION.md)・[過去の条件と処理記録の再評価](COUNTERFACTUAL_REVIEW.md)・[後続を保つ取消し](SELECTIVE_REPAIR.md) |
 
 ## 観測を記録する表現案
 
