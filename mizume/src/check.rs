@@ -23,8 +23,8 @@ use crate::model::{
     ApprovedPostcondition, ArchivePin, ArrayRepeat, ArtifactOutcome, BYTE_LIMIT, BinaryLayouts,
     BlockInput, BlockShape, CAbiType, CArgument, CBufferResult, CLengthEncoding, CResourceBorrow,
     CSignature, CSignatureRef, Delegation, FORMAT, FileEffect, FileEffectPolicy, FileInputRange,
-    FileInputSource, FilePermission, FileReadLimit, FoldDestination, Graph, Id, Input,
-    LineIndexKind, Literal, MAX_PROTECTED_INPUTS, Membership, Node, PairedLineOrder,
+    FileInputSource, FilePermission, FileReadLimit, FoldDestination, FoldInput, FoldSource, Graph,
+    Id, Input, LineIndexKind, Literal, MAX_PROTECTED_INPUTS, Membership, Node, PairedLineOrder,
     PairedLineOutcome, PredicatePin, PublicationSource, RecordFrame, RecordFrameSource,
     RecordProjection, ReturnValue, Role, Type, USAGE_EXIT, predicate_arguments,
     valid_fixture_argument,
@@ -4946,15 +4946,9 @@ impl Checker<'_> {
                 self.expect(*key, Type::ByteView, scope);
                 Some(Type::I32)
             }
-            Node::FoldFile {
-                path,
-                range,
-                stdin_max_bytes,
+            node @ Node::FoldFile {
                 initial,
                 state,
-                byte,
-                line,
-                block,
                 update,
                 max_buffer_bytes,
                 status,
@@ -4962,12 +4956,10 @@ impl Checker<'_> {
                 output,
                 ..
             } => {
-                match (path, range) {
-                    (Some(path), None) => self.expect(*path, Type::Path, scope),
-                    (None, Some(range)) if stdin_max_bytes.is_none() => {
-                        self.check_file_range(id, range, scope)
-                    }
-                    _ => {
+                match FoldSource::selected(node) {
+                    Some(FoldSource::Path { path, .. }) => self.expect(path, Type::Path, scope),
+                    Some(FoldSource::Range(range)) => self.check_file_range(id, range, scope),
+                    None => {
                         self.analysis.error(
                             "invalid_fold_source", id,
                             "choose a path or a range of an open input; only a path can route to standard input",
@@ -4975,19 +4967,22 @@ impl Checker<'_> {
                         return None;
                     }
                 }
-                let (input, input_ty) = match (byte, line, block) {
-                    (Some(byte), None, None) => (*byte, Type::I32),
-                    (None, Some(line), None) => {
+                let (input, input_ty, line, block) = match FoldInput::selected(node) {
+                    Some(FoldInput::Byte(byte)) => (byte, Type::I32, None, None),
+                    Some(FoldInput::Line(line)) => {
                         if line.max_bytes as usize > BYTE_LIMIT {
                             self.analysis
                                 .error("invalid_line_fold", id, "use a bounded line view");
                         }
-                        (line.binding, Type::ByteView)
+                        (line.binding, Type::ByteView, Some(line), None)
                     }
-                    (None, None, Some(block)) => {
-                        (block.binding, self.block_input_type(id, block, scope)?)
-                    }
-                    _ => {
+                    Some(FoldInput::Block(block)) => (
+                        block.binding,
+                        self.block_input_type(id, block, scope)?,
+                        None,
+                        Some(block),
+                    ),
+                    None => {
                         self.analysis.error(
                             "invalid_fold_input",
                             id,

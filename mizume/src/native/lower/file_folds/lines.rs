@@ -131,12 +131,12 @@ pub(super) fn emit(
     fields: &BTreeMap<Id, FieldLayout>,
     id: Id,
     node: &Node,
+    line: &LineInput,
     module: &mut String,
 ) {
     let Node::FoldFile {
         initial,
         state,
-        line: Some(line),
         update,
         until,
         output,

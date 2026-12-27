@@ -16,8 +16,8 @@ pub(crate) use read_budgets::ReadBudgets;
 use crate::{
     diagnostic::{Diagnostic, FileEffectEvidence},
     model::{
-        FileEffect, FileEffectPolicy, FileInputSource, FilePermission, FoldDestination, Graph, Id,
-        Node, PublicationSource, StandardStream,
+        FileEffect, FileEffectPolicy, FileInputSource, FilePermission, FoldDestination, FoldSource,
+        Graph, Id, Node, PublicationSource, StandardStream,
     },
 };
 use paths::{FileUse, Operation, PathIndex};
@@ -724,11 +724,16 @@ fn classify(graph: &Graph, node: &Node) -> impl Iterator<Item = (Signal, Option<
             .then_some((Signal::Observed(Effect::CandidateRead), None))
     };
     let execution = match node {
-        Node::FoldFile {
-            path,
-            stdin_max_bytes,
-            ..
-        } => fold_signals(*path, None, stdin_max_bytes.is_some(), destination),
+        Node::FoldFile { .. } => {
+            let (path, stdin) = match FoldSource::selected(node) {
+                Some(FoldSource::Path {
+                    path,
+                    stdin_max_bytes,
+                }) => (Some(path), stdin_max_bytes.is_some()),
+                Some(FoldSource::Range(_)) | None => (None, false),
+            };
+            fold_signals(path, None, stdin, destination)
+        }
         Node::FoldLinePair { left, right, .. } => fold_signals(
             Some(left.path),
             Some(right.path),

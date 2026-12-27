@@ -7,7 +7,7 @@ use super::{FieldLayout, FileFoldCode, Function, call_symbol, llvm_type};
 use crate::{
     model::{
         BinaryLayout, BlockShape, FileEmission, FileTransform, FileValidation, FileWordPatch,
-        Graph, Id, Node, Type,
+        FoldInput, Graph, Id, Node, Type,
     },
     native::{
         affine_fold::{self, IdentityRun, schedule::CopySchedule},
@@ -29,9 +29,6 @@ pub(super) fn emit_file_fold(
 ) {
     let Node::FoldFile {
         state,
-        byte,
-        ref line,
-        ref block,
         update,
         until,
         ref output,
@@ -40,11 +37,12 @@ pub(super) fn emit_file_fold(
     else {
         unreachable!("only file fold callbacks are emitted here");
     };
-    if line.is_some() {
-        lines::emit(graph, fields, id, node, module);
+    let input = FoldInput::selected(node).expect("checked fold input");
+    if let FoldInput::Line(line) = input {
+        lines::emit(graph, fields, id, node, line, module);
         return;
     }
-    if let Some(block) = block {
+    if let FoldInput::Block(block) = input {
         let ty = llvm_type(fold_state_type(graph, state));
         let mut code = Function::new(graph, fields, None, FileFoldCode::default());
         let view = llvm_type(Type::ByteView);
@@ -171,7 +169,9 @@ entry:
         .unwrap();
         return;
     }
-    let byte = byte.expect("checked byte input");
+    let FoldInput::Byte(byte) = input else {
+        unreachable!("a line or block emits its own callback");
+    };
     let ty = llvm_type(fold_state_type(graph, state));
     let mut update_code = Function::new(graph, fields, None, FileFoldCode::default());
     update_code.fold_lookup_calls = lookups.map(|plan| &plan.calls);

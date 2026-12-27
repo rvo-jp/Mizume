@@ -545,6 +545,14 @@ fn mcp_describes_accepted_node_and_edit_fields() {
         fold["inputSchema"]["not"]["allOf"][1]["required"],
         json!(["stdin_max_bytes"])
     );
+    assert_eq!(
+        fold["inputSchema"]["allOf"][0]["oneOf"],
+        json!([
+            {"required":["byte"],"properties":{"byte":{"not":{"type":"null"}}}},
+            {"required":["line"],"properties":{"line":{"not":{"type":"null"}}}},
+            {"required":["block"],"properties":{"block":{"not":{"type":"null"}}}}
+        ])
+    );
     let destinations = &fold["inputSchema"]["$defs"]["FileTransform"];
     assert!(
         destinations["oneOf"]

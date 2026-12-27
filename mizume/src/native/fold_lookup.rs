@@ -3,7 +3,7 @@ use super::{equivalence, returns};
 use crate::{
     check::{Buildable, signature_matches},
     kernel::{Outcome, insert_node},
-    model::{Graph, Id, Input, Literal, Node, Operator, ReturnValue, Type},
+    model::{FoldInput, Graph, Id, Input, Literal, Node, Operator, ReturnValue, Type},
 };
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -65,12 +65,10 @@ impl Plan {
         }
         let mut examined = BTreeMap::new();
         for (_, node) in program.nodes() {
-            let Node::FoldFile {
-                byte: Some(byte),
-                update,
-                ..
-            } = *node
-            else {
+            let Node::FoldFile { update, .. } = *node else {
+                continue;
+            };
+            let Some(FoldInput::Byte(byte)) = FoldInput::selected(node) else {
                 continue;
             };
             let mut pending = vec![update];

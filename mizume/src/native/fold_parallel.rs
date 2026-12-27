@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{
     check::{Buildable, signature_matches},
-    model::{Graph, Id, Node, Type},
+    model::{FoldInput, Graph, Id, Node, Type},
 };
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -112,8 +112,6 @@ impl Plan {
             let Node::FoldFile {
                 initial,
                 state,
-                byte,
-                ref block,
                 update,
                 max_buffer_bytes,
                 until,
@@ -123,17 +121,18 @@ impl Plan {
             else {
                 continue;
             };
-            let Some(byte) = byte else {
-                *plan
-                    .receipt
-                    .skipped
-                    .entry(if block.is_some() {
+            let input = FoldInput::selected(node).expect("checked fold input");
+            let byte = match input {
+                FoldInput::Byte(byte) => byte,
+                other => {
+                    let reason = if matches!(other, FoldInput::Block(_)) {
                         "block_requires_order"
                     } else {
                         "line_requires_order"
-                    })
-                    .or_insert(0) += 1;
-                continue;
+                    };
+                    *plan.receipt.skipped.entry(reason).or_insert(0) += 1;
+                    continue;
+                }
             };
             let cap = program
                 .fold_buffer_cap()

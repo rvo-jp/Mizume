@@ -23,8 +23,8 @@ use crate::{
     model::{
         BinaryLayouts, BlockShape, CAbiType, CArgument, CLengthEncoding, CResourceBorrow,
         CSignatureRef, FieldValue, FileInputRange, FileInputSource, FileValidation,
-        FoldDestination, Graph, Id, JsonField, LineCounts, Literal, Node, Operator,
-        RelativeFileRead, Type, WordFormat,
+        FoldDestination, FoldInput, FoldSource, Graph, Id, JsonField, LineCounts, Literal, Node,
+        Operator, RelativeFileRead, Type, WordFormat,
     },
 };
 use std::{
@@ -360,22 +360,28 @@ pub(crate) fn functions<'a>(
             }
             _ => {}
         }
-        if let Node::FoldFile {
-            output,
-            line,
-            block,
-            stdin_max_bytes,
-            ..
-        } = node
-        {
-            uses_dash_paths |= stdin_max_bytes.is_some()
-                || output.as_ref().is_some_and(|output| output.stdout_on_dash);
+        if let Node::FoldFile { output, .. } = node {
+            let source = FoldSource::selected(node).expect("checked fold source");
+            let input = FoldInput::selected(node).expect("checked fold input");
+            uses_dash_paths |= matches!(
+                source,
+                FoldSource::Path {
+                    stdin_max_bytes: Some(_),
+                    ..
+                }
+            ) || output.as_ref().is_some_and(|output| output.stdout_on_dash);
             emit_file_fold(graph, &fields, *id, node, lookups, module);
-            uses_folds |= line.is_none() && block.is_none();
-            uses_blocks |= block.is_some();
-            uses_transform |= line.is_none() && block.is_none() && output.is_some();
-            uses_lines |= line.is_some() && output.is_none();
-            selects_lines |= line.is_some() && output.is_some();
+            match input {
+                FoldInput::Byte(_) => {
+                    uses_folds = true;
+                    uses_transform |= output.is_some();
+                }
+                FoldInput::Block(_) => uses_blocks = true,
+                FoldInput::Line(_) => {
+                    uses_lines |= output.is_none();
+                    selects_lines |= output.is_some();
+                }
+            }
         }
         if let Node::FoldLinePair {
             left,
@@ -2679,21 +2685,29 @@ load_done_{id}:
   %index_key_length_{id} = extractvalue {view} {key}, 1
   %v_{id} = call i32 @mizume_line_index_find(ptr {index}, ptr %index_key_data_{id}, i64 %index_key_length_{id})"#).unwrap();
             }
-            Node::FoldFile {
-                path,
-                range,
-                stdin_max_bytes,
+            node @ Node::FoldFile {
                 initial,
                 state,
                 max_buffer_bytes,
                 status,
                 output,
-                line,
-                block,
                 ..
             } => {
-                let path = path.map(|path| self.expression(path));
-                let reader = range.as_ref().map(|range| self.fold_input_range(id, range));
+                // Evaluate the source before initial state, and configure a named reader
+                // after storing that state, as for a direct byte fold.
+                let (named, opened) = match FoldSource::selected(node).expect("checked fold source")
+                {
+                    FoldSource::Path {
+                        path,
+                        stdin_max_bytes,
+                    } => (Some((self.expression(path), stdin_max_bytes)), None),
+                    FoldSource::Range(range) => (None, Some(self.fold_input_range(id, range))),
+                };
+                let (line, block) = match FoldInput::selected(node).expect("checked fold input") {
+                    FoldInput::Byte(_) => (None, None),
+                    FoldInput::Line(line) => (Some(line), None),
+                    FoldInput::Block(block) => (None, Some(block)),
+                };
                 let initial = self.expression(*initial);
                 let max_buffer_bytes = self
                     .file_fold
@@ -2728,10 +2742,10 @@ load_done_{id}:
                     "  store {state_ty} {initial}, ptr %fold_state_{id}"
                 )
                 .unwrap();
-                let reader = reader.unwrap_or_else(|| {
-                    let path = path.expect("checked fold source");
+                let reader = opened.unwrap_or_else(|| {
+                    let (path, stdin_max_bytes) = named.expect("checked named fold input");
                     let (source, budget) =
-                        self.input_path(&format!("file_{id}"), &path, *stdin_max_bytes);
+                        self.input_path(&format!("file_{id}"), &path, stdin_max_bytes);
                     format!("ptr {source}, ptr {budget}, ptr null")
                 });
                 if let Some(context) = &context {

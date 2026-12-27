@@ -18,6 +18,7 @@ macro_rules! named_type {
 
 mod edges;
 mod file_input;
+mod fold_input;
 mod incoming;
 mod node_table;
 mod predicate;
@@ -39,6 +40,7 @@ pub(crate) use dependencies::{same_function_dependencies, same_function_slice};
 pub(crate) use edges::EdgeKind;
 pub use edges::Role;
 pub(crate) use file_input::FileInputSource;
+pub(crate) use fold_input::{FoldInput, FoldSource};
 pub(crate) use node_table::{DeclarationKind, NodeTable};
 pub(crate) use predicate::{
     BoundEquation, PredicateArgument, ResultEquation, direct_result, predicate_arguments,
