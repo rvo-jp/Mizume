@@ -1,15 +1,24 @@
 //! Relocate an application graph independently of its dependency allocations.
+use super::{
+    ModuleSnapshot, read_snapshot,
+    relocate::{self, ImportedModule},
+};
 use crate::{
+    digest::{is_sha256, sha256_hex},
     kernel::{Outcome, failure, insert_node},
     model::{Graph, Id, Node, Type, deserialize_unique_keys},
-    module_import::{self, ImportedModule, ModuleSnapshot},
+    store::Store,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, btree_map::Entry};
+use std::{
+    collections::{BTreeMap, btree_map::Entry},
+    fs,
+    path::PathBuf,
+};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct Component {
+struct Component {
     format: u32,
     #[serde(default)]
     dependencies: Vec<Dependency>,
@@ -37,14 +46,14 @@ pub(crate) enum ModuleSource {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ComponentPin {
-    pub(crate) component: String,
+    component: String,
     #[schemars(regex(pattern = crate::digest::SHA256_PATTERN))]
-    pub(crate) sha256: String,
+    sha256: String,
 }
 
-pub(crate) struct ComponentSnapshot {
-    pub(crate) graph: Graph,
-    pub(crate) declarations: BTreeMap<Id, Id>,
+pub(super) struct ComponentSnapshot {
+    pub(super) graph: Graph,
+    pub(super) declarations: BTreeMap<Id, Id>,
 }
 
 #[derive(Deserialize)]
@@ -219,19 +228,92 @@ pub(crate) struct Assembly {
     nodes: usize,
     dependencies: usize,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub(crate) symbols: BTreeMap<Id, Id>,
+    symbols: BTreeMap<Id, Id>,
+}
+
+fn component_file(store: &Store, name: &str) -> Outcome<PathBuf> {
+    store
+        .neighbor_file(name, ".component.json")
+        .map_err(|error| failure("invalid_component_file", None, error.to_string()))
+}
+
+pub(crate) fn assemble(
+    store: &Store,
+    draft: &mut Graph,
+    name: &str,
+    symbols: &[Id],
+) -> Outcome<Assembly> {
+    let file = fs::File::open(component_file(store, name)?)
+        .map_err(|error| failure("invalid_component_file", None, error.to_string()))?;
+    let component: Component = serde_json::from_reader(file)
+        .map_err(|error| failure("invalid_component_file", None, error.to_string()))?;
+    let mut trial = draft.clone();
+    let assembled = component.install(store, &mut trial, symbols, &mut vec![name.to_owned()])?;
+    *draft = trial;
+    Ok(assembled)
+}
+
+pub(super) fn read_for_update(store: &Store, pin: &ComponentPin) -> Outcome<ComponentSnapshot> {
+    read_pinned(store, pin, &mut Vec::new(), true)
+}
+
+fn read_pinned(
+    store: &Store,
+    pin: &ComponentPin,
+    lineage: &mut Vec<String>,
+    capture_declarations: bool,
+) -> Outcome<ComponentSnapshot> {
+    let path = component_file(store, &pin.component)?;
+    if !is_sha256(&pin.sha256) {
+        return Err(failure(
+            "invalid_component_file",
+            None,
+            "use a lowercase SHA-256 for the dependency component",
+        ));
+    }
+    if lineage.contains(&pin.component) || lineage.len() >= 32 {
+        let mut chain = lineage.join(" -> ");
+        chain.push_str(" -> ");
+        chain.push_str(&pin.component);
+        return Err(failure(
+            "invalid_component_dependency_chain",
+            None,
+            format!("component chain must be acyclic and contain at most 32 files: {chain}"),
+        ));
+    }
+    let bytes = fs::read(path)
+        .map_err(|error| failure("invalid_component_file", None, error.to_string()))?;
+    if sha256_hex(&bytes) != pin.sha256 {
+        return Err(failure(
+            "component_source_changed",
+            None,
+            format!("{} does not match the specified SHA-256", pin.component),
+        ));
+    }
+    let component: Component = serde_json::from_slice(&bytes)
+        .map_err(|error| failure("invalid_component_file", None, error.to_string()))?;
+    let symbols = if capture_declarations {
+        component.nodes.keys().copied().collect()
+    } else {
+        Vec::new()
+    };
+    lineage.push(pin.component.clone());
+    let mut graph = Graph::default();
+    let assembled = component.install(store, &mut graph, &symbols, lineage);
+    lineage.pop();
+    Ok(ComponentSnapshot {
+        graph,
+        declarations: assembled?.symbols,
+    })
 }
 
 impl Component {
-    pub(crate) fn declarations(&self) -> Vec<Id> {
-        self.nodes.keys().copied().collect()
-    }
-
-    pub(crate) fn install(
+    fn install(
         self,
+        store: &Store,
         draft: &mut Graph,
         symbols: &[Id],
-        mut load: impl FnMut(&ModuleSource, &str) -> Outcome<Graph>,
+        lineage: &mut Vec<String>,
     ) -> Outcome<Assembly> {
         if self.format != 1 {
             return Err(failure(
@@ -243,8 +325,11 @@ impl Component {
         let mut ids = BTreeMap::new();
         let dependencies = self.dependencies.len();
         for dependency in self.dependencies {
-            let source = load(&dependency.source, &dependency.module)?;
-            let module = module_import::link(&source, &dependency.module, draft)?;
+            let source = match &dependency.source {
+                ModuleSource::Snapshot(pin) => read_snapshot(store, pin, &dependency.module)?,
+                ModuleSource::Component(pin) => read_pinned(store, pin, lineage, false)?.graph,
+            };
+            let module = relocate::link(&source, &dependency.module, draft)?;
             for (symbol, binding) in dependency.bindings {
                 let target = binding.resolve(draft, &module).ok_or_else(|| {
                     failure(

@@ -231,7 +231,7 @@ fn project(args: Overview, kernel: &Kernel) -> Outcome<Value> {
             "revision": graph.revision,
             "module": name,
             "scope": "module",
-            "sha256": crate::module_import::fingerprint(graph, name)?,
+            "sha256": crate::modules::fingerprint(graph, name)?,
         }));
     }
     if args.names.len() > MAX_NAMES {

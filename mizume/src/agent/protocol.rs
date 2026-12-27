@@ -54,7 +54,7 @@ pub(super) enum Request {
         #[schemars(regex(pattern = crate::digest::SHA256_PATTERN))]
         sha256: String,
         #[serde(default)]
-        scope: crate::module_import::PinScope,
+        scope: crate::modules::PinScope,
     },
     AssembleComponent {
         component: String,
@@ -63,8 +63,8 @@ pub(super) enum Request {
     },
     UpdateModule {
         module: String,
-        from: crate::component::ModuleSource,
-        to: crate::component::ModuleSource,
+        from: crate::modules::ModuleSource,
+        to: crate::modules::ModuleSource,
     },
     ExportFunction {
         module: Id,
@@ -476,14 +476,14 @@ pub(super) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Reply> {
             sha256,
             scope,
         } => {
-            let pin = crate::module_import::ModuleSnapshot {
+            let pin = crate::modules::ModuleSnapshot {
                 snapshot,
                 sha256,
                 scope,
             };
             let imported = kernel.import_module(&pin, &module)?;
             let mut receipt = json!({"imported_module": imported, "snapshot": pin.snapshot, "sha256": pin.sha256});
-            if scope == crate::module_import::PinScope::Module {
+            if scope == crate::modules::PinScope::Module {
                 receipt["scope"] = json!(scope);
             }
             Reply::Refactoring(receipt)

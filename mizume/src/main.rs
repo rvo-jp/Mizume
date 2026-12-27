@@ -3,7 +3,6 @@
 mod agent;
 mod call_policy;
 mod check;
-mod component;
 mod diagnostic;
 mod digest;
 mod effects;
@@ -11,7 +10,7 @@ mod history;
 mod identity;
 mod kernel;
 mod model;
-mod module_import;
+mod modules;
 mod native;
 mod refactor;
 mod review;

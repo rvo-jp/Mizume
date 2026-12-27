@@ -1,6 +1,6 @@
+use super::component::ComponentSnapshot;
 use crate::{
     check::{signature_matches, validate},
-    component::ComponentSnapshot,
     digest::{Sha256Io, encode_sha256},
     kernel::{Outcome, failure},
     model::{
@@ -54,15 +54,15 @@ pub(crate) struct ImportedModule {
 }
 
 impl ImportedModule {
-    pub(crate) fn export(&self, name: &str) -> Option<Id> {
+    pub(super) fn export(&self, name: &str) -> Option<Id> {
         self.exports.get(name).copied()
     }
 
-    pub(crate) fn record(&self, name: &str) -> Option<Id> {
+    pub(super) fn record(&self, name: &str) -> Option<Id> {
         self.records.get(name).copied()
     }
 
-    pub(crate) fn format(&self, name: &str) -> Option<Id> {
+    pub(super) fn format(&self, name: &str) -> Option<Id> {
         self.formats.get(name).copied()
     }
 }
@@ -75,7 +75,7 @@ pub(crate) struct UpdatedModule {
     removed_nodes: usize,
 }
 
-pub(crate) fn copy(source: &Graph, name: &str, draft: &mut Graph) -> Outcome<ImportedModule> {
+pub(super) fn copy(source: &Graph, name: &str, draft: &mut Graph) -> Outcome<ImportedModule> {
     let source = Module::from_snapshot(source, name)?;
     if !named(draft, name).is_empty() {
         return Err(failure(
@@ -87,7 +87,7 @@ pub(crate) fn copy(source: &Graph, name: &str, draft: &mut Graph) -> Outcome<Imp
     source.import_into(draft)
 }
 
-pub(crate) fn link(source: &Graph, name: &str, draft: &mut Graph) -> Outcome<ImportedModule> {
+pub(super) fn link(source: &Graph, name: &str, draft: &mut Graph) -> Outcome<ImportedModule> {
     let source = Module::from_snapshot(source, name)?;
     if named(draft, name).is_empty() {
         return source.import_into(draft);
@@ -96,7 +96,7 @@ pub(crate) fn link(source: &Graph, name: &str, draft: &mut Graph) -> Outcome<Imp
     Ok(source.receipt(&source.pinned_copy(draft, local, &BTreeSet::new(), &BTreeMap::new())?))
 }
 
-pub(crate) fn update(
+pub(super) fn update(
     from: &Graph,
     to: &Graph,
     name: &str,
@@ -107,7 +107,7 @@ pub(crate) fn update(
     update_selected(from, to, draft, false)
 }
 
-pub(crate) fn update_component(
+pub(super) fn update_component(
     from: &ComponentSnapshot,
     to: &ComponentSnapshot,
     name: &str,

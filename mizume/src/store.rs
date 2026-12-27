@@ -118,6 +118,18 @@ impl Store {
         parent(&self.path)
     }
 
+    pub(crate) fn neighbor_file(&self, name: &str, suffix: &str) -> io::Result<PathBuf> {
+        if !name.ends_with(suffix)
+            || Path::new(name).file_name().and_then(|s| s.to_str()) != Some(name)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("use a {suffix} filename in the project directory"),
+            ));
+        }
+        Ok(self.directory().join(name))
+    }
+
     pub fn open(path: &Path) -> io::Result<Self> {
         Self::open_at(path, LockScope::Session)
     }

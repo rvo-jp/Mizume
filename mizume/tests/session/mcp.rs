@@ -1752,6 +1752,14 @@ fn component_dependencies_check_transitive_pins_and_share_equal_modules() {
     );
     assert!(!path.exists());
 
+    let mut draft = Session::open(&dir.path().join("working.spg.json"));
+    draft.ok(json!({"op":"begin","revision":0}));
+    let before = draft.ok(json!({"op":"inspect","view":"draft"}));
+    let rejected = draft.ask(json!({"op":"assemble_component","component":"root.component.json"}));
+    assert!(diagnostic(&rejected, "module_base_mismatch"), "{rejected}");
+    assert_eq!(draft.ok(json!({"op":"inspect","view":"draft"})), before);
+    draft.close();
+
     write("root.component.json", &root(&pin));
     let (error, report) = tool(&mut session, "apply", assemble);
     assert!(!error, "{report}");

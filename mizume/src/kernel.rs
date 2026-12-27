@@ -5,6 +5,7 @@ use crate::{
     effects::PendingFileEffects,
     identity::{self, TrackedIds},
     model::{ArchiveTargets, Graph, Id, Input, Node, PathPolicySource, ReturnValue, Substitution},
+    modules,
     native::{
         self, Observations, RetargetedCExamples, ReuseCounts, SessionEvidence, Verification,
         c_interface::approval, snapshot_repair,
@@ -1396,198 +1397,38 @@ impl Kernel {
 
     pub(crate) fn import_module(
         &mut self,
-        pin: &crate::module_import::ModuleSnapshot,
+        pin: &modules::ModuleSnapshot,
         name: &str,
-    ) -> Outcome<crate::module_import::ImportedModule> {
-        self.draft()?;
-        let source = self.module_snapshot(pin, name)?;
-        crate::module_import::copy(&source, name, self.draft_mut()?)
+    ) -> Outcome<modules::ImportedModule> {
+        let draft = self.draft.as_mut().ok_or_else(no_transaction)?;
+        modules::import(&self.store, &mut draft.graph, pin, name)
     }
 
     pub(crate) fn assemble_component(
         &mut self,
         file: &str,
         symbols: &[Id],
-    ) -> Outcome<crate::component::Assembly> {
-        let mut trial = self.draft()?.clone();
-        let path = self.neighbor_file(file, ".component.json", "invalid_component_file")?;
-        let component = std::fs::File::open(path)
-            .map_err(|error| failure("invalid_component_file", None, error.to_string()))
-            .and_then(|file| {
-                serde_json::from_reader::<_, crate::component::Component>(file)
-                    .map_err(|error| failure("invalid_component_file", None, error.to_string()))
-            })?;
-        let mut lineage = vec![file.to_owned()];
-        let assembled = component.install(&mut trial, symbols, |source, name| {
-            self.component_dependency(source, name, &mut lineage)
-        })?;
-        *self.draft_mut()? = trial;
-        Ok(assembled)
-    }
-
-    fn component_dependency(
-        &self,
-        source: &crate::component::ModuleSource,
-        name: &str,
-        lineage: &mut Vec<String>,
-    ) -> Outcome<Graph> {
-        use crate::component::ModuleSource;
-
-        match source {
-            ModuleSource::Snapshot(pin) => self.module_snapshot(pin, name),
-            ModuleSource::Component(pin) => Ok(self.pinned_component(pin, lineage, false)?.graph),
-        }
-    }
-
-    fn pinned_component(
-        &self,
-        pin: &crate::component::ComponentPin,
-        lineage: &mut Vec<String>,
-        capture_declarations: bool,
-    ) -> Outcome<crate::component::ComponentSnapshot> {
-        let path =
-            self.neighbor_file(&pin.component, ".component.json", "invalid_component_file")?;
-        if !crate::digest::is_sha256(&pin.sha256) {
-            return Err(failure(
-                "invalid_component_file",
-                None,
-                "use a lowercase SHA-256 for the dependency component",
-            ));
-        }
-        if lineage.contains(&pin.component) || lineage.len() >= 32 {
-            let mut path = lineage.join(" -> ");
-            path.push_str(" -> ");
-            path.push_str(&pin.component);
-            return Err(failure(
-                "invalid_component_dependency_chain",
-                None,
-                format!("component chain must be acyclic and contain at most 32 files: {path}"),
-            ));
-        }
-        let bytes = std::fs::read(path)
-            .map_err(|error| failure("invalid_component_file", None, error.to_string()))?;
-        if crate::digest::sha256_hex(&bytes) != pin.sha256 {
-            return Err(failure(
-                "component_source_changed",
-                None,
-                format!("{} does not match the specified SHA-256", pin.component),
-            ));
-        }
-        let component: crate::component::Component = serde_json::from_slice(&bytes)
-            .map_err(|error| failure("invalid_component_file", None, error.to_string()))?;
-        let symbols = if capture_declarations {
-            component.declarations()
-        } else {
-            Vec::new()
-        };
-        lineage.push(pin.component.clone());
-        let mut graph = Graph::default();
-        let assembled = component.install(&mut graph, &symbols, |source, name| {
-            self.component_dependency(source, name, lineage)
-        });
-        lineage.pop();
-        Ok(crate::component::ComponentSnapshot {
-            graph,
-            declarations: assembled?.symbols,
-        })
+    ) -> Outcome<modules::Assembly> {
+        let draft = self.draft.as_mut().ok_or_else(no_transaction)?;
+        modules::assemble(&self.store, &mut draft.graph, file, symbols)
     }
 
     pub(crate) fn update_module(
         &mut self,
         name: &str,
-        from: &crate::component::ModuleSource,
-        to: &crate::component::ModuleSource,
-    ) -> Outcome<crate::module_import::UpdatedModule> {
-        use crate::component::ModuleSource;
-
-        self.draft()?;
-        match (from, to) {
-            (ModuleSource::Snapshot(from), ModuleSource::Snapshot(to)) => {
-                let from = self.module_snapshot(from, name)?;
-                let to = self.module_snapshot(to, name)?;
-                crate::module_import::update(&from, &to, name, self.draft_mut()?)
-            }
-            (ModuleSource::Component(from), ModuleSource::Component(to)) => {
-                let mut lineage = Vec::new();
-                let from = self.pinned_component(from, &mut lineage, true)?;
-                let to = self.pinned_component(to, &mut lineage, true)?;
-                crate::module_import::update_component(&from, &to, name, self.draft_mut()?)
-            }
-            _ => Err(failure(
-                "module_update_source_mismatch",
-                None,
-                "use two snapshots with shared IDs or two versions of the same component",
-            )),
-        }
-    }
-
-    fn module_snapshot(
-        &self,
-        pin: &crate::module_import::ModuleSnapshot,
-        name: &str,
-    ) -> Outcome<Graph> {
-        use crate::module_import::{PinScope, fingerprint};
-
-        let path = self.neighbor_snapshot_path(&pin.snapshot, "invalid_module_snapshot")?;
-        if !crate::digest::is_sha256(&pin.sha256) || self.store.path() == path {
-            return Err(failure(
-                "invalid_module_snapshot",
-                None,
-                "use a separate snapshot and a lowercase SHA-256",
-            ));
-        }
-        let mismatch = || {
-            failure(
-                "module_snapshot_changed",
-                None,
-                "the selected content does not match the specified SHA-256",
-            )
-        };
-        match pin.scope {
-            PinScope::Snapshot => crate::store::load_pinned_snapshot(&path, &pin.sha256)
-                .map_err(|error| failure("load_failed", None, error.to_string()))?
-                .ok_or_else(mismatch),
-            PinScope::Module => {
-                let graph = load_snapshot(&path)
-                    .map_err(|error| failure("load_failed", None, error.to_string()))?;
-                if fingerprint(&graph, name)? == pin.sha256 {
-                    Ok(graph)
-                } else {
-                    Err(mismatch())
-                }
-            }
-        }
+        from: &modules::ModuleSource,
+        to: &modules::ModuleSource,
+    ) -> Outcome<modules::UpdatedModule> {
+        let draft = self.draft.as_mut().ok_or_else(no_transaction)?;
+        modules::update(&self.store, &mut draft.graph, name, from, to)
     }
 
     fn neighbor_snapshot(&self, name: &str, invalid_code: &'static str) -> Outcome<Graph> {
-        load_snapshot(&self.neighbor_snapshot_path(name, invalid_code)?)
-            .map_err(|err| failure("load_failed", None, err.to_string()))
-    }
-
-    fn neighbor_snapshot_path(
-        &self,
-        name: &str,
-        invalid_code: &'static str,
-    ) -> Outcome<std::path::PathBuf> {
-        self.neighbor_file(name, ".spg.json", invalid_code)
-    }
-
-    fn neighbor_file(
-        &self,
-        name: &str,
-        suffix: &str,
-        invalid_code: &'static str,
-    ) -> Outcome<std::path::PathBuf> {
-        if !name.ends_with(suffix)
-            || Path::new(name).file_name().and_then(|s| s.to_str()) != Some(name)
-        {
-            return Err(failure(
-                invalid_code,
-                None,
-                format!("use a {suffix} filename in the project directory"),
-            ));
-        }
-        Ok(self.directory().join(name))
+        let path = self
+            .store
+            .neighbor_file(name, ".spg.json")
+            .map_err(|error| failure(invalid_code, None, error.to_string()))?;
+        load_snapshot(&path).map_err(|error| failure("load_failed", None, error.to_string()))
     }
 
     pub fn change_call_argument(
