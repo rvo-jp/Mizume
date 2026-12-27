@@ -41,8 +41,8 @@
 - `with_file_input` はパスか根の相対名を一度開くか、`artifact_view` を借り、長さと読取りの範囲を `body` に提供する。`byte_buffer` と `fold_file` は `range` にスコープのID、開始位置、長さを指定して読む。 [同じファイルから指定範囲を読む](FILE_IO.md#同じファイルから指定範囲を読む)
 - `file_borrow` は開いた入力を `file_view` として関数へ貸す。利用側は `with_file_input.view` で同じ入力の読み取りスコープを作れる。 [開いた入力を関数に貸す](FILE_IO.md#開いた入力を関数に貸す)
 - `with_file_input.section` は親の入力から読み取れる領域を狭める。別の関数へ貸した場合も、先頭位置と長さは選んだ領域を基準にする。 [貸し出す入力を部分領域に絞る](FILE_IO.md#貸し出す入力を部分領域に絞る)
-- `with_artifact` の組み立て中は `append_artifact` と `append_artifact_range` で内容を追加する。`artifact_borrow` は現在の段階に応じた追記または読み取りの権限を貸し出す。`submit_artifact` は完成した成果物を CLI 発行の候補にする。 [非公開の中間成果物](FILE_IO.md#非公開の中間成果物を段階的に作る)
-- `build_artifact` は生成側で作って閉じた成果物を所有値として返す。`with_artifact_value` は受け取った値を読み取りスコープにする。 [完成した成果物を関数から受け取る](FILE_IO.md#完成した成果物を関数から受け取る)
+- `with_artifact` の組み立て中は `append_artifact` と `append_artifact_range` で内容を追加する。`artifact_borrow` は現在の段階に応じた追記または読み取りの権限を貸し出す。`submit_artifact` は完成した成果物を CLI 発行の候補にする。 [非公開の中間成果物](FILE_PUBLICATION.md#非公開の中間成果物を段階的に作る)
+- `build_artifact` は生成側で作って閉じた成果物を所有値として返す。`with_artifact_value` は受け取った値を読み取りスコープにする。 [完成した成果物を関数から受け取る](FILE_PUBLICATION.md#完成した成果物を関数から受け取る)
 - `with_directory_input` で指定したパスのディレクトリを開き、その有効範囲にある `byte_buffer.relative` で相対名の通常ファイルを読む。 [範囲と状態](FILE_IO.md#指定された根から相対名で読む)
 - `buffer_view` はバッファを読み取り用または書き込み用に借りる。 [借用したビューを使える場所](DESIGN.md#バイトバッファとファイル)
 - `view_len` は長さを `size` で返す。 `view_slice` は `start` から `end` の手前までの読み取りビューを借りる。無効な範囲は空のビューになる。`view_byte` は範囲外で −1、`view_u32_le` は4バイトを読み取れなければ指定値を返す。`view_find` は `start` 以降で `ranges` のいずれかに含まれる最初の位置を調べる。 `view_find_where` は `byte` 仮引数を持つ純粋な `predicate` が真になる最初の位置を調べる。`view_trim_where` は同じ形の述語を使い、両端の偽の区間を除いた読み取りビューを借りる。範囲を `[[0,31],[34,34]]` の形で1〜16個指定する。`view_equal` は全体または指定した二つの範囲を比較する。`view_compare` は二つのビューを符号なしバイトの辞書順で比較し、左が小さければ −1、等しければ 0、大きければ 1 を返す。片方がもう片方の接頭部の場合は短い方が小さい。`view_write_byte` は添字と値が有効な場合に書き込んで `true` を返す。 [バイト列の借用と操作](DESIGN.md)
@@ -52,7 +52,7 @@
 - `fold_view` は `view`、`initial`、更新の仮引数 `state` と `byte`、更新式 `update` を取る。借りた範囲の最後まで順に更新し、最終状態を返す。 [借用と走査の設計](DESIGN.md#借りたバイト列の操作)
 - `append_repeated_byte` は値と回数を順に一度評価する。回数0でも値を検査し、範囲外または追記による上限超過は終了コード65。`truncate_bytes` は現在の長さ以下へ切り詰める。 [バイトバッファとファイル](DESIGN.md#バイトバッファとファイル)
 - `append_view` は所有する `buffer` へ読み取り専用の `view` を追記する。ビューを一度評価し、範囲のバイトをそのまま末尾に加える。 [追記と借用の規則](DESIGN.md#借りたバイト列の操作)
-- `fold_file` はバイトを順に取り込んで状態を更新する。保証できる範囲で、一括保持、区間ごとの処理、並列結合を使い分けられる。`status` を指定すると、成否を可変 `i32` の束縛で受け取れる。`stdin_max_bytes` が指定され、入力パスが `-` なら標準入力を読む。一行を借りる処理では `byte` に代えて `line` に最大容量と束縛を指定する。行の処理は `line.captures` で外側の読み取り値を受け取り、`line.previous` で直前の行を借り、`line.ordinal` で1始まりの行番号を受け取れる。 バイナリデータは [固定幅のブロック](FILE_IO.md#固定幅のブロックを借りる)、[状態で決める領域](FILE_IO.md#状態に応じて次の長さを指定する)、[識別子から幅を決めるレコード](FILE_IO.md#識別子ごとに幅が異なるレコードを借りる) として借りられる。 ブロックコピーでは、`output.prefix_patch`、`output.suffix_patch`、`output.on_end` で [EOF後のサイズ欄と末尾](FILE_IO.md#eofで先頭と末尾を確定する) を最終状態から求められる。`output` では `path`、検査後の標準出力を選ぶ `stdout:true`、または [CLI発行に渡す候補](FILE_IO.md#発行先を渡さずに大きな候補を作る) の `candidate:true`、組み立て中の成果物を使う `artifact` を指定できる。パス指定では `stdout_on_dash:true` で `-` を標準出力として使え、`stdout_used` で成功時に使った宛先を可変 `bool` 束縛に記録できる。 [作成と検証](FILE_IO.md#保持容量を指定してファイルを畳み込む)
+- `fold_file` はバイトを順に取り込んで状態を更新する。保証できる範囲で、一括保持、区間ごとの処理、並列結合を使い分けられる。`status` を指定すると、成否を可変 `i32` の束縛で受け取れる。`stdin_max_bytes` が指定され、入力パスが `-` なら標準入力を読む。一行を借りる処理では `byte` に代えて `line` に最大容量と束縛を指定する。行の処理は `line.captures` で外側の読み取り値を受け取り、`line.previous` で直前の行を借り、`line.ordinal` で1始まりの行番号を受け取れる。 バイナリデータは [固定幅のブロック](FILE_IO.md#固定幅のブロックを借りる)、[状態で決める領域](FILE_IO.md#状態に応じて次の長さを指定する)、[識別子から幅を決めるレコード](FILE_IO.md#識別子ごとに幅が異なるレコードを借りる) として借りられる。 ブロックコピーでは、`output.prefix_patch`、`output.suffix_patch`、`output.on_end` で [EOF後のサイズ欄と末尾](FILE_IO.md#eofで先頭と末尾を確定する) を最終状態から求められる。`output` では `path`、検査後の標準出力を選ぶ `stdout:true`、または [CLI発行に渡す候補](FILE_PUBLICATION.md#発行先を渡さずに大きな候補を作る) の `candidate:true`、組み立て中の成果物を使う `artifact` を指定できる。パス指定では `stdout_on_dash:true` で `-` を標準出力として使え、`stdout_used` で成功時に使った宛先を可変 `bool` 束縛に記録できる。 [作成と検証](FILE_IO.md#保持容量を指定してファイルを畳み込む)
 - `with_line_index` は行からキーを所有する索引を構築し、成功時の範囲だけで `line_index_binding` を貸す。`line_index_flag` で登録の有無と値を照会する。 [所有するキーの上限と照会](FILE_IO.md#行のキーを所有する索引を構築する)
 
 - `fold_line_pair` は二つのファイルから同時にLF区切りの行を借りる。行の有無とLFの有無を使って状態を更新し、次に読み進める入力を選べる。`order` は共通のキーから読み進める側と入力順の検査を導く。入力ごとの `stdin_max_bytes` を指定すれば片側を標準入力にできる。`output` は選んだ行を容量内で作り、両入力の完了後に確定する。宛先にはパス、発行候補、組み立て中の成果物を選べる。 [二入力の操作](FILE_IO.md#二つのファイルの行を借りる)
@@ -70,9 +70,9 @@ C のポインタと長さは、一組のバイト引数として扱う。公開
 
 `command_line` は実行入口にヘルプと任意の名前付きオプションを関連付ける。選択型の仮引数に結び付ける場合、変種名を引数に使い、`default_variant` に省略時の変種を指定できる。`positionals` に仮引数 ID を並べると、公開する位置を関数内部の引数順から独立させられる。`parsers` では文字列の位置引数から型付きの値を作る関数と成功の種類を指定できる。その入口の実行条件は `argv` で実際の引数を指定するか、`arguments` で仮引数 ID に結び付ける。 [宣言と実行条件](FILE_IO.md#ヘルプと名前付きオプションを持つ実行入口)
 
-`command_line.output` は、戻り値を発行するCLIが受け取る専用の宛先を指定する。 [戻り値の発行](FILE_IO.md#戻り値のバイト列を発行する)
+`command_line.output` は、戻り値を発行するCLIが受け取る専用の宛先を指定する。 [戻り値の発行](FILE_PUBLICATION.md#戻り値のバイト列を発行する)
 
-保持要求で、公開境界の動作、委譲、ファイル作用や読み取り予算を引き継ぐ。`preserve_reference` は修復候補を選ぶ条件、`preserve_result_from` と `postcondition` は確定・発行時に検査する条件として使う。`allowed_file_effects` は対象の仮引数や真偽値の条件で作用を限定できる。 [戻り値の互換性](DELIVERY.md#承認した戻り値の互換性を発行条件にする)・[出力条件](DELIVERY.md#承認した出力条件を確定に使う)・[ファイル効果の要求](FILE_IO.md#ファイル効果を照会して保存条件にする)・[読み取り上限](FILE_IO.md#読み取り上限を実行入口で指定する)
+保持要求で、公開境界の動作、委譲、ファイル作用や読み取り予算を引き継ぐ。`preserve_reference` は修復候補を選ぶ条件、`preserve_result_from` と `postcondition` は確定・発行時に検査する条件として使う。`allowed_file_effects` は対象の仮引数や真偽値の条件で作用を限定できる。 [戻り値の互換性](DELIVERY.md#承認した戻り値の互換性を発行条件にする)・[出力条件](DELIVERY.md#承認した出力条件を確定に使う)・[ファイル効果の要求](FILE_POLICY.md#ファイル効果を照会して保存条件にする)・[読み取り上限](FILE_POLICY.md#読み取り上限を実行入口で指定する)
 
 型付き入口の個数違いを検証するには、想定した個数外の `inputs` と `exit_code: 64` を指定する。テスト用のパスとファイル名は ASCII 英数字で始まる 128 バイト以内の名前とし、2 文字目以降には `.`・`_`・`-` も使える（例 `input.tsv`）。ノードの意味と確定時の条件は [具体設計](DESIGN.md) に記す。
 
