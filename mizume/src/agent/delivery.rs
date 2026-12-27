@@ -19,7 +19,9 @@ use crate::{
     digest::is_sha256,
     history::COMMIT_ID_PATTERN,
     identity::{AllocationMode, Tag},
-    kernel::{EditChecks, Failure, Kernel, Outcome, ReleaseChecks, VerifiedRelease, failure},
+    kernel::{
+        CommittedRelease, EditChecks, Kernel, Outcome, ReleaseChecks, VerifiedRelease, failure,
+    },
     model::{BYTE_LIMIT, Id},
     native,
     refactor::PublicMigration,
@@ -436,16 +438,21 @@ fn finish(
             response,
         ));
     }
-    let (commit, probe) = kernel.finish_release(release, publication.dry_run)?;
-
-    merge_receipt(&mut response, &commit);
-    if publication.dry_run {
+    artifact.describe_build(publication, &mut response);
+    let complete = if publication.dry_run {
+        kernel.discard_release_draft()?;
+        merge_receipt(&mut response, release.receipt());
         response["revision"] = json!(kernel.committed().revision);
-        response["candidate_revision"] = json!(commit.revision);
-    }
-    if artifact.report(publication, probe.as_ref(), &mut response)
-        && let Some(preflight) = preflight
-    {
+        response["candidate_revision"] = json!(release.receipt().revision);
+        artifact.describe_preview(publication.path, release.probe.as_ref(), &mut response);
+        true
+    } else {
+        let (commit, saved) = kernel.commit_release(release)?;
+        merge_receipt(&mut response, &commit);
+        let placement = artifact.publish(publication.path, publication.policy, &saved);
+        artifact.describe_publication(publication.path, placement, &mut response)
+    };
+    if complete && let Some(preflight) = preflight {
         add_preflight_receipt(&mut response, &preflight);
     }
     summarize_edit_receipt(detail, &mut response);
@@ -471,17 +478,18 @@ struct ReleaseArtifact {
 }
 
 impl ReleaseArtifact {
-    fn publish(&self, path: &Path, policy: Option<&PolicyFile>) -> Outcome<()> {
+    fn publish<'a>(
+        &self,
+        path: &Path,
+        policy: Option<&PolicyFile>,
+        release: &'a CommittedRelease,
+    ) -> Outcome<Option<&'a native::release_probe::Receipt>> {
         self.binary
-            .publish(path, || policy.map_or(Ok(()), PolicyFile::require_current))
+            .publish(path, || policy.map_or(Ok(()), PolicyFile::require_current))?;
+        Ok(release.probe())
     }
 
-    fn report(
-        &self,
-        publication: &Publication<'_>,
-        probe: Option<&native::release_probe::Receipt>,
-        response: &mut Value,
-    ) -> bool {
+    fn describe_build(&self, publication: &Publication<'_>, response: &mut Value) {
         if let Some(cap) = publication.max_fold_buffer_bytes {
             response["max_fold_buffer_bytes"] = json!(cap);
         }
@@ -500,37 +508,57 @@ impl ReleaseArtifact {
         if let Some(digest) = publication.policy_sha256() {
             response["release_policy_sha256"] = json!(digest);
         }
+    }
 
-        let path = publication.path;
-        // The graph has already been committed. A conflicting output must not undo it.
-        if !publication.dry_run
-            && let Err(diagnostics) = self.publish(path, publication.policy)
-        {
-            response["artifact"] = publication_failure(path, diagnostics);
-            return false;
+    fn describe_preview(
+        &self,
+        path: &Path,
+        probe: Option<&native::release_probe::Receipt>,
+        response: &mut Value,
+    ) {
+        self.describe_observations(probe, response);
+        if let Some(probe) = response.get_mut("native_probe") {
+            probe
+                .as_object_mut()
+                .expect("a probe receipt is an object")
+                .remove("event_contract");
         }
+        response["artifact"] =
+            json!({"status":"verified","output":path,"sha256":self.binary.sha256()});
+    }
+
+    fn describe_publication(
+        &self,
+        path: &Path,
+        placement: Outcome<Option<&native::release_probe::Receipt>>,
+        response: &mut Value,
+    ) -> bool {
+        let probe = match placement {
+            Ok(probe) => probe,
+            Err(diagnostics) => {
+                response["artifact"] =
+                    json!({"status":"failed","output":path,"diagnostics":diagnostics});
+                return false;
+            }
+        };
+        self.describe_observations(probe, response);
+        response["artifact"] =
+            json!({"status":"published","output":path,"sha256":self.binary.sha256()});
+        true
+    }
+
+    fn describe_observations(
+        &self,
+        probe: Option<&native::release_probe::Receipt>,
+        response: &mut Value,
+    ) {
         if let Some(evidence) = &self.library_evidence {
             response["baseline_evidence"] = json!(evidence);
         }
         if let Some(probe) = probe {
-            let mut receipt = json!(probe);
-            if publication.dry_run {
-                receipt.as_object_mut().unwrap().remove("event_contract");
-            }
-            response["native_probe"] = receipt;
+            response["native_probe"] = json!(probe);
         }
-        let status = if publication.dry_run {
-            "verified"
-        } else {
-            "published"
-        };
-        response["artifact"] = json!({"status":status,"output":path,"sha256":self.binary.sha256()});
-        true
     }
-}
-
-fn publication_failure(path: &Path, diagnostics: Failure) -> Value {
-    json!({"status":"failed","output":path,"diagnostics":diagnostics})
 }
 
 fn stage_release(

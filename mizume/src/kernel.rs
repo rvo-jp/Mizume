@@ -164,6 +164,22 @@ impl VerifiedRelease {
     }
 }
 
+/// A verified candidate whose revision is saved or is the current saved revision.
+pub(crate) struct CommittedRelease {
+    revision: u32,
+    probe: Option<native::release_probe::Receipt>,
+}
+
+impl CommittedRelease {
+    pub(crate) fn revision(&self) -> u32 {
+        self.revision
+    }
+
+    pub(crate) fn probe(&self) -> Option<&native::release_probe::Receipt> {
+        self.probe.as_ref()
+    }
+}
+
 struct PreparedCommit {
     receipt: Commit,
     preflight_allocation_nonce: Option<identity::Tag>,
@@ -1800,37 +1816,44 @@ impl Kernel {
             .ok_or_else(no_transaction)
     }
 
-    pub(crate) fn finish_detached_release(
+    pub(crate) fn commit_detached_release(
         &mut self,
         draft: Graph,
         release: VerifiedRelease,
-    ) -> Outcome<(Commit, Option<native::release_probe::Receipt>)> {
+    ) -> Outcome<(Commit, CommittedRelease)> {
         self.check_begin(draft.revision)?;
         self.draft = Some(Draft {
             graph: draft,
             held_checks: None,
             verify_on_commit: false,
         });
-        let result = self.finish_release(release, false);
+        let result = self.commit_release(release);
         if result.is_err() {
             self.rollback().expect("a failed release retains its draft");
         }
         result
     }
 
-    pub(crate) fn finish_release(
+    pub(crate) fn commit_release(
         &mut self,
         release: VerifiedRelease,
-        dry_run: bool,
-    ) -> Outcome<(Commit, Option<native::release_probe::Receipt>)> {
-        let commit = if dry_run || release.commit.receipt.revision == self.committed.revision {
-            self.require_current_snapshot()?;
-            self.rollback()?;
+    ) -> Outcome<(Commit, CommittedRelease)> {
+        let commit = if release.commit.receipt.revision == self.committed.revision {
+            self.discard_release_draft()?;
             release.commit.receipt
         } else {
             self.save_commit(release.commit)?
         };
-        Ok((commit, release.probe))
+        let saved = CommittedRelease {
+            revision: commit.revision,
+            probe: release.probe,
+        };
+        Ok((commit, saved))
+    }
+
+    pub(crate) fn discard_release_draft(&mut self) -> Outcome<()> {
+        self.require_current_snapshot()?;
+        self.rollback()
     }
 
     pub(crate) fn require_current_snapshot(&self) -> Outcome<()> {

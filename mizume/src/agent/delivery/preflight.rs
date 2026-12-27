@@ -1,13 +1,9 @@
 //! Hold one verified native artifact and its draft for approval in the same MCP connection.
-use super::{
-    Publication, ReleaseArtifact, add_preflight_receipt, publication_failure,
-    require_output_available,
-};
+use super::{Publication, ReleaseArtifact, add_preflight_receipt, require_output_available};
 use crate::{
     digest::is_sha256,
-    kernel::{Failure, Kernel, Outcome, VerifiedRelease, failure},
+    kernel::{CommittedRelease, Failure, Kernel, Outcome, VerifiedRelease, failure},
     model::Graph,
-    native::release_probe,
     review::release_policy::{PolicyFile, Preflight},
 };
 use serde_json::{Value, json};
@@ -27,17 +23,14 @@ enum Phase {
         draft: Graph,
         release: Box<VerifiedRelease>,
     },
-    PendingPublication {
-        revision: u32,
-        probe: Option<release_probe::Receipt>,
-    },
+    PendingPublication(CommittedRelease),
 }
 
 impl Phase {
     fn revision(&self) -> u32 {
         match self {
             Self::Verified { draft, .. } => draft.revision,
-            Self::PendingPublication { revision, .. } => *revision,
+            Self::PendingPublication(release) => release.revision(),
         }
     }
 }
@@ -62,7 +55,8 @@ impl RetainedPreflight {
     ) -> Value {
         preview["revision"] = json!(draft.revision);
         preview["candidate_revision"] = json!(release.receipt().revision);
-        artifact.report(publication, release.probe.as_ref(), &mut preview);
+        artifact.describe_build(publication, &mut preview);
+        artifact.describe_preview(publication.path, release.probe.as_ref(), &mut preview);
         add_preflight_receipt(&mut preview, &preflight);
         preview["retained_preflight"] = json!(true);
         *slot = Some(Self {
@@ -109,7 +103,7 @@ impl RetainedPreflight {
         kernel.require_no_draft()?;
         require_output_available(&pending.output)?;
         pending.policy.require_current()?;
-        if matches!(pending.phase, Phase::PendingPublication { .. }) {
+        if matches!(pending.phase, Phase::PendingPublication(_)) {
             kernel.require_current_snapshot()?;
         }
         if !pending.artifact.binary.is_unchanged()? {
@@ -125,18 +119,15 @@ impl RetainedPreflight {
     fn publish_verified(slot: &mut Option<Self>, kernel: &mut Kernel) -> Outcome<Value> {
         let mut pending = slot.take().expect("the retained request matched");
         if let Phase::Verified { draft, release } = pending.phase {
-            let (commit, probe) = kernel.finish_detached_release(draft, *release)?;
-            pending.phase = Phase::PendingPublication {
-                revision: commit.revision,
-                probe,
-            };
+            let (_, saved) = kernel.commit_detached_release(draft, *release)?;
+            pending.phase = Phase::PendingPublication(saved);
         }
-        let Phase::PendingPublication { revision, probe } = &pending.phase else {
+        let Phase::PendingPublication(saved) = &pending.phase else {
             unreachable!("verification was already committed")
         };
         let publication = pending
             .artifact
-            .publish(&pending.output, Some(&pending.policy));
+            .publish(&pending.output, Some(&pending.policy), saved);
         let mut response = if publication.is_ok() {
             std::mem::take(&mut pending.preview)
         } else {
@@ -147,9 +138,11 @@ impl RetainedPreflight {
             .expect("preflight receipt is an object");
         receipt.remove("candidate_revision");
         receipt.remove("retained_preflight");
-        response["revision"] = json!(*revision);
-        if let Err(diagnostics) = publication {
-            response["artifact"] = publication_failure(&pending.output, diagnostics);
+        response["revision"] = json!(saved.revision());
+        if !pending
+            .artifact
+            .describe_publication(&pending.output, publication, &mut response)
+        {
             let receipt = response
                 .as_object_mut()
                 .expect("preflight receipt is an object");
@@ -163,11 +156,6 @@ impl RetainedPreflight {
             }
             response["artifact"]["retry_retained_publication"] = json!(true);
             *slot = Some(pending);
-        } else {
-            response["artifact"]["status"] = json!("published");
-            if let Some(probe) = probe {
-                response["native_probe"] = json!(probe);
-            }
         }
         Ok(response)
     }
@@ -274,6 +262,10 @@ mod tests {
             preflight,
             json!({}),
         );
+
+        assert_eq!(preview["artifact"]["status"], "verified");
+        assert_eq!(kernel.committed().revision, 1);
+        assert!(!output.exists());
 
         // Model an output created by another actor after the name was checked.
         require_output_available(&output).unwrap();

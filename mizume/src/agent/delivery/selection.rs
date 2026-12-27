@@ -258,9 +258,11 @@ pub(super) fn select_release(
             response,
         ));
     }
-    let (_, probe) = kernel.finish_detached_release(draft, release)?;
+    let (_, saved) = kernel.commit_detached_release(draft, release)?;
     response["release_selection"] = comparison;
-    artifact.report(&publication, probe.as_ref(), &mut response);
+    artifact.describe_build(&publication, &mut response);
+    let placement = artifact.publish(publication.path, publication.policy, &saved);
+    artifact.describe_publication(publication.path, placement, &mut response);
     Ok(response)
 }
 
