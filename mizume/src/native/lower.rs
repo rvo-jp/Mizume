@@ -1782,13 +1782,16 @@ write_done_{id}:"#
         else {
             unreachable!("expected a line-index scope");
         };
+        let node = &self.graph.nodes[&build];
         let Node::FoldFile {
-            line: Some(ref line),
             status: Some(status),
             ..
-        } = self.graph.nodes[&build]
+        } = *node
         else {
             unreachable!("the build fold was checked");
+        };
+        let FoldInput::Line(line) = FoldInput::selected(node).expect("checked fold input") else {
+            unreachable!("the builder uses line input");
         };
         let collection = line
             .collect_index
@@ -2695,18 +2698,15 @@ load_done_{id}:
             } => {
                 // Evaluate the source before initial state, and configure a named reader
                 // after storing that state, as for a direct byte fold.
-                let (named, opened) = match FoldSource::selected(node).expect("checked fold source")
-                {
-                    FoldSource::Path {
-                        path,
-                        stdin_max_bytes,
-                    } => (Some((self.expression(path), stdin_max_bytes)), None),
-                    FoldSource::Range(range) => (None, Some(self.fold_input_range(id, range))),
+                let source = FoldSource::selected(node).expect("checked fold source");
+                let source_value = match source {
+                    FoldSource::Path { path, .. } => self.expression(path),
+                    FoldSource::Range(range) => self.fold_input_range(id, range),
                 };
-                let (line, block) = match FoldInput::selected(node).expect("checked fold input") {
-                    FoldInput::Byte(_) => (None, None),
-                    FoldInput::Line(line) => (Some(line), None),
-                    FoldInput::Block(block) => (None, Some(block)),
+                let input = FoldInput::selected(node).expect("checked fold input");
+                let line = match input {
+                    FoldInput::Line(line) => Some(line),
+                    FoldInput::Byte(_) | FoldInput::Block(_) => None,
                 };
                 let initial = self.expression(*initial);
                 let max_buffer_bytes = self
@@ -2742,12 +2742,16 @@ load_done_{id}:
                     "  store {state_ty} {initial}, ptr %fold_state_{id}"
                 )
                 .unwrap();
-                let reader = opened.unwrap_or_else(|| {
-                    let (path, stdin_max_bytes) = named.expect("checked named fold input");
-                    let (source, budget) =
-                        self.input_path(&format!("file_{id}"), &path, stdin_max_bytes);
-                    format!("ptr {source}, ptr {budget}, ptr null")
-                });
+                let reader = match source {
+                    FoldSource::Path {
+                        stdin_max_bytes, ..
+                    } => {
+                        let (path, budget) =
+                            self.input_path(&format!("file_{id}"), &source_value, stdin_max_bytes);
+                        format!("ptr {path}, ptr {budget}, ptr null")
+                    }
+                    FoldSource::Range(_) => source_value,
+                };
                 if let Some(context) = &context {
                     context.store(self, id);
                 }
@@ -2778,51 +2782,52 @@ load_done_{id}:
                         )
                     },
                 );
-                let (operation, operands) = if let Some(block) = block {
-                    let (plan, before, after) = if let Some(output) = output {
-                        let [before, after] = [
-                            ("before", output.copy_prefix),
-                            ("after", output.copy_suffix),
-                        ]
-                        .map(|(end, buffer)| {
-                            let Some(buffer) = buffer else {
-                                return "null".to_owned();
-                            };
-                            let address = format!("%copy_buffer_{id}_{end}");
-                            writeln!(self.body, "  {address} = load ptr, ptr %buffer_{buffer}")
-                                .unwrap();
-                            address
-                        });
-                        (format!("@mizume.block.output.{id}"), before, after)
-                    } else {
-                        ("null".into(), "null".into(), "null".into())
-                    };
-                    let (width, prefix, request, frame) =
-                        match block.shape().expect("checked block shape") {
-                            BlockShape::Fixed { width, prefix } => {
-                                (width, prefix.unwrap_or(0), "null".into(), "null".into())
-                            }
-                            BlockShape::Requested(request) => (
-                                request.fragment_bytes,
-                                0,
-                                format!("@mizume.fold.request.{id}"),
-                                "null".into(),
-                            ),
-                            BlockShape::Framed { layout, .. } => {
-                                let width = BinaryLayouts::resolve(self.graph, layout)
-                                    .expect("checked framed input layout")
-                                    .max_frame_width();
-                                (width, 0, "null".into(), format!("@mizume.fold.frame.{id}"))
-                            }
+                let (operation, operands) = match (input, output) {
+                    (FoldInput::Block(block), _) => {
+                        let (plan, before, after) = if let Some(output) = output {
+                            let [before, after] = [
+                                ("before", output.copy_prefix),
+                                ("after", output.copy_suffix),
+                            ]
+                            .map(|(end, buffer)| {
+                                let Some(buffer) = buffer else {
+                                    return "null".to_owned();
+                                };
+                                let address = format!("%copy_buffer_{id}_{end}");
+                                writeln!(self.body, "  {address} = load ptr, ptr %buffer_{buffer}")
+                                    .unwrap();
+                                address
+                            });
+                            (format!("@mizume.block.output.{id}"), before, after)
+                        } else {
+                            ("null".into(), "null".into(), "null".into())
                         };
-                    let args = format!(
-                        "{reader}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, i32 {width}, i32 {prefix}, i32 {}, ptr {sink}, ptr {plan}, ptr {request}, ptr {frame}, ptr {before}, ptr {after}",
-                        u8::from(status.is_none()),
-                    );
-                    ("mizume_file_blocks", args)
-                } else if let Some(output) = output {
-                    let exit_on_failure = u8::from(status.is_none());
-                    if let Some(line) = line {
+                        let (width, prefix, request, frame) =
+                            match block.shape().expect("checked block shape") {
+                                BlockShape::Fixed { width, prefix } => {
+                                    (width, prefix.unwrap_or(0), "null".into(), "null".into())
+                                }
+                                BlockShape::Requested(request) => (
+                                    request.fragment_bytes,
+                                    0,
+                                    format!("@mizume.fold.request.{id}"),
+                                    "null".into(),
+                                ),
+                                BlockShape::Framed { layout, .. } => {
+                                    let width = BinaryLayouts::resolve(self.graph, layout)
+                                        .expect("checked framed input layout")
+                                        .max_frame_width();
+                                    (width, 0, "null".into(), format!("@mizume.fold.frame.{id}"))
+                                }
+                            };
+                        let args = format!(
+                            "{reader}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, i32 {width}, i32 {prefix}, i32 {}, ptr {sink}, ptr {plan}, ptr {request}, ptr {frame}, ptr {before}, ptr {after}",
+                            u8::from(status.is_none()),
+                        );
+                        ("mizume_file_blocks", args)
+                    }
+                    (FoldInput::Line(line), Some(output)) => {
+                        let exit_on_failure = u8::from(status.is_none());
                         let reader = format!(
                             "{reader}, ptr %fold_state_{id}, i32 {max_buffer_bytes}, i32 {}, ptr {sink}, ptr @mizume.select.plan.{id}",
                             line.max_bytes,
@@ -2851,7 +2856,9 @@ load_done_{id}:
                             );
                             ("mizume_file_select_lines", arguments)
                         }
-                    } else {
+                    }
+                    (FoldInput::Byte(_), Some(_)) => {
+                        let exit_on_failure = u8::from(status.is_none());
                         let plan = if let Some(validation) = validation {
                             self.validation_plan(id, validation, &storage)
                         } else {
@@ -2862,8 +2869,7 @@ load_done_{id}:
                         );
                         ("mizume_file_transform", arguments)
                     }
-                } else if let Some(line) = line {
-                    (
+                    (FoldInput::Line(line), None) => (
                         "mizume_file_lines",
                         format!(
                             "{reader}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, i32 {}, ptr {boundary}, i32 {}, i32 {}",
@@ -2871,9 +2877,8 @@ load_done_{id}:
                             u8::from(status.is_none()),
                             u8::from(line.previous.is_some()),
                         ),
-                    )
-                } else {
-                    ("mizume_file_fold_status", args)
+                    ),
+                    (FoldInput::Byte(_), None) => ("mizume_file_fold_status", args),
                 };
                 let collection = line.as_ref().and_then(|line| line.collect_index.as_ref());
                 if collection.is_some() {
@@ -2893,7 +2898,7 @@ index_status_{id}:
                         "  %file_status_{id} = call i32 @{operation}({operands})"
                     )
                     .unwrap();
-                } else if output.is_some() || line.is_some() || block.is_some() {
+                } else if output.is_some() || !matches!(input, FoldInput::Byte(_)) {
                     writeln!(self.body, "  call i32 @{operation}({operands})").unwrap();
                 } else {
                     writeln!(self.body, "  call void @mizume_file_fold({operands})").unwrap();

@@ -10,6 +10,9 @@ pub(crate) enum FoldSource<'a> {
 }
 
 impl<'a> FoldSource<'a> {
+    pub(crate) const KEYS: [&'static str; 2] = ["path", "range"];
+    pub(crate) const RANGE_BUDGET_CONFLICT: [&'static str; 2] = ["range", "stdin_max_bytes"];
+
     pub(crate) fn selected(node: &'a Node) -> Option<Self> {
         let Node::FoldFile {
             path,

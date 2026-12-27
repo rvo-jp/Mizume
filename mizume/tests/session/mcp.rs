@@ -999,6 +999,19 @@ fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
             .contains("`requirements` / `definition` のいずれか")
     );
 
+    let node_guide = guide.as_str().unwrap();
+    let fold_row = node_guide
+        .lines()
+        .find(|line| line.starts_with("| `fold_file` |"))
+        .expect("fold node in the generated guide");
+    let columns: Vec<_> = fold_row.split('|').collect();
+    assert!(columns[2].contains("`path` / `range` のいずれか"));
+    assert!(columns[2].contains("`byte` / `line` / `block` のいずれか"));
+    assert!(columns[3].contains("`stdin_max_bytes`"));
+    for field in ["`byte`", "`line`", "`block`"] {
+        assert!(!columns[3].contains(field));
+    }
+
     assert_eq!(bundled, plain);
     let (failed, verification) = tool(&mut session, "verify", json!({}));
     assert!(!failed, "{verification}");

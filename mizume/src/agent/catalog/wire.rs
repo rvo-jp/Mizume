@@ -2,7 +2,7 @@
 use super::super::protocol::Request;
 use crate::{
     digest::{HEX_LEN, SHA256_PATTERN},
-    model::{CAbiType, FileInputSource, FoldInput, ReadLimitScope},
+    model::{CAbiType, FileInputSource, FoldInput, FoldSource, ReadLimitScope},
 };
 use schemars::{JsonSchema, generate::SchemaSettings};
 use serde_json::{Map, Value, json};
@@ -81,8 +81,8 @@ pub(super) fn edits() -> &'static Value {
             FileInputSource::KEYS.iter().map(|key| supplied(key)).collect(),
         );
         let fold = variant(&mut schema["$defs"]["Node"], "kind", "fold_file");
-        fold["oneOf"] = json!([supplied("path"), supplied("range")]);
-        fold["not"] = json!({"allOf":[supplied("range"),supplied("stdin_max_bytes")]});
+        fold["oneOf"] = json!(FoldSource::KEYS.map(supplied));
+        fold["not"] = json!({"allOf": FoldSource::RANGE_BUDGET_CONFLICT.map(supplied)});
         let inputs: Vec<_> = FoldInput::KEYS.iter().map(|key| supplied(key)).collect();
         fold["allOf"] = json!([{"oneOf": inputs}]);
         let enabled = |field: &str| json!({"required":[field],"properties":{field:{"const":true}}});
@@ -356,19 +356,27 @@ pub(in crate::agent) fn node_guide() -> &'static str {
         for variant in edits()["$defs"]["Node"]["oneOf"].as_array().expect("node kinds") {
             let properties = variant["properties"].as_object().expect("node properties");
             let required = variant["required"].as_array().expect("required node fields");
-            let alternatives: Vec<_> = variant["oneOf"].as_array().into_iter().flatten()
-                .filter_map(|form| match form["required"].as_array()?.as_slice() {
-                    [field] if properties.contains_key(field.as_str()?) => field.as_str(),
-                    _ => None,
-                }).collect();
+            let alternatives: Vec<Vec<_>> = std::iter::once(variant)
+                .chain(variant["allOf"].as_array().into_iter().flatten())
+                .filter_map(|constraint| {
+                    constraint["oneOf"]
+                        .as_array()?
+                        .iter()
+                        .map(|form| match form["required"].as_array()?.as_slice() {
+                            [field] if properties.contains_key(field.as_str()?) => field.as_str(),
+                            _ => None,
+                        })
+                        .collect()
+                })
+                .collect();
             let fields = |mandatory| {
                 let mut fields: Vec<_> = properties.keys()
-                    .filter(|field| *field != "kind" && !alternatives.contains(&field.as_str())
+                    .filter(|field| *field != "kind" && !alternatives.iter().flatten().any(|name| *name == field.as_str())
                         && required.iter().any(|name| name == field.as_str()) == mandatory)
                     .map(|field| format!("`{field}`")).collect();
-                if mandatory && !alternatives.is_empty() {
-                    fields.push(format!("{} のいずれか", alternatives.iter()
-                        .map(|field| format!("`{field}`")).collect::<Vec<_>>().join(" / ")));
+                if mandatory {
+                    fields.extend(alternatives.iter().map(|group| format!("{} のいずれか", group.iter()
+                        .map(|field| format!("`{field}`")).collect::<Vec<_>>().join(" / "))));
                 }
                 fields.join(", ")
             };

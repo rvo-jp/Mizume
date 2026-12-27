@@ -1,6 +1,6 @@
 //! Recognize ordered view folds and reports shared with file traversal.
 use super::{byte_fold_state, fold, signature_matches};
-use crate::model::{Graph, Id, Node, Operator, Type};
+use crate::model::{FoldInput, FoldSource, Graph, Id, Node, Operator, Type};
 
 /// The two logical operands of a byte update, in the implementation's slots.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -275,34 +275,40 @@ impl Report {
             }
             _ => return None,
         };
-        let Some(Node::FoldFile {
-            path: Some(path),
-            range: None,
-            stdin_max_bytes: None,
+        let node = graph.nodes.get(&folded)?;
+        let Node::FoldFile {
             state,
-            byte: Some(byte),
-            line: None,
-            block: None,
             initial,
             update,
             max_buffer_bytes,
             status: None,
             until: None,
             output: None,
-        }) = graph.nodes.get(&folded)
+            ..
+        } = node
         else {
+            return None;
+        };
+        let FoldSource::Path {
+            path,
+            stdin_max_bytes: None,
+        } = FoldSource::selected(node)?
+        else {
+            return None;
+        };
+        let FoldInput::Byte(byte) = FoldInput::selected(node)? else {
             return None;
         };
         let reads = |id, binding| matches!(graph.nodes.get(&id), Some(Node::Read { binding: target }) if *target == binding);
         (*max_buffer_bytes == capacity
-            && reads(*path, input)
+            && reads(path, input)
             && matches!((shared, graph.nodes.get(initial)),
                 (Some(function), Some(Node::Call { function: actual, args })) if function == *actual && args.is_empty())
             && matches!(graph.nodes.get(update), Some(Node::Call { function, .. }) if *function == self.update.step.function)
             && graph
                 .call_arguments(*update)
                 .and_then(|args| self.update.step.state_and_octet(args))
-                .is_some_and(|(value, octet)| reads(value, *state) && reads(octet, *byte)))
+                .is_some_and(|(value, octet)| reads(value, *state) && reads(octet, byte)))
             .then_some(*update)
     }
 }
