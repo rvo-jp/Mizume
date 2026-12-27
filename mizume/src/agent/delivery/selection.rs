@@ -232,9 +232,7 @@ pub(super) fn select_release(
     response["verified_requirements"] = json!(release.verified_requirements());
     summarize_edit_receipt(args.receipt, &mut response);
     if let Some((slot, arguments)) = retained {
-        let policy = publication
-            .policy_sha256()
-            .expect("retention requires a policy");
+        let policy = publication.policy.expect("retention requires a policy");
         let preflight = kernel
             .retain_release(release, policy)?
             .with_selection(arguments, &comparison);

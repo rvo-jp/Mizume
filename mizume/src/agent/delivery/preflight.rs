@@ -53,7 +53,7 @@ impl RetainedPreflight {
         preflight: PreflightedRelease,
         mut preview: Value,
     ) -> Value {
-        let (release, preflight) = preflight.into_parts();
+        let (release, preflight, policy) = preflight.into_parts();
         preview["revision"] = json!(release.base_revision());
         preview["candidate_revision"] = json!(release.receipt().revision);
         release.product().describe_build(publication, &mut preview);
@@ -63,10 +63,7 @@ impl RetainedPreflight {
         *slot = Some(Self {
             phase: Phase::Verified(Box::new(release)),
             preflight,
-            policy: publication
-                .policy
-                .expect("retention requires a policy")
-                .clone(),
+            policy,
             preview: preview.clone(),
         });
         preview
@@ -250,7 +247,7 @@ mod tests {
             .err()
             .expect("revision equality cannot substitute a different base");
         assert_eq!(error[0].code, "release_preflight_changed");
-        let preflight = kernel.retain_release(release, policy.sha256()).unwrap();
+        let preflight = kernel.retain_release(release, &policy).unwrap();
         let mut slot = None;
         let preview = RetainedPreflight::record(&mut slot, &publication, preflight, json!({}));
         let preflight_sha256 = preview["preflight_sha256"].as_str().unwrap();

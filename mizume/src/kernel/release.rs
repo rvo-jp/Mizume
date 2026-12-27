@@ -136,6 +136,7 @@ impl VerifiedRelease {
 pub(crate) struct PreflightedRelease {
     release: VerifiedRelease,
     receipt: Preflight,
+    policy: PolicyFile,
 }
 
 impl PreflightedRelease {
@@ -148,8 +149,8 @@ impl PreflightedRelease {
         self
     }
 
-    pub(crate) fn into_parts(self) -> (VerifiedRelease, Preflight) {
-        (self.release, self.receipt)
+    pub(crate) fn into_parts(self) -> (VerifiedRelease, Preflight, PolicyFile) {
+        (self.release, self.receipt, self.policy)
     }
 }
 
@@ -290,10 +291,14 @@ impl Kernel {
     pub(crate) fn retain_release(
         &self,
         release: VerifiedRelease,
-        approval_sha256: &str,
+        approval: &PolicyFile,
     ) -> Outcome<PreflightedRelease> {
-        let receipt = self.fingerprint_release(&release, approval_sha256)?;
-        Ok(PreflightedRelease { release, receipt })
+        let receipt = self.fingerprint_release(&release, approval.sha256())?;
+        Ok(PreflightedRelease {
+            release,
+            receipt,
+            policy: approval.clone(),
+        })
     }
 
     pub(crate) fn fingerprint_release(

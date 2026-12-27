@@ -392,9 +392,7 @@ fn finish(
         ResponseDetail::Summary => response["change_counts"] = diff.counts(),
     }
     if let Some(slot) = retained {
-        let policy = publication
-            .policy_sha256()
-            .expect("retention requires a policy");
+        let policy = publication.policy.expect("retention requires a policy");
         merge_receipt(&mut response, release.receipt());
         summarize_edit_receipt(detail, &mut response);
         let preflight = kernel.retain_release(release, policy)?;
