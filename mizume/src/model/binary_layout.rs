@@ -1,6 +1,9 @@
 use super::{AffineForm, Graph, Id, Literal, Node, RecordProjection, Type};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -44,7 +47,7 @@ pub struct BinaryReadOutcome {
     pub invalid: Id,
 }
 
-#[derive(Clone, Copy, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct BinaryPlacement {
     pub(crate) offset: u32,
     pub(crate) endian: ByteOrder,
@@ -57,6 +60,7 @@ impl BinaryPlacement {
     }
 }
 
+#[derive(Debug)]
 pub(crate) struct StoredObservation {
     pub(crate) view: Id,
     pub(crate) axes: [usize; 2],
@@ -65,6 +69,7 @@ pub(crate) struct StoredObservation {
     pub(crate) nonnegative: bool,
 }
 
+#[derive(Debug)]
 pub(crate) struct BinaryLayout {
     pub(crate) record: Id,
     pub(crate) width: u32,
@@ -74,9 +79,10 @@ pub(crate) struct BinaryLayout {
     pub(crate) observations: Vec<StoredObservation>,
 }
 
+#[derive(Debug)]
 pub(crate) struct BinaryLayouts {
     pub(crate) record: Id,
-    members: Vec<(BinaryLayout, bool)>,
+    members: Vec<(Arc<BinaryLayout>, bool)>,
 }
 
 impl BinaryLayouts {
@@ -89,20 +95,34 @@ impl BinaryLayouts {
         }
     }
 
-    pub(crate) fn resolve(graph: &Graph, id: Id) -> Result<Self, String> {
-        let Some(Node::BinaryLayoutFamily { members, .. }) = graph.nodes.get(&id) else {
-            let layout = BinaryLayout::resolve(graph, id)?;
-            return Ok(Self {
-                record: layout.record,
-                members: vec![(layout, true)],
-            });
-        };
+    pub(crate) fn resolve(graph: &Graph, id: Id) -> Result<&Self, &str> {
+        if !matches!(
+            graph.nodes.get(&id),
+            Some(Node::BinaryRecordLayout { .. } | Node::BinaryLayoutFamily { .. })
+        ) {
+            return Err("select a declared binary record layout");
+        }
+        graph
+            .nodes
+            .binary_formats(|| BinaryFormats::collect(graph))
+            .get(id)
+    }
+
+    fn family(
+        members: &[BinaryLayoutMember],
+        physical: &BTreeMap<Id, Result<Self, String>>,
+    ) -> Result<Self, String> {
         let mut record = None;
         let mut stamps = BTreeSet::new();
         let mut layouts = Vec::new();
         for member in members {
             let member_error = |message| format!("layout {}: {message}", member.layout);
-            let layout = BinaryLayout::resolve(graph, member.layout).map_err(member_error)?;
+            let layout = physical
+                .get(&member.layout)
+                .ok_or_else(|| member_error("select a declared binary record layout"))?
+                .as_ref()
+                .map_err(|reason| member_error(reason))?;
+            let layout = Arc::clone(&layout.members[0].0);
             if *record.get_or_insert(layout.record) != layout.record {
                 return Err(member_error(
                     "use the same nominal record for every physical layout",
@@ -124,7 +144,7 @@ impl BinaryLayouts {
     pub(crate) fn selected(&self, write: bool) -> impl Iterator<Item = &BinaryLayout> {
         self.members
             .iter()
-            .filter_map(move |(layout, writable)| (!write || *writable).then_some(layout))
+            .filter_map(move |(layout, writable)| (!write || *writable).then_some(layout.as_ref()))
     }
 
     pub(crate) fn max_frame_width(&self) -> u32 {
@@ -240,6 +260,40 @@ impl BinaryLayouts {
     }
 }
 
+/// Immutable format projections share the lifetime of the node declarations.
+#[derive(Debug)]
+pub(super) struct BinaryFormats(BTreeMap<Id, Result<BinaryLayouts, String>>);
+
+impl BinaryFormats {
+    fn collect(graph: &Graph) -> Self {
+        let mut formats = BTreeMap::new();
+        let mut families = Vec::new();
+        for (&id, node) in &graph.nodes {
+            match node {
+                Node::BinaryRecordLayout { .. } => {
+                    let layout = BinaryLayout::derive(graph, id).map(|layout| BinaryLayouts {
+                        record: layout.record,
+                        members: vec![(Arc::new(layout), true)],
+                    });
+                    formats.insert(id, layout.map_err(str::to_owned));
+                }
+                Node::BinaryLayoutFamily { members, .. } => families.push((id, members)),
+                _ => {}
+            }
+        }
+        let families: Vec<_> = families
+            .into_iter()
+            .map(|(id, members)| (id, BinaryLayouts::family(members, &formats)))
+            .collect();
+        formats.extend(families);
+        Self(formats)
+    }
+
+    fn get(&self, id: Id) -> Result<&BinaryLayouts, &str> {
+        self.0[&id].as_ref().map_err(String::as_str)
+    }
+}
+
 impl BinaryLayout {
     pub(crate) fn declared_width(graph: &Graph, id: Id) -> Option<u32> {
         match graph.nodes.get(&id)? {
@@ -295,7 +349,14 @@ impl BinaryLayout {
             .collect()
     }
 
-    pub(crate) fn resolve(graph: &Graph, id: Id) -> Result<Self, &'static str> {
+    pub(crate) fn resolve(graph: &Graph, id: Id) -> Result<&Self, &str> {
+        if Self::declared_width(graph, id).is_none() {
+            return Err("select a declared binary record layout");
+        }
+        BinaryLayouts::resolve(graph, id).map(|format| format.members[0].0.as_ref())
+    }
+
+    fn derive(graph: &Graph, id: Id) -> Result<Self, &'static str> {
         let Some(Node::BinaryRecordLayout {
             record,
             width,

@@ -140,7 +140,7 @@ impl RecordProjection {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct AffineForm {
     pub(crate) factors: [i64; 2],
     pub(crate) offset: i32,

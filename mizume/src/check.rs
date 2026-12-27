@@ -2527,7 +2527,7 @@ impl FunctionCandidates {
     }
 }
 
-impl Checker<'_> {
+impl<'graph> Checker<'graph> {
     fn program(&mut self) {
         for (&id, node) in &self.graph.nodes {
             if let Node::Function {
@@ -3730,7 +3730,7 @@ impl Checker<'_> {
         layout: Id,
         scope: &Scope,
         write: bool,
-    ) -> Option<BinaryLayouts> {
+    ) -> Option<&'graph BinaryLayouts> {
         match BinaryLayouts::resolve(self.graph, layout) {
             Ok(layout) => {
                 self.can_access_record(id, layout.record, scope);

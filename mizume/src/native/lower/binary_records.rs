@@ -166,14 +166,7 @@ impl Function<'_> {
     ) -> String {
         let layout =
             BinaryLayout::resolve(self.graph, layout).expect("checked physical binary layout");
-        self.write_binary_frame(
-            name,
-            &layout,
-            output,
-            offset,
-            value,
-            BinaryWrite::Initialize,
-        )
+        self.write_binary_frame(name, layout, output, offset, value, BinaryWrite::Initialize)
     }
 
     pub(super) fn decode_binary_record(

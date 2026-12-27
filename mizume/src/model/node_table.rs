@@ -1,7 +1,8 @@
 //! Keep immutable node pages shared when a draft changes only part of a graph.
 
 use super::{
-    CallArguments, CallInvocation, Id, Membership, Node, StructuralInputs, incoming::Incoming,
+    CallArguments, CallInvocation, Id, Membership, Node, StructuralInputs,
+    binary_layout::BinaryFormats, incoming::Incoming,
 };
 use crate::{check::Analysis, effects::EffectIndex};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, ser::SerializeMap};
@@ -35,6 +36,7 @@ struct Storage {
     effects: OnceLock<Arc<EffectIndex>>,
     memberships: OnceLock<Memberships>,
     names: OnceLock<DeclarationNames>,
+    binary_formats: OnceLock<BinaryFormats>,
 }
 
 #[derive(Debug)]
@@ -103,7 +105,15 @@ impl NodeTable {
         storage.effects.take();
         storage.memberships.take();
         storage.names.take();
+        storage.binary_formats.take();
         storage
+    }
+
+    pub(super) fn binary_formats(
+        &self,
+        initialize: impl FnOnce() -> BinaryFormats,
+    ) -> &BinaryFormats {
+        self.0.binary_formats.get_or_init(initialize)
     }
 
     pub(crate) fn role_declarations(&self, key: &str) -> &[Id] {
