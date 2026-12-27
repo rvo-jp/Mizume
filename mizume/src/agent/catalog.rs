@@ -159,7 +159,8 @@ fn definition(kind: Tool, catalog: Catalog) -> Value {
     };
     let is_apply = kind == Tool::Apply;
     let is_delivery = kind == Tool::Deliver;
-    if is_apply || is_delivery {
+    let has_edit_batch = is_apply || is_delivery;
+    if has_edit_batch {
         // The request type supplies the batch bounds. Project the edit items for this catalog.
         let edits = &mut tool["inputSchema"]["properties"]["edits"]["items"];
         if catalog == Catalog::Compact {
@@ -213,7 +214,7 @@ fn definition(kind: Tool, catalog: Catalog) -> Value {
             "then":{"required":["revision"],"properties":{"revision":{"type":"integer"}}}
         }));
     }
-    if is_apply || is_delivery || tool["inputSchema"].get("$defs").is_none() {
+    if has_edit_batch || tool["inputSchema"].get("$defs").is_none() {
         wire::attach_definitions(&mut tool["inputSchema"]);
     }
     tool
