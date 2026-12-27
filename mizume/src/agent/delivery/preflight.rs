@@ -231,10 +231,24 @@ mod tests {
             policy: None,
             migration: None,
         };
+        let error = kernel
+            .stage_release(&checks, publication.checks, &publication.build, false)
+            .err()
+            .expect("an edited candidate must advance the saved revision");
+        assert_eq!(error[0].code, "invalid_release_revision");
         let release = kernel
             .stage_release(&checks, publication.checks, &publication.build, true)
             .unwrap();
         let digest = release.product().sha256().to_owned();
+        let foreign_dir = tempfile::tempdir().unwrap();
+        let foreign_snapshot = foreign_dir.path().join("program.spg.json");
+        fs::copy(&snapshot, &foreign_snapshot).unwrap();
+        let other_project = Kernel::open(&foreign_snapshot).unwrap();
+        let error = other_project
+            .fingerprint_release(&release, policy.sha256())
+            .err()
+            .expect("revision equality cannot substitute a different base");
+        assert_eq!(error[0].code, "release_preflight_changed");
         let preflight = kernel
             .fingerprint_release(&release, policy.sha256())
             .unwrap();

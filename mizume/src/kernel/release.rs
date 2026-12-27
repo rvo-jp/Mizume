@@ -158,8 +158,15 @@ impl Kernel {
         build: &ReleaseBuild<'_>,
         advance: bool,
     ) -> Outcome<VerifiedRelease> {
+        let candidate = self.draft()?;
+        if !advance && candidate != self.committed() {
+            return Err(failure(
+                "invalid_release_revision",
+                None,
+                "save an edited candidate before publishing its verified artifact",
+            ));
+        }
         if release.retain_preflight {
-            let candidate = self.draft()?;
             if (candidate.has_native_imports() && release.native_headers.is_empty())
                 || ((!build.artifact.is_library() || release.baseline.is_some())
                     && native::crc32::may_select(candidate))
@@ -264,12 +271,12 @@ impl Kernel {
                 "the saved base no longer matches this session; reopen the project and preflight again",
             )
         };
-        if !self.store.is_current(&self.committed) {
+        if !Arc::ptr_eq(&self.committed, &release.base) || !self.store.is_current(&release.base) {
             return Err(changed());
         }
         let candidate = self.prepared_graph(&release.commit, &release.draft.graph);
         Preflight::new(
-            &self.committed,
+            &release.base,
             &candidate,
             approval_sha256,
             release
