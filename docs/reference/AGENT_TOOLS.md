@@ -24,10 +24,10 @@ MCP の `initialize` 応答の `instructions` に、接続時点の `revision` �
 | `inspect_c_header` | 外部 C ヘッダーの指定した関数から型を取得する。バイト長や資源との対応を決めたら、`import_c_header` 編集で型と引数順を生成・照合できる。同じ編集の `wrapper` で型付きの公開関数も作れる。 [指定方法](C_CONTRACTS.md#外部の-c-ヘッダーから宣言を作る) |
 | `apply` | 基準リビジョンに対して最大 256 件の編集を一度に検証・確定する。同じ MCP 接続内で失敗した作業版を保持し、修正分だけ送って再開できる。C ABI の固定引数付き入口は既存シンボルから一操作で生成できる。 [失敗した編集の再開](#失敗した編集の再開)・[C ABI の指定形式](C_INTEROP.md#c-公開関数の固定引数付き入口) |
 | `build` | 確定版をプロジェクトディレクトリ内の新しいファイル名にビルドする。C 公開宣言を持つ SPG からは動的ライブラリ（`dylib`）、静的アーカイブ（`static_archive`）、`object`、`c_header` を生成できる。外部 C 関数の実装を照合するヘッダーは `c_import_header`。 [C 宣言からのヘッダー生成](C_CONTRACTS.md#c-および-c-向けヘッダーを生成する) |
-| `verify` | 保存済みの自動受け入れ条件を確定版で実行する。`summary:true` で条件数と最大 4 件の診断を返す。`strict:true` は保存検査の失敗や未確認をツールのエラーとして返し、CLI では非ゼロで終了する。詳細照会の `checks` は実行入口、`function_checks` は公開関数、`structural` は保存した構造条件の検証結果。一意な修復候補があれば次の操作を `suggested_call` で取得できる。 [修復の適用条件](VERIFICATION.md#一意な修正の検証付き適用) |
-| `review` | 基準スナップショットと確定版を比べ、変更・影響を受ける要求と公開境界、静的検査で残った課題を取得する。 [変更範囲と検証状況](VERIFICATION.md#変更範囲と検証状況を確認する) |
+| `verify` | 保存済みの自動受け入れ条件を確定版で実行する。`summary:true` で条件数と最大 4 件の診断を返す。`strict:true` は保存検査の失敗や未確認をツールのエラーとして返し、CLI では非ゼロで終了する。詳細照会の `checks` は実行入口、`function_checks` は公開関数、`structural` は保存した構造条件の検証結果。一意な修復候補があれば次の操作を `suggested_call` で取得できる。 [修復の適用条件](RECOVERY.md#一意な修正の検証付き適用) |
+| `review` | 基準スナップショットと確定版を比べ、変更・影響を受ける要求と公開境界、静的検査で残った課題を取得する。 [変更範囲と検証状況](CHANGE_REVIEW.md#変更範囲と検証状況を確認する) |
 | `deliver` | 最後の一括編集を検証して確定し、検証済みの成果物を発行する。 [成果物の種別と発行条件](DELIVERY.md#通常の発行と再試行) |
-| `recover` | Git HEAD と一致する SPG で公開関数や C 宣言の保持例、または直接保持した戻り値の同値条件が失敗した場合に、一意な修復を検証して確定する。 [探索・確定条件](VERIFICATION.md#git-履歴から参照版を選んで回帰を直す) |
+| `recover` | Git HEAD と一致する SPG で公開関数や C 宣言の保持例、または直接保持した戻り値の同値条件が失敗した場合に、一意な修復を検証して確定する。 [探索・確定条件](RECOVERY.md#git-履歴から参照版を選んで回帰を直す) |
 
 一覧は ID 昇順で、包含部分木は既定で最大 64 件、ルートや参照元は最大 20 件ずつ返す。先頭の照会では `after` を省略する。`next_after` が整数なら次の照会の `after` に渡し、`null` なら終了する。`after:null` には終端を示す診断を返す。複数回の問い合わせを合わせて扱うときは、応答の `revision` が一致することを確認する。
 
@@ -89,7 +89,7 @@ C の利用側から調べる場合は `view:"public_c_api"` を使う。`names`
 
 `overview` に `{"view":"result_completion","module":"ledger"}` を指定すると、保存した制約で公開関数の結果 Hole を補完できるか分かる。`candidate` はリビジョンとスナップショットを固定した `candidate_call` を返す。その引数を `apply` に渡すと、補完した版の保存条件を検証して確定する。`blocked` は不足や不一致のある関数を返し、`next_after` で続きが取得できる。`no_result_holes` は公開関数の戻り式に直接の Hole がない状態。照会はソルバーやプログラムを起動せず、確定版を書き換えない。 [結果の補完](COMPLETION.md#固定した等式から戻り式を作る)
 
-`apply` に `revision` と `edits` を送る。編集の形は JSON Lines のセッションと共通。[基本操作](SESSION.md#基本操作)のほか、[`extract_parameter`](EDITING.md#定数からの引数抽出)、[`introduce_variant`](EDITING.md#公開関数の互換性を保つ引数化)、[`repair_literal`](VERIFICATION.md#戻り値の失敗から整数定数の修正候補を求める)も指定できる。通常の挿入ノードには、`overview` の `next_id` から順に ID が割り当てられる。同じ一括編集の中で、後から挿入するノードも参照できる。成功応答には新しいリビジョンと `inserted` の編集番号・割当 ID が返る。
+`apply` に `revision` と `edits` を送る。編集の形は JSON Lines のセッションと共通。[基本操作](SESSION.md#基本操作)のほか、[`extract_parameter`](EDITING.md#定数からの引数抽出)、[`introduce_variant`](EDITING.md#公開関数の互換性を保つ引数化)、[`repair_literal`](RECOVERY.md#戻り値の失敗から整数定数の修正候補を求める)も指定できる。通常の挿入ノードには、`overview` の `next_id` から順に ID が割り当てられる。同じ一括編集の中で、後から挿入するノードも参照できる。成功応答には新しいリビジョンと `inserted` の編集番号・割当 ID が返る。
 
 | 編集したいこと | 操作 |
 | --- | --- |
@@ -148,7 +148,7 @@ mizume call sqlite.spg.json alias_c_export '{"module":"SQLite","symbol":"prepare
 
 確定前に保存済み条件を実行し、選定の根拠になった例を新しい C シンボルからも実行する。新しい入口での試験には同じ候補ライブラリと、保存済み入力・期待値を使う。`verified_alias_examples_count` は新しい入口で合格した例の数。保持例を追加するかどうかは `inherit_examples` の指定に従う。差分が同じ C 宣言の別名と指定時の保持例追加だけであることも検査する。成功応答は `status:"applied"`、確定リビジョン、新しい宣言と選択元の ID、照合に使った例の ID、検証済みの保存条件数を返す。`verified_change` は保持した既存ノード数、実行入口の保持、同じ関数と C 宣言を共有すること、追加した保持例数を示す。`ambiguous`、`unrecorded`、`conflicting`、`no_match` は保留。`revision` を省略すれば現在の確定版を使う。先に照会した版に限定するならそのリビジョンを送る。検査に失敗した場合は確定版を維持して診断を返す。
 
-ネイティブ試験に5件以上失敗すると、失敗件数、影響を受けた入口ごとの件数、最大4件の代表例を返す。詳細が必要なら `diagnostics:"full"` を指定する。 [失敗の要約フィールド](VERIFICATION.md#確定直前に現在の合格版から回帰を修復する)
+ネイティブ試験に5件以上失敗すると、失敗件数、影響を受けた入口ごとの件数、最大4件の代表例を返す。詳細が必要なら `diagnostics:"full"` を指定する。 [失敗の要約フィールド](RECOVERY.md#確定直前に現在の合格版から回帰を修復する)
 
 ## 失敗した編集の再開
 
