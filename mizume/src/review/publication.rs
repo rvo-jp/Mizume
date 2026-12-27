@@ -6,7 +6,10 @@ use crate::{
         same_function_slice,
     },
 };
-use std::collections::BTreeSet;
+use std::{
+    collections::BTreeSet,
+    mem::{Discriminant, discriminant},
+};
 
 #[derive(PartialEq, Eq)]
 struct PublishedOutput {
@@ -15,7 +18,7 @@ struct PublishedOutput {
     protect_completed_input_reads: bool,
     regular_destination: bool,
     stdout_on_dash: bool,
-    source: PublicationSource,
+    source: Discriminant<PublicationSource>,
     verification: Option<(OutputVerification, Vec<Option<usize>>)>,
 }
 
@@ -49,7 +52,7 @@ impl PublishedOutput {
             protect_completed_input_reads: publication.protect_completed_input_reads,
             regular_destination: publication.regular_destination,
             stdout_on_dash: publication.stdout_on_dash,
-            source: entry.publication_source(publication.destination)?,
+            source: discriminant(&entry.publication_source(publication.destination)?),
             verification,
         })
     }
@@ -89,7 +92,8 @@ impl RetainedPublication {
                 "retain the approved destination modes of the executable output",
             ),
             (true, Some(before), Some(after))
-                if before.source != PublicationSource::Path && before.source != after.source =>
+                if before.source != discriminant(&PublicationSource::Path)
+                    && before.source != after.source =>
             {
                 (
                     "output_source_changed",

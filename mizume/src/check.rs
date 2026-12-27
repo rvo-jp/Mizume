@@ -29,6 +29,7 @@ use crate::model::{
     USAGE_EXIT, predicate_arguments, valid_fixture_argument,
 };
 use publication::CheckedPublication;
+pub(crate) use publication::CheckedVerifier;
 use serde::Serialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -1213,7 +1214,7 @@ pub(crate) fn entry_types(graph: &Graph, entry: Id) -> Option<Vec<Type>> {
             && graph
                 .entry_interface()
                 .and_then(|entry| entry.publication_source(output.destination))
-                .is_some_and(|source| matches!(source, PublicationSource::Returned));
+                .is_some_and(|source| matches!(source, PublicationSource::Returned(_)));
         let staged = matches!(returns, Type::Sum(_))
             && variant.is_some()
             && !graph.result_owns_storage(*returns);

@@ -95,7 +95,10 @@ fn staged_candidate_capacity(graph: &Graph) -> Option<u64> {
     let (_, output) = graph.entry_publication()?;
     let entry = graph.entry_interface()?;
     if output.verify_candidate.is_none()
-        || entry.publication_source(output.destination) != Some(PublicationSource::Streamed)
+        || !matches!(
+            entry.publication_source(output.destination),
+            Some(PublicationSource::Streamed)
+        )
     {
         return None;
     }

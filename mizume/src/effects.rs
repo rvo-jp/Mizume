@@ -233,7 +233,7 @@ impl EffectIndex {
                 .and_then(|entry| entry.publication_source(publication.destination));
             if matches!(
                 source,
-                Some(PublicationSource::Returned | PublicationSource::Streamed)
+                Some(PublicationSource::Returned(_) | PublicationSource::Streamed)
             ) {
                 publication_output = Some((publication.destination, witness));
                 if publication.stdout_on_dash {

@@ -42,17 +42,17 @@ pub(crate) enum ReturnedArtifact {
     Outcome { sum: Id, success: Id },
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum PublicationSource {
     Path,
-    Returned,
+    Returned(ReturnedArtifact),
     Streamed,
 }
 
 impl OutputVerification {
     pub(crate) fn candidate_type(&self, graph: &Graph, source: PublicationSource) -> Type {
         match source {
-            PublicationSource::Returned => Type::ByteView,
+            PublicationSource::Returned(_) => Type::ByteView,
             PublicationSource::Path => Type::Path,
             PublicationSource::Streamed => {
                 let artifact_view = match graph.nodes.get(&self.function) {

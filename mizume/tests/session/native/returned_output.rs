@@ -11,13 +11,14 @@ fn a_cli_publishes_the_verified_return_value_without_passing_the_destination_to_
     session.ok(json!({"op":"begin","revision":0}));
 
     let input = session.insert(json!({"kind":"parameter","name":"input","ty":"byte_view"}));
+    let expected = session.insert(json!({"kind":"parameter","name":"expected","ty":"byte_view"}));
     let data = session.insert(json!({"kind":"byte_buffer","name":"report"}));
     let source = session.insert(json!({"kind":"read","binding":input}));
     let copy = session.insert(json!({"kind":"append_view","buffer":data,"view":source}));
     let body = session.insert(json!({"kind":"block","statements":[data,copy]}));
     let result = session.insert(json!({"kind":"seal_bytes","buffer":data}));
     let producer = session.insert(
-        json!({"kind":"function","name":"make_report","params":[input],
+        json!({"kind":"function","name":"make_report","params":[input,expected],
         "body":body,"returns":"owned_bytes","result":result}),
     );
     session.insert(
@@ -27,28 +28,33 @@ fn a_cli_publishes_the_verified_return_value_without_passing_the_destination_to_
     let destination = session.insert(json!({"kind":"parameter","name":"destination","ty":"path"}));
     session.insert(
         json!({"kind":"command_line","entry":producer,"output":destination,
-        "positionals":[destination,input],"help":"report OUTPUT INPUT\n"}),
+        "positionals":[destination,expected,input],"help":"report OUTPUT EXPECTED INPUT\n"}),
     );
     let candidate = session.insert(json!({"kind":"parameter","name":"candidate","ty":"byte_view"}));
+    let reference = session.insert(json!({"kind":"parameter","name":"reference","ty":"byte_view"}));
     let view = session.insert(json!({"kind":"read","binding":candidate}));
     let length = session.insert(json!({"kind":"view_len","view":view}));
     let ceiling = session.insert(json!({"kind":"size","value":8}));
-    let allowed = session
+    let fits = session
         .insert(json!({"kind":"binary","op":"size_less_than","left":length,"right":ceiling}));
+    let actual = session.insert(json!({"kind":"read","binding":candidate}));
+    let approved = session.insert(json!({"kind":"read","binding":reference}));
+    let matches = session.insert(json!({"kind":"view_equal","left":actual,"right":approved}));
+    let allowed = session.insert(json!({"kind":"binary","op":"and","left":fits,"right":matches}));
     let verifier_body = empty_block(&mut session);
     let verifier = session.insert(
-        json!({"kind":"function","name":"accept","params":[candidate],
+        json!({"kind":"function","name":"accept","params":[candidate,reference],
         "body":verifier_body,"returns":"bool","result":allowed}),
     );
     let requirement = session.insert(
         json!({"kind":"requirement","targets":[producer],"retained":true,
         "statement":"Publish the returned report only after accepting its length",
         "publish_output_on_success":{"destination":destination,"stdout_on_dash":true,
-            "verify_candidate":{"function":verifier}}}),
+            "verify_candidate":{"function":verifier,"arguments":[expected]}}}),
     );
     let observation = session.insert(json!({"kind":"requirement","targets":[producer],"retained":true,
         "statement":"The public destination receives the accepted bytes",
-        "exit_code":0,"arguments":[{"parameter":input,"value":"saved"},{"parameter":destination,"value":"result"}],
+        "exit_code":0,"arguments":[{"parameter":input,"value":"saved"},{"parameter":expected,"value":"saved"},{"parameter":destination,"value":"result"}],
         "files":{"setup":{"result":"past"},"expect":{"result":"saved"}}}));
     session.ok(json!({"op":"set_entry","entry":producer}));
     session.ok(json!({"op":"commit"}));
@@ -61,14 +67,16 @@ fn a_cli_publishes_the_verified_return_value_without_passing_the_destination_to_
     assert_eq!(checks[0]["files"], json!([{"name":"result","passed":true}]));
 
     let path = temp.path().join("out");
-    let run = |output: &Path, input: &str| {
+    let run_with_reference = |output: &Path, input: &str, expected: &str| {
         Command::new(&binary)
             .current_dir(temp.path())
             .arg(output)
+            .arg(expected)
             .arg(input)
             .output()
             .unwrap()
     };
+    let run = |output, input| run_with_reference(output, input, input);
     for input in ["", "report"] {
         let outcome = run(&path, input);
         assert!(outcome.status.success(), "{outcome:?}");
@@ -81,6 +89,10 @@ fn a_cli_publishes_the_verified_return_value_without_passing_the_destination_to_
     assert_eq!(refused.status.code(), Some(65));
     assert!(refused.stdout.is_empty());
     assert_eq!(run(&path, "long report").status.code(), Some(65));
+    assert_eq!(
+        run_with_reference(&path, "new", "old").status.code(),
+        Some(65)
+    );
     assert_eq!(fs::read(&path).unwrap(), b"report");
     let absent_parent = temp.path().join("absent");
     let inaccessible = absent_parent.join("result");
@@ -99,6 +111,10 @@ fn a_cli_publishes_the_verified_return_value_without_passing_the_destination_to_
     assert_eq!(contract["returned_output"], destination);
     assert_eq!(contract["output_stdout_on_dash"], true);
     assert_eq!(contract["positionals"][0]["parameter"], destination);
+    assert_eq!(
+        contract["publication_verification"]["arguments"],
+        json!([expected])
+    );
     assert_eq!(
         contract["file_paths"]["write"]["origins"][0]["parameter"],
         destination

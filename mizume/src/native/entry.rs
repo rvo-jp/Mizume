@@ -2,11 +2,11 @@ use super::lower::{
     byte_constant, emit_buffer_view, emit_file_view, llvm_type, sums::emit_payload_check,
 };
 use crate::{
-    check::Buildable,
+    check::{Buildable, CheckedVerifier},
     effects::{EffectIndex, ReadBudgets},
     model::{
-        CliArgumentParser, CliChoice, Graph, Id, Node, OutputVerification, PublicationSource,
-        ReturnedArtifact, Type, USAGE_EXIT,
+        CliArgumentParser, CliChoice, Graph, Id, Node, PublicationSource, ReturnedArtifact, Type,
+        USAGE_EXIT,
     },
 };
 use std::{collections::BTreeMap, fmt::Write};
@@ -185,35 +185,20 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
         operands.push(format!("{llvm_ty} %argument_{index}"));
     }
     let publication = program.transactional_output();
-    let deferred = publication.map(|publication| &publication.paths);
     let returned_artifact = publication.and_then(|output| match output.source {
-        PublicationSource::Returned => Some((
-            output,
-            graph
-                .returned_artifact(entry)
-                .expect("checked owned artifact return"),
-        )),
+        PublicationSource::Returned(artifact) => Some((output, artifact)),
         _ => None,
     });
     let streamed_candidate =
         publication.is_some_and(|output| matches!(output.source, PublicationSource::Streamed));
     let staged_verifier = publication
-        .filter(|output| output.source != PublicationSource::Returned)
-        .and_then(|output| {
-            let verify = output.paths.verify_candidate.as_ref()?;
-            Some((verify, verify.candidate_type(graph, output.source)))
-        });
-    let path_index = |id| {
-        params
-            .iter()
-            .position(|param| *param == id)
-            .expect("checked publication paths are entry parameters")
-    };
+        .filter(|output| !matches!(output.source, PublicationSource::Returned(_)))
+        .and_then(|output| output.verification.as_ref());
     ir.push_str("invoke:\n");
     ir.push_str(&startup);
-    if let Some(publication) = deferred {
-        let protected_count = publication.protect_inputs.len();
-        let tracked_capacity = if publication.protect_completed_input_reads {
+    if let Some(publication) = publication {
+        let protected_count = publication.protected_input_slots.len();
+        let tracked_capacity = if publication.protect_completed_input_reads() {
             entry_types.iter().filter(|&&ty| ty == Type::Path).count()
         } else {
             0
@@ -223,37 +208,34 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
             "null"
         } else {
             writeln!(ir, "  %protected_output_inputs = alloca [{capacity} x ptr]").unwrap();
-            for (slot, &input) in publication.protect_inputs.iter().enumerate() {
-                let index = path_index(input);
+            for (slot, index) in publication.protected_input_slots.iter().enumerate() {
                 writeln!(ir, "  %protected_output_path_{slot} = getelementptr ptr, ptr %protected_output_inputs, i64 {slot}\n  store ptr %text_{index}, ptr %protected_output_path_{slot}").unwrap();
             }
             "%protected_output_inputs"
         };
-        let index = path_index(publication.destination);
+        let index = publication.destination_slot;
         let can_hold = returned_artifact.is_some() || !effects.writes_output(entry);
         let hold = u8::from(can_hold);
         let named_protection =
-            u8::from(publication.verify_candidate.is_some() || publication.stdout_on_dash);
+            u8::from(publication.verification.is_some() || publication.stdout_on_dash());
         let streamed_candidate = u8::from(streamed_candidate);
-        let stdout_on_dash = u8::from(publication.stdout_on_dash);
+        let stdout_on_dash = u8::from(publication.stdout_on_dash());
         writeln!(
             ir,
             "  call void @mizume_output_begin(ptr %text_{index}, i32 {hold}, ptr {protected_inputs}, i64 {protected_count}, i32 {named_protection}, i64 {tracked_capacity}, i32 {streamed_candidate}, i32 {stdout_on_dash})"
         )
         .unwrap();
     }
-    let success = publication.and_then(|publication| publication.success.as_ref());
+    let success = staged_verifier.and_then(|verify| verify.success.as_ref());
     let arguments = operands.join(", ");
     let evidence = if let Some((out, artifact)) = returned_artifact {
-        let index = path_index(out.paths.destination);
         emit_returned_artifact(
             ir,
             program,
             artifact,
-            index,
-            out.paths.verify_candidate.as_ref(),
+            out.destination_slot,
+            out.verification.as_ref(),
             &operands,
-            path_index,
         );
         None
     } else if let Some(success) = success {
@@ -278,21 +260,19 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
         None
     };
     let mut status = "%exit";
-    if let Some(publication) = deferred {
-        if let Some((verify, candidate_type)) = staged_verifier {
+    if let Some(publication) = publication {
+        if let Some(verify) = staged_verifier {
             emit_publication_verification(
                 ir,
                 verify,
-                candidate_type,
                 &operands,
                 evidence.as_deref(),
-                path_index,
-                path_index(publication.destination),
+                publication.destination_slot,
                 streamed_candidate.then(|| (read_limits.candidate_per_read_limit(), shared)),
             );
             status = "%verified_status";
         }
-        let regular = u8::from(publication.regular_destination);
+        let regular = u8::from(publication.regular_destination());
         writeln!(
             ir,
             "  call void @mizume_output_finish(i32 {status}, i32 {regular})"
@@ -307,13 +287,13 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
     if command_line.is_some() {
         ir.push_str("declare i32 @mizume_cli_parse(i32, ptr, i32, ptr, ptr, i64, ptr, i32, i32)\ndeclare void @mizume_cli_usage(ptr, i32)\n");
     }
-    if deferred.is_some() {
+    if publication.is_some() {
         ir.push_str(
             "declare void @mizume_output_begin(ptr, i32, ptr, i64, i32, i64, i32, i32)\ndeclare void @mizume_output_finish(i32, i32)\n",
         );
     }
-    if let Some((_, candidate_type)) = staged_verifier {
-        match candidate_type {
+    if let Some(verify) = staged_verifier {
+        match verify.candidate_type {
             Type::ArtifactView => {
                 ir.push_str("declare i32 @mizume_output_view(ptr, ptr, ptr, i64, ptr)\n")
             }
@@ -327,9 +307,8 @@ fn emit_returned_artifact(
     program: &Buildable<'_>,
     artifact: ReturnedArtifact,
     destination_index: usize,
-    verification: Option<&OutputVerification>,
+    verification: Option<&CheckedVerifier>,
     operands: &[String],
-    argument_index: impl Fn(Id) -> usize,
 ) {
     let entry = program.entry();
     let arguments = operands.join(", ");
@@ -365,9 +344,9 @@ fn emit_returned_artifact(
         let mut verify_args = vec![format!("{} %artifact_view", llvm_type(Type::ByteView))];
         verify_args.extend(
             verification
-                .arguments
+                .argument_slots
                 .iter()
-                .map(|&id| operands[argument_index(id)].clone()),
+                .map(|&slot| operands[slot].clone()),
         );
         writeln!(
             ir,
@@ -387,22 +366,21 @@ stage_artifact:"#,
 
 fn emit_publication_verification(
     ir: &mut String,
-    verification: &OutputVerification,
-    candidate_type: Type,
+    verification: &CheckedVerifier,
     operands: &[String],
     evidence: Option<&str>,
-    argument_index: impl Fn(Id) -> usize,
     destination_index: usize,
     candidate_limit: Option<(u64, &str)>,
 ) {
+    let candidate_type = verification.candidate_type;
     let ty = llvm_type(candidate_type);
     let mut args = vec![format!("{ty} %candidate_ref")];
     args.extend(evidence.map(str::to_owned));
     args.extend(
         verification
-            .arguments
+            .argument_slots
             .iter()
-            .map(|&id| operands[argument_index(id)].clone()),
+            .map(|&slot| operands[slot].clone()),
     );
     ir.push_str(
         "  %entry_status = trunc i32 %exit to i8\n  %entry_ok = icmp eq i8 %entry_status, 0\n  br i1 %entry_ok, label %verify_output, label %finish_output\nverify_output:\n",

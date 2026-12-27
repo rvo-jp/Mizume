@@ -198,11 +198,11 @@ impl<'a> EntryInterface<'a> {
 
     pub(crate) fn publication_source(self, destination: Id) -> Option<PublicationSource> {
         if self.output() == Some(destination) {
-            Some(if self.graph.returned_artifact(self.entry).is_some() {
-                PublicationSource::Returned
-            } else {
-                PublicationSource::Streamed
-            })
+            Some(
+                self.graph
+                    .returned_artifact(self.entry)
+                    .map_or(PublicationSource::Streamed, PublicationSource::Returned),
+            )
         } else if self.is_path_argument(destination) {
             Some(PublicationSource::Path)
         } else {

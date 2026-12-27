@@ -4,8 +4,8 @@ use crate::{
     diagnostic::{Diagnostic, PendingCondition},
     effects::{self, Effect, EffectIndex, FilePolicyResult, PendingFileEffects},
     model::{
-        FileEffect, FilePermission, Graph, Id, MAX_PROTECTED_INPUTS, Membership, Node, OutputPaths,
-        PublicationSource, PublicationSuccess, Type,
+        EntryInterface, FileEffect, FilePermission, Graph, Id, MAX_PROTECTED_INPUTS, Membership,
+        Node, OutputPaths, PublicationSource, PublicationSuccess, Type,
     },
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -13,18 +13,40 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Debug)]
 pub(crate) struct CheckedPublication {
     requirement: Id,
-    pub(crate) paths: OutputPaths,
-    pub(crate) success: Option<PublicationSuccess>,
+    paths: OutputPaths,
     pub(crate) source: PublicationSource,
+    pub(crate) destination_slot: usize,
+    pub(crate) protected_input_slots: Vec<usize>,
+    pub(crate) verification: Option<CheckedVerifier>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct CheckedVerifier {
+    pub(crate) function: Id,
+    pub(crate) candidate_type: Type,
+    pub(crate) argument_slots: Vec<usize>,
+    pub(crate) success: Option<PublicationSuccess>,
 }
 
 impl CheckedPublication {
+    pub(crate) fn protect_completed_input_reads(&self) -> bool {
+        self.paths.protect_completed_input_reads
+    }
+
+    pub(crate) fn regular_destination(&self) -> bool {
+        self.paths.regular_destination
+    }
+
+    pub(crate) fn stdout_on_dash(&self) -> bool {
+        self.paths.stdout_on_dash
+    }
+
     pub(super) fn file_permissions(&self) -> BTreeSet<FilePermission> {
         let mut allowed = BTreeSet::from([
             FilePermission::Any(FileEffect::Read),
             FilePermission::Any(FileEffect::ReadRelative),
         ]);
-        if self.source == PublicationSource::Path {
+        if matches!(self.source, PublicationSource::Path) {
             allowed.insert(FilePermission::Parameter {
                 effect: FileEffect::Write,
                 parameter: self.paths.destination,
@@ -94,9 +116,8 @@ pub(super) fn check_requirement(
     let interface = graph
         .entry_interface()
         .filter(|entry| targets == [entry.entry]);
-    let is_path = |id| interface.is_some_and(|entry| entry.is_path_argument(id));
-    let inputs = &paths.protect_inputs;
-    let Some(source) = interface.and_then(|entry| entry.publication_source(paths.destination))
+    let Some((entry, source)) =
+        interface.and_then(|entry| Some((entry, entry.publication_source(paths.destination)?)))
     else {
         analysis.error(
             "invalid_output_commit",
@@ -105,7 +126,8 @@ pub(super) fn check_requirement(
         );
         return;
     };
-    if paths.stdout_on_dash && source == PublicationSource::Path {
+    let named_output = matches!(source, PublicationSource::Path);
+    if paths.stdout_on_dash && named_output {
         analysis.error(
             "invalid_stdout_publication",
             requirement,
@@ -113,24 +135,30 @@ pub(super) fn check_requirement(
         );
         return;
     }
-    if inputs.len() > MAX_PROTECTED_INPUTS
-        || inputs.iter().copied().collect::<BTreeSet<_>>().len() != inputs.len()
-        || inputs
-            .iter()
-            .any(|&path| path == paths.destination || !is_path(path))
-    {
+    let Some(protected_input_slots) = protected_input_slots(entry, &paths) else {
         analysis.error(
             "invalid_output_path_checks",
             requirement,
             "protect distinct input path parameters other than the destination",
         );
-    } else if analysis
+        return;
+    };
+    let destination_slot = if named_output {
+        parameter_slot(entry, paths.destination)
+            .expect("a named output is an entry path parameter")
+            .0
+    } else {
+        entry.params.len()
+    };
+    if analysis
         .output_commit
         .replace(CheckedPublication {
             requirement,
             paths,
-            success: None,
             source,
+            destination_slot,
+            protected_input_slots,
+            verification: None,
         })
         .is_some()
     {
@@ -140,6 +168,27 @@ pub(super) fn check_requirement(
             "only one output may be published on success",
         );
     }
+}
+
+fn protected_input_slots(entry: EntryInterface<'_>, paths: &OutputPaths) -> Option<Vec<usize>> {
+    if paths.protect_inputs.len() > MAX_PROTECTED_INPUTS {
+        return None;
+    }
+    let mut occupied = BTreeSet::new();
+    paths
+        .protect_inputs
+        .iter()
+        .map(|&path| {
+            let (slot, ty) = parameter_slot(entry, path)?;
+            (ty == Type::Path && path != paths.destination && occupied.insert(slot)).then_some(slot)
+        })
+        .collect()
+}
+
+fn parameter_slot(entry: EntryInterface<'_>, id: Id) -> Option<(usize, Type)> {
+    let slot = entry.params.iter().position(|&parameter| parameter == id)?;
+    let (_, ty) = entry.parameter(id)?;
+    Some((slot, ty))
 }
 
 fn check_publication_verifier(
@@ -165,12 +214,14 @@ fn check_publication_verifier(
         );
         return;
     }
-    let argument_types = verify.arguments.iter().map(|&argument| {
-        let (_, ty) = entry.parameter(argument)?;
-        (entry.params.contains(&argument)
-            && (ty != Type::Path || output.protect_inputs.contains(&argument)))
-        .then_some(ty)
-    });
+    let arguments = verify
+        .arguments
+        .iter()
+        .map(|&argument| {
+            let (slot, ty) = parameter_slot(entry, argument)?;
+            (ty != Type::Path || output.protect_inputs.contains(&argument)).then_some((slot, ty))
+        })
+        .collect::<Option<Vec<_>>>();
     let candidate_type = verify.candidate_type(graph, publication.source);
     if output.stdout_on_dash && candidate_type == Type::Path {
         analysis.error(
@@ -180,18 +231,16 @@ fn check_publication_verifier(
         );
         return;
     }
-    let types = std::iter::once(Some(candidate_type))
-        .chain(success.as_ref().map(|outcome| Some(outcome.evidence)))
-        .chain(argument_types)
-        .collect::<Option<Vec<_>>>();
-    if !can_call(
-        memberships,
-        memberships.get(&entry.entry).map(|m| m.module),
-        verify.function,
-    ) || !types.is_some_and(|types| {
-        signature_matches(graph, verify.function, Type::Bool, types.into_iter())
-    }) {
-        let signature = if matches!(publication.source, PublicationSource::Returned) {
+    let module = memberships.get(&entry.entry).map(|member| member.module);
+    let Some(arguments) = arguments.filter(|arguments| {
+        let types = std::iter::once(candidate_type)
+            .chain(success.iter().map(|outcome| outcome.evidence))
+            .chain(arguments.iter().map(|&(_, ty)| ty))
+            .collect::<Vec<_>>();
+        can_call(memberships, module, verify.function)
+            && signature_matches(graph, verify.function, Type::Bool, types.into_iter())
+    }) else {
+        let signature = if matches!(publication.source, PublicationSource::Returned(_)) {
             "select a Boolean verifier receiving the returned read-only bytes, then any selected entry arguments"
         } else {
             "select a Boolean verifier that receives the candidate path or permitted artifact view, any returned evidence, then the selected entry arguments"
@@ -202,8 +251,13 @@ fn check_publication_verifier(
             format!("{signature}. Path arguments must be protected inputs"),
         );
         return;
-    }
-    publication.success = success;
+    };
+    publication.verification = Some(CheckedVerifier {
+        function: verify.function,
+        candidate_type,
+        argument_slots: arguments.into_iter().map(|(slot, _)| slot).collect(),
+        success,
+    });
     let Node::Function { params, .. } = &graph.nodes[&verify.function] else {
         unreachable!("the verifier signature was checked")
     };
