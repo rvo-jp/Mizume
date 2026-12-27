@@ -25,7 +25,7 @@ pub fn run() -> Result<()> {
 
 struct Workspace {
     root: PathBuf,
-    target: PathBuf,
+    check_output_dir: PathBuf,
 }
 
 impl Workspace {
@@ -40,7 +40,7 @@ impl Workspace {
                 .as_str()
                 .context("Cargo workspace directory missing")?,
         );
-        let build_location = Path::new(
+        let cargo_target_dir = Path::new(
             project["target_directory"]
                 .as_str()
                 .context("Cargo target directory missing")?,
@@ -50,8 +50,11 @@ impl Workspace {
         for byte in Sha256::digest(root.as_os_str().as_encoded_bytes()) {
             write!(key, "{byte:02x}").expect("writing to a String succeeds");
         }
-        let target = build_location.join("xtask-check").join(key);
-        Ok(Self { root, target })
+        let check_output_dir = cargo_target_dir.join("xtask-check").join(key);
+        Ok(Self {
+            root,
+            check_output_dir,
+        })
     }
 
     fn cargo(&self, operation: &str) -> Command {
@@ -60,8 +63,8 @@ impl Workspace {
             .current_dir(&self.root)
             .arg(operation)
             .arg("--target-dir")
-            .arg(&self.target)
-            .env("CARGO_BUILD_BUILD_DIR", &self.target);
+            .arg(&self.check_output_dir)
+            .env("CARGO_BUILD_BUILD_DIR", &self.check_output_dir);
         command
     }
 }
