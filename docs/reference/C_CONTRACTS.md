@@ -82,13 +82,13 @@ CLI の `observe-library <contract.spg.json> <shared-library> <public.h> <inputs
 mizume check-header-link public.h libexample.dylib set_option get_version
 ```
 
-ヘッダーにある1〜32個の C 関数名を指定すると、Clang が直接のプロトタイプを調べ、指定した名前を参照する検査用ライブラリを実物の配布物にリンクする。 `void` を返す関数も指定できる。検査中に配布物のコードは実行しない。実装が異なる名前を公開している場合は `c_header_link_failed` を返す。 `--bundle manifest.json` で配置やファイルのハッシュも固定できる。
+ヘッダーにある1〜32個の C 関数名を指定すると、Clang が直接のプロトタイプを調べ、指定した名前を参照する検査用ライブラリを実物の配布物にリンクする。 `void` を返す関数も指定できる。検査中に配布物のコードは実行しない。実装が異なる名前を公開している場合は `c_header_link_failed` を返す。 [配布物の設定](#配布物のファイル配置も引き継ぐ)で配置と各ファイルのハッシュも固定できる。
 
 成功時は `linked_symbols`、最上位のヘッダーの `header_sha256`、ライブラリの `library_sha256` を返す。対象とする構成で必須のシンボルを選ぶ。リンクで判定するのは現行ターゲットでの公開名の解決。実際の引数処理や戻り値を照合する場合は `check-library` と保持例を使う。
 
 ## 配布物のファイル配置も引き継ぐ
 
-共有ライブラリのパスの代わりに `--bundle dist/runtime.json` を `check-library` または `observe-library` に渡せる。指定ファイルは `format:1`、起点の `library`、相対パスと SHA-256 の対応表 `files` を持つ。`files` には起点も含める。相対パスはマニフェストを置いたディレクトリ内の通常ファイルを参照し、同じ配置で一時ディレクトリにコピーする。ファイル上限は256件、マニフェストの上限は256 KiB。マニフェストの順序は配置の同一性に影響しない。
+共有ライブラリのパスの代わりに `--bundle dist/runtime.json` を `check-library`、`observe-library`、`check-header-link` に渡せる。指定ファイルは `format:1`、起点の `library`、相対パスと SHA-256 の対応表 `files` を持つ。`files` には起点も含める。相対パスはマニフェストを置いたディレクトリ内の通常ファイルを参照し、同じ配置で一時ディレクトリにコピーする。ファイル上限は256件、マニフェストの上限は256 KiB。マニフェストの順序は配置の同一性に影響しない。
 
 macOS の `@loader_path` のようにライブラリの配置を使う場合、そのままの共有ライブラリと依存の組で検査できる。Kernel は起点と列挙した全ファイルのハッシュを実行前後に照合する。承認記録の形式4では、ライブラリ本体の `sha256` に加えて、配置とハッシュの対応を識別する `runtime_bundle_sha256` を保持する。既存の単体ファイルでは形式3を使う。外部の絶対パスやシステム依存を使う環境では、その解決条件も再現性に関わる。 [Apple の依存検索規則](https://developer.apple.com/library/archive/documentation/DeveloperTools/Conceptual/DynamicLibraries/100-Articles/DynamicLibraryDesignGuidelines.html)・[GNU リンカーの検索パス](https://sourceware.org/binutils/docs/ld/Options.html)
 
@@ -134,6 +134,8 @@ mizume observe-library contract.spg.json --bundle dist/runtime.json public.h inp
 `apply` の単一編集で計画を作る。応答の `pipeline_plan.requirement` が改訂した処理順の条件、`adjusted_examples` が期待値を変更した条件。計画を Git で承認した後、`deliver` の `preserve_from` に元の承認版、`plan_from` に計画のコミット、`revise_requirements_for` に `pipeline_plan.boundary` を指定する。編集は `implement_delegation` にその条件 ID を指定する。Kernel が Hole から実装を構築し、他の保持条件と改訂計画を検証して発行する。
 
 別の C 入口や SPG 内の呼び出しが旧実装を使う場合は、`isolate_as:"archive_payload_only"` のように同じモジュールで使っていない関数名を指定する。Kernel は同じ型の関数と Hole を作り、指定の C 宣言だけを新しい関数へ結び直す。旧関数、既存の呼び出し、ほかの宣言と保持条件は旧実装につながったままとなる。応答には新関数の `pipeline_plan.function` と旧関数の `pipeline_plan.preserved_function` が入る。共有実装で `isolate_as` を省略すると `shared_byte_pipeline` になる。計画の承認と発行の手順は上記と同じ。 [共有する入口の試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/benchmarks/CRC32C_BENCHMARK.md#共有する公開入口の一方だけを改訂する)
+
+この編集を適用する回は `verify:true` を指定できない。
 
 ## 既存の共有ライブラリを承認済み契約で検査する
 
