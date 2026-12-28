@@ -222,7 +222,7 @@ pub(super) fn select_release(
         diagnostics[0].release_selection = Some(Box::new(comparison));
         return Err(diagnostics);
     };
-    publication.require_current_policy()?;
+    release.product().require_current_policy()?;
     release.product().require_unchanged()?;
     comparison["selected"] = json!(name);
     if let Some(score) = score {
@@ -232,22 +232,16 @@ pub(super) fn select_release(
     response["verified_requirements"] = json!(release.verified_requirements());
     summarize_edit_receipt(args.receipt, &mut response);
     if let Some((slot, arguments)) = retained {
-        let policy = publication.policy.expect("retention requires a policy");
         let preflight = kernel
-            .retain_release(release, policy)?
+            .retain_release(release)?
             .with_selection(arguments, &comparison);
         response["release_selection"] = comparison;
-        return Ok(RetainedPreflight::record(
-            slot,
-            &publication,
-            preflight,
-            response,
-        ));
+        return Ok(RetainedPreflight::record(slot, preflight, response));
     }
     let (_, saved) = kernel.commit_release(release)?;
     response["release_selection"] = comparison;
-    saved.product().describe_build(&publication, &mut response);
-    saved.publish_receipt(publication.policy, &mut response);
+    saved.product().describe_build(&mut response);
+    saved.publish_receipt(&mut response);
     Ok(response)
 }
 

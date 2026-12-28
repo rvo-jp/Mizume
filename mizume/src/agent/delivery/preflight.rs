@@ -1,19 +1,18 @@
 //! Hold one verified native artifact and its draft for approval in the same MCP connection.
-use super::{Publication, add_preflight_receipt, require_output_available};
+use super::{add_preflight_receipt, require_output_available};
 use crate::{
     digest::is_sha256,
     kernel::{
         CommittedRelease, Failure, Kernel, Outcome, PreflightedRelease, ReleaseProduct,
         VerifiedRelease, failure,
     },
-    review::release_policy::{PolicyFile, Preflight},
+    review::release_policy::Preflight,
 };
 use serde_json::{Value, json};
 
 pub(in crate::agent) struct RetainedPreflight {
     phase: Phase,
     preflight: Preflight,
-    policy: PolicyFile,
     preview: Value,
 }
 
@@ -49,21 +48,19 @@ pub(super) fn preflight_requires_session() -> Failure {
 impl RetainedPreflight {
     pub(super) fn record(
         slot: &mut Option<Self>,
-        publication: &Publication<'_>,
         preflight: PreflightedRelease,
         mut preview: Value,
     ) -> Value {
-        let (release, preflight, policy) = preflight.into_parts();
+        let (release, preflight) = preflight.into_parts();
         preview["revision"] = json!(release.base_revision());
         preview["candidate_revision"] = json!(release.receipt().revision);
-        release.product().describe_build(publication, &mut preview);
+        release.product().describe_build(&mut preview);
         release.product().describe_preview(&mut preview);
         add_preflight_receipt(&mut preview, &preflight);
         preview["retained_preflight"] = json!(true);
         *slot = Some(Self {
             phase: Phase::Verified(Box::new(release)),
             preflight,
-            policy,
             preview: preview.clone(),
         });
         preview
@@ -95,7 +92,7 @@ impl RetainedPreflight {
         kernel.require_revision(pending.phase.revision())?;
         kernel.require_no_draft()?;
         require_output_available(pending.phase.product().output())?;
-        pending.policy.require_current()?;
+        pending.phase.product().require_current_policy()?;
         if matches!(pending.phase, Phase::PendingPublication(_)) {
             kernel.require_current_snapshot()?;
         }
@@ -118,7 +115,7 @@ impl RetainedPreflight {
         let Phase::PendingPublication(saved) = &pending.phase else {
             unreachable!("verification was already committed")
         };
-        let placement = saved.publish(Some(&pending.policy));
+        let placement = saved.publish();
         let mut response = if placement.is_ok() {
             std::mem::take(&mut pending.preview)
         } else {
@@ -197,30 +194,26 @@ mod tests {
         let policy = crate::review::release_policy::load_file(&policy_path)
             .unwrap()
             .file;
-        let publication = Publication {
-            dry_run: true,
-            expected_preflight_sha256: None,
+        let release_checks = ReleaseChecks {
             policy: Some(&policy),
-            checks: ReleaseChecks {
-                allocation: AllocationMode::Preview,
-                native_probe: None,
-                native_headers: &[],
-                baseline: None,
-                baseline_evidence: None,
-                allow_toolchain_change: false,
-                plan: None,
-                revise_requirements: &BTreeSet::new(),
-                revise_requirements_for: None,
-                retain_preflight: true,
-            },
-            build: ReleaseBuild {
-                output: &output,
-                history_independent: &[],
-                artifact: native::DeliveryArtifact::Executable,
-                max_fold_buffer_bytes: None,
-                fold_options: native::FoldOptions::default(),
-                export_library_evidence: false,
-            },
+            allocation: AllocationMode::Preview,
+            native_probe: None,
+            native_headers: &[],
+            baseline: None,
+            baseline_evidence: None,
+            allow_toolchain_change: false,
+            plan: None,
+            revise_requirements: &BTreeSet::new(),
+            revise_requirements_for: None,
+            retain_preflight: true,
+        };
+        let build = ReleaseBuild {
+            output: &output,
+            history_independent: &[],
+            artifact: native::DeliveryArtifact::Executable,
+            max_fold_buffer_bytes: None,
+            fold_options: native::FoldOptions::default(),
+            export_library_evidence: false,
         };
         let checks = EditChecks {
             verify: true,
@@ -230,12 +223,12 @@ mod tests {
             migration: None,
         };
         let error = kernel
-            .stage_release(&checks, publication.checks, &publication.build, false)
+            .stage_release(&checks, release_checks, &build, false)
             .err()
             .expect("an edited candidate must advance the saved revision");
         assert_eq!(error[0].code, "invalid_release_revision");
         let release = kernel
-            .stage_release(&checks, publication.checks, &publication.build, true)
+            .stage_release(&checks, release_checks, &build, true)
             .unwrap();
         let digest = release.product().sha256().to_owned();
         let foreign_dir = tempfile::tempdir().unwrap();
@@ -243,13 +236,13 @@ mod tests {
         fs::copy(&snapshot, &foreign_snapshot).unwrap();
         let other_project = Kernel::open(&foreign_snapshot).unwrap();
         let error = other_project
-            .fingerprint_release(&release, policy.sha256())
+            .fingerprint_release(&release)
             .err()
             .expect("revision equality cannot substitute a different base");
         assert_eq!(error[0].code, "release_preflight_changed");
-        let preflight = kernel.retain_release(release, &policy).unwrap();
+        let preflight = kernel.retain_release(release).unwrap();
         let mut slot = None;
-        let preview = RetainedPreflight::record(&mut slot, &publication, preflight, json!({}));
+        let preview = RetainedPreflight::record(&mut slot, preflight, json!({}));
         let preflight_sha256 = preview["preflight_sha256"].as_str().unwrap();
 
         assert_eq!(preview["artifact"]["status"], "verified");

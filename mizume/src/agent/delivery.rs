@@ -28,7 +28,7 @@ use crate::{
     refactor::PublicMigration,
     review::{
         plan::MAX_REQUIREMENT_REVISIONS,
-        release_policy::{self, PolicyFile, Preflight, retention_unavailable},
+        release_policy::{self, Preflight, retention_unavailable},
     },
 };
 use serde::Deserialize;
@@ -165,22 +165,13 @@ impl Deliver {
 struct Publication<'a> {
     dry_run: bool,
     expected_preflight_sha256: Option<&'a str>,
-    policy: Option<&'a PolicyFile>,
     checks: ReleaseChecks<'a>,
     build: ReleaseBuild<'a>,
 }
 
 impl Publication<'_> {
     fn has_approved_plan(&self) -> bool {
-        self.policy.is_some() && self.checks.plan.is_some()
-    }
-
-    fn policy_sha256(&self) -> Option<&str> {
-        self.policy.map(PolicyFile::sha256)
-    }
-
-    fn require_current_policy(&self) -> Outcome<()> {
-        self.policy.map_or(Ok(()), PolicyFile::require_current)
+        self.checks.policy.is_some() && self.checks.plan.is_some()
     }
 }
 
@@ -286,8 +277,8 @@ pub(super) fn deliver(
         let publication = Publication {
             dry_run: args.dry_run,
             expected_preflight_sha256,
-            policy,
             checks: ReleaseChecks {
+                policy,
                 allocation,
                 native_probe: release_policy
                     .as_ref()
@@ -320,7 +311,7 @@ pub(super) fn deliver(
                 .as_ref()
                 .is_some_and(|policy| policy.fields.retain_native_preflight);
             if !publication.dry_run
-                || publication.policy.is_none()
+                || policy.is_none()
                 || publication
                     .checks
                     .native_probe
@@ -392,23 +383,15 @@ fn finish(
         ResponseDetail::Summary => response["change_counts"] = diff.counts(),
     }
     if let Some(slot) = retained {
-        let policy = publication.policy.expect("retention requires a policy");
         merge_receipt(&mut response, release.receipt());
         summarize_edit_receipt(detail, &mut response);
-        let preflight = kernel.retain_release(release, policy)?;
-        publication.require_current_policy()?;
-        return Ok(RetainedPreflight::record(
-            slot,
-            publication,
-            preflight,
-            response,
-        ));
+        let preflight = kernel.retain_release(release)?;
+        return Ok(RetainedPreflight::record(slot, preflight, response));
     }
-    let preflight = publication
-        .policy_sha256()
-        .filter(|_| publication.dry_run || publication.expected_preflight_sha256.is_some())
-        .map(|policy| kernel.fingerprint_release(&release, policy))
-        .transpose()?;
+    let preflight = (release.product().policy_sha256().is_some()
+        && (publication.dry_run || publication.expected_preflight_sha256.is_some()))
+    .then(|| kernel.fingerprint_release(&release))
+    .transpose()?;
     if let Some(expected) = publication.expected_preflight_sha256
         && preflight
             .as_ref()
@@ -420,8 +403,8 @@ fn finish(
             "the program, release policy, output name, or artifact changed; preflight the current candidate again",
         ));
     }
-    publication.require_current_policy()?;
-    release.product().describe_build(publication, &mut response);
+    release.product().require_current_policy()?;
+    release.product().describe_build(&mut response);
     let complete = if publication.dry_run {
         kernel.require_current_snapshot()?;
         merge_receipt(&mut response, release.receipt());
@@ -432,7 +415,7 @@ fn finish(
     } else {
         let (commit, saved) = kernel.commit_release(release)?;
         merge_receipt(&mut response, &commit);
-        saved.publish_receipt(publication.policy, &mut response)
+        saved.publish_receipt(&mut response)
     };
     if complete && let Some(preflight) = preflight {
         add_preflight_receipt(&mut response, &preflight);
@@ -449,12 +432,12 @@ fn add_preflight_receipt(response: &mut Value, preflight: &Preflight) {
 }
 
 impl ReleaseProduct {
-    fn describe_build(&self, publication: &Publication<'_>, response: &mut Value) {
-        if let Some(cap) = publication.build.max_fold_buffer_bytes {
+    fn describe_build(&self, response: &mut Value) {
+        if let Some(cap) = self.max_fold_buffer_bytes() {
             response["max_fold_buffer_bytes"] = json!(cap);
         }
         merge_receipt(response, &self.optimizations());
-        if let Some(digest) = publication.policy_sha256() {
+        if let Some(digest) = self.policy_sha256() {
             response["release_policy_sha256"] = json!(digest);
         }
     }
@@ -482,8 +465,8 @@ impl ReleaseProduct {
 }
 
 impl CommittedRelease {
-    fn publish_receipt(&self, policy: Option<&PolicyFile>, response: &mut Value) -> bool {
-        self.describe_publication(self.publish(policy), response)
+    fn publish_receipt(&self, response: &mut Value) -> bool {
+        self.describe_publication(self.publish(), response)
     }
 
     fn describe_publication(&self, placement: Outcome<()>, response: &mut Value) -> bool {

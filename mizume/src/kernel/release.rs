@@ -21,6 +21,7 @@ use std::{
 
 #[derive(Clone, Copy)]
 pub(crate) struct ReleaseChecks<'a> {
+    pub(crate) policy: Option<&'a PolicyFile>,
     pub(crate) allocation: identity::AllocationMode,
     pub(crate) native_headers: &'a [approval::Approval],
     pub(crate) native_probe: Option<&'a native::release_probe::Approval>,
@@ -54,6 +55,8 @@ pub(crate) struct ReleaseProduct {
     library_evidence: Option<evidence::Evidence>,
     probe: Option<native::release_probe::Receipt>,
     output: PathBuf,
+    policy: Option<PolicyFile>,
+    max_fold_buffer_bytes: Option<u32>,
 }
 
 impl ReleaseProduct {
@@ -63,6 +66,20 @@ impl ReleaseProduct {
 
     pub(crate) fn sha256(&self) -> &str {
         self.binary.sha256()
+    }
+
+    pub(crate) fn policy_sha256(&self) -> Option<&str> {
+        self.policy.as_ref().map(PolicyFile::sha256)
+    }
+
+    pub(crate) fn require_current_policy(&self) -> Outcome<()> {
+        self.policy
+            .as_ref()
+            .map_or(Ok(()), PolicyFile::require_current)
+    }
+
+    pub(crate) fn max_fold_buffer_bytes(&self) -> Option<u32> {
+        self.max_fold_buffer_bytes
     }
 
     pub(crate) fn probe(&self) -> Option<&native::release_probe::Receipt> {
@@ -133,7 +150,6 @@ impl VerifiedRelease {
 pub(crate) struct PreflightedRelease {
     release: VerifiedRelease,
     receipt: Preflight,
-    policy: PolicyFile,
 }
 
 impl PreflightedRelease {
@@ -146,8 +162,8 @@ impl PreflightedRelease {
         self
     }
 
-    pub(crate) fn into_parts(self) -> (VerifiedRelease, Preflight, PolicyFile) {
-        (self.release, self.receipt, self.policy)
+    pub(crate) fn into_parts(self) -> (VerifiedRelease, Preflight) {
+        (self.release, self.receipt)
     }
 }
 
@@ -166,9 +182,9 @@ impl CommittedRelease {
         &self.product
     }
 
-    pub(crate) fn publish(&self, policy: Option<&PolicyFile>) -> Outcome<()> {
+    pub(crate) fn publish(&self) -> Outcome<()> {
         self.product.binary.publish(self.product.output(), || {
-            policy.map_or(Ok(()), PolicyFile::require_current)
+            self.product.require_current_policy()
         })
     }
 }
@@ -236,6 +252,8 @@ impl Kernel {
                 library_evidence,
                 probe,
                 output: build.output.to_owned(),
+                policy: release.policy.cloned(),
+                max_fold_buffer_bytes: build.max_fold_buffer_bytes,
             },
             verified_requirements: verified.native,
         })
@@ -285,24 +303,13 @@ impl Kernel {
         Ok((commit, saved))
     }
 
-    pub(crate) fn retain_release(
-        &self,
-        release: VerifiedRelease,
-        approval: &PolicyFile,
-    ) -> Outcome<PreflightedRelease> {
-        let receipt = self.fingerprint_release(&release, approval.sha256())?;
-        Ok(PreflightedRelease {
-            release,
-            receipt,
-            policy: approval.clone(),
-        })
+    pub(crate) fn retain_release(&self, release: VerifiedRelease) -> Outcome<PreflightedRelease> {
+        let receipt = self.fingerprint_release(&release)?;
+        release.product.require_current_policy()?;
+        Ok(PreflightedRelease { release, receipt })
     }
 
-    pub(crate) fn fingerprint_release(
-        &self,
-        release: &VerifiedRelease,
-        approval_sha256: &str,
-    ) -> Outcome<Preflight> {
+    pub(crate) fn fingerprint_release(&self, release: &VerifiedRelease) -> Outcome<Preflight> {
         let changed = || {
             failure(
                 "release_preflight_changed",
@@ -313,6 +320,10 @@ impl Kernel {
         if !Arc::ptr_eq(&self.committed, &release.base) || !self.store.is_current(&release.base) {
             return Err(changed());
         }
+        let approval_sha256 = release
+            .product
+            .policy_sha256()
+            .ok_or_else(retention_unavailable)?;
         let candidate = self.prepared_graph(&release.commit, &release.draft.graph);
         Preflight::new(
             &release.base,
