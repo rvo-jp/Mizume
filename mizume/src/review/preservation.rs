@@ -85,6 +85,7 @@ pub(super) fn summarize(
         base,
         candidate,
         &comparison.current_members,
+        &comparison.candidate_read_budgets,
         superseded,
         approved_verifier,
     ));

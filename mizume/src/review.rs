@@ -29,6 +29,7 @@ use self::alignment::AlignedBase;
 use crate::{
     check::{Analysis, CheckedGraph, dispatch::UnchangedDispatches},
     diagnostic::Diagnostic,
+    effects::ReadBudgets,
     kernel::{Diff, Outcome, failure},
     model::{Graph, Id, Membership, Node},
     native::VerifiedArtifact,
@@ -215,6 +216,7 @@ pub(crate) struct Comparison {
     file_effect_changes: OnceCell<file_effects::Comparison>,
     unchanged_dispatch_examples: BTreeSet<Id>,
     shared_library_examples: usize,
+    candidate_read_budgets: ReadBudgets,
     baseline_observations: replay_cache::Observations,
     candidate_observations: replay_cache::Observations,
     summary: Value,
@@ -227,6 +229,8 @@ impl Comparison {
         let before_pending = pending_requirements(before.analysis());
         let current_pending = pending_requirements(current.analysis());
         let current_holes = current.analysis().holes.len();
+        let baseline_read_budgets = before.analysis().read_budgets.clone();
+        let candidate_read_budgets = current.analysis().read_budgets.clone();
         let baseline = AlignedBase::prepare(base, &candidate)?;
         let base = &baseline.graph;
         let diff = Diff::between(base, &candidate);
@@ -276,9 +280,13 @@ impl Comparison {
         ids.extend(shared_examples);
         let old_publication = base.entry_publication().map(|(_, paths)| paths);
         let new_publication = candidate.entry_publication().map(|(_, paths)| paths);
-        let changed_runtime_policy = old_publication != new_publication
-            || crate::effects::ReadBudgets::from_graph(base)
-                != crate::effects::ReadBudgets::from_graph(&candidate);
+        let baseline_read_budgets = if baseline.has_translation() {
+            ReadBudgets::for_aligned_graph(base)
+        } else {
+            baseline_read_budgets
+        };
+        let changed_runtime_policy =
+            old_publication != new_publication || baseline_read_budgets != candidate_read_budgets;
         // Native exit-code examples run the selected executable even if their
         // declaration links to a different program node.
         if changed_runtime_policy
@@ -467,6 +475,7 @@ impl Comparison {
             file_effect_changes: OnceCell::new(),
             unchanged_dispatch_examples,
             shared_library_examples,
+            candidate_read_budgets,
             baseline_observations: Default::default(),
             candidate_observations: Default::default(),
             summary,
@@ -818,7 +827,14 @@ impl Comparison {
                 let (requirements, next) = page(requirements, after, prior_rule, |id, _| {
                     (id, &base.nodes[&id])
                 });
-                let rows = rules::run(base, candidate, &self.current_members, requirements, None);
+                let rows = rules::run(
+                    base,
+                    candidate,
+                    &self.current_members,
+                    &self.candidate_read_budgets,
+                    requirements,
+                    None,
+                );
                 (rows.into_iter().map(|row| json!(row)).collect(), next)
             }
             Section::PriorCAbi => {

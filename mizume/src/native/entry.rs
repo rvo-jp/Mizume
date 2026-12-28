@@ -71,7 +71,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
     let choice = command_line.and_then(|cli| cli.choice);
     let selector = choice.map(|choice| emit_selector(ir, graph, choice));
     let argv_positions: BTreeMap<_, _> = interface.positionals().zip(1..).collect();
-    let read_limits = ReadBudgets::from_graph(program.graph());
+    let read_limits = &program.analysis().read_budgets;
     writeln!(ir, "define i32 @main(i32 %argc, ptr %argv) {{\nentry:").unwrap();
     ir.push_str(load_hwcap);
     let shared = if let Some(total) = read_limits.invocation_limit(None) {
@@ -166,7 +166,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
                 continue;
             }
             Type::Path => {
-                let budget = emit_budget(ir, index, parameter, &read_limits, shared);
+                let budget = emit_budget(ir, index, parameter, read_limits, shared);
                 writeln!(ir,
                     "  %path_{index} = insertvalue {llvm_ty} poison, ptr %text_{index}, 0\n  %argument_{index} = insertvalue {llvm_ty} %path_{index}, ptr {budget}, 1\n  br label %{next}"
                 ).unwrap();

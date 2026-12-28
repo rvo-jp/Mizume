@@ -1,42 +1,70 @@
 //! Effective file read budgets used during code generation and review.
-use crate::model::{BYTE_LIMIT, BoundFileReadLimit, Graph, Id, Node, ReadLimitScope};
+use crate::model::{
+    BYTE_LIMIT, BoundFileReadLimit, EntryInterface, FileReadLimit, Graph, Id, Node, ReadLimitScope,
+};
 use std::collections::BTreeMap;
 
-#[derive(Clone, Copy, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 struct ReadLimits {
     per_read: Option<u32>,
     per_invocation: Option<u32>,
 }
 
-#[derive(Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct ReadBudgets(BTreeMap<Option<Id>, ReadLimits>);
 
 impl ReadBudgets {
-    pub(crate) fn from_graph(graph: &Graph) -> Self {
-        let mut limits = BTreeMap::<Option<Id>, ReadLimits>::new();
-        let Some(entry) = graph.entry_interface() else {
-            return Self(limits);
-        };
+    /// Rebind a validated historical graph after its IDs have been aligned for review.
+    pub(crate) fn for_aligned_graph(graph: &Graph) -> Self {
+        let entry = graph.entry_interface();
+        let mut budgets = Self::default();
         for node in graph.nodes.values() {
             if let Node::Requirement {
-                file_read_limits: Some(entries),
+                targets,
+                file_read_limits: Some(limits),
                 ..
             } = node
             {
-                for &limit in entries {
-                    let limit = entry
-                        .bind_read_limit(limit)
-                        .expect("checked executable read limit");
-                    let for_path = limits.entry(limit.parameter).or_default();
-                    let bound = match limit.scope {
-                        ReadLimitScope::PerRead => &mut for_path.per_read,
-                        ReadLimitScope::PerInvocation => &mut for_path.per_invocation,
-                    };
-                    *bound = Some(bound.map_or(limit.max_bytes, |old| old.min(limit.max_bytes)));
+                budgets
+                    .include(entry, targets, limits)
+                    .expect("alignment preserves the checked declaration");
+            }
+        }
+        budgets
+    }
+
+    /// Merge the rule only if it selects distinct valid scopes on the executable entry.
+    pub(crate) fn include(
+        &mut self,
+        entry: Option<EntryInterface<'_>>,
+        targets: &[Id],
+        limits: &[FileReadLimit],
+    ) -> Option<()> {
+        let entry = entry.filter(|entry| targets == [entry.entry] && !limits.is_empty())?;
+        let mut rule = BTreeMap::<_, ReadLimits>::new();
+        for &limit in limits {
+            let limit = entry.bind_read_limit(limit)?;
+            let bound = rule.entry(limit.parameter).or_default();
+            let maximum = match limit.scope {
+                ReadLimitScope::PerRead => &mut bound.per_read,
+                ReadLimitScope::PerInvocation => &mut bound.per_invocation,
+            };
+            if maximum.replace(limit.max_bytes).is_some() {
+                return None;
+            }
+        }
+        for (parameter, bound) in rule {
+            let current = self.0.entry(parameter).or_default();
+            for (combined, incoming) in [
+                (&mut current.per_read, bound.per_read),
+                (&mut current.per_invocation, bound.per_invocation),
+            ] {
+                if let Some(maximum) = incoming {
+                    *combined = Some(combined.map_or(maximum, |old| old.min(maximum)));
                 }
             }
         }
-        Self(limits)
+        Some(())
     }
 
     fn limit(&self, argument: Option<Id>) -> ReadLimits {

@@ -18,12 +18,12 @@ use crate::diagnostic::{
 };
 use crate::digest::is_sha256;
 use crate::effects::{
-    self, Effect, EffectIndex, PendingFileEffects, PreparedFilePolicy,
+    self, Effect, EffectIndex, PendingFileEffects, PreparedFilePolicy, ReadBudgets,
     check_requirements as check_file_effect_requirements,
 };
 use crate::model::{
     ApprovedPostcondition, ArrayRepeat, ArtifactOutcome, BYTE_LIMIT, BinaryLayouts, Delegation,
-    FORMAT, FileEffect, FileEffectPolicy, FileInputRange, FileInputSource, FileReadLimit, Graph,
+    FORMAT, FileEffect, FileEffectPolicy, FileInputRange, FileInputSource, Graph,
     Id, Input, LineIndexKind, MAX_PROTECTED_INPUTS, Membership, Node, PredicatePin,
     PublicationSource, RecordFrame, RecordFrameSource, RecordProjection, Role, Type, USAGE_EXIT,
     predicate_arguments, valid_fixture_argument,
@@ -422,24 +422,6 @@ fn fixture_name(name: &str) -> bool {
         && bytes.all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
 }
 
-fn valid_file_read_limits(graph: &Graph, targets: &[Id], limits: &[FileReadLimit]) -> bool {
-    let Some(entry) = graph
-        .entry_interface()
-        .filter(|entry| targets == [entry.entry])
-    else {
-        return false;
-    };
-    if limits.is_empty() {
-        return false;
-    }
-    let mut seen = BTreeSet::new();
-    limits.iter().all(|limit| {
-        entry
-            .bind_read_limit(*limit)
-            .is_some_and(|bound| seen.insert((bound.parameter, bound.scope)))
-    })
-}
-
 #[derive(Debug, Serialize)]
 pub struct Hole {
     node: Id,
@@ -458,6 +440,8 @@ pub struct Analysis {
     pub(crate) pending_delegations: Vec<PendingDelegation>,
     #[serde(skip)]
     output_commit: Option<CheckedPublication>,
+    #[serde(skip)]
+    pub(crate) read_budgets: ReadBudgets,
     #[serde(skip)]
     entry_types: Option<Vec<Type>>,
     #[serde(skip)]
@@ -1037,6 +1021,7 @@ fn structure<'a>(
             "node IDs must be positive and below next_id",
         );
     }
+    let mut entry_for_budgets = None;
     let entry_types = graph.entry.and_then(|entry| entry_types(graph, entry));
     if let Some(entry) = graph.entry
         && entry_types.is_none()
@@ -1574,7 +1559,14 @@ fn structure<'a>(
                     file_policies.push(policy);
                 }
                 if let Some(limits) = file_read_limits
-                    && !valid_file_read_limits(graph, targets, limits)
+                    && analysis
+                        .read_budgets
+                        .include(
+                            *entry_for_budgets.get_or_insert_with(|| graph.entry_interface()),
+                            targets,
+                            limits,
+                        )
+                        .is_none()
                 {
                     analysis.error(
                         "invalid_file_read_limit",

@@ -117,7 +117,7 @@ fn staged_candidate_capacity(graph: &Graph) -> Option<u64> {
 struct ReadPolicy<'a> {
     before: EntryArguments<'a>,
     after: EntryArguments<'a>,
-    budgets: ReadBudgets,
+    budgets: &'a ReadBudgets,
     candidate_bytes: Option<u64>,
 }
 
@@ -216,6 +216,7 @@ pub(super) fn run(
     baseline: &Graph,
     candidate: &Graph,
     memberships: &BTreeMap<Id, Membership>,
+    candidate_read_budgets: &ReadBudgets,
     requirements: Vec<(Id, &Node)>,
     approved_verifier: Option<Id>,
 ) -> Vec<Row> {
@@ -240,7 +241,7 @@ pub(super) fn run(
             .map(|(before, after)| ReadPolicy {
                 before,
                 after,
-                budgets: ReadBudgets::from_graph(candidate),
+                budgets: candidate_read_budgets,
                 candidate_bytes: staged_candidate_capacity(candidate),
             })
     } else {
