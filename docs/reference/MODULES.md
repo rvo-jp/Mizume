@@ -61,7 +61,7 @@
 
 コンポーネントの ID はファイル内で一意。ローカルのノードと宣言した外部参照だけを指す。取り込み先の割り当てと無関係なので、同じ公開名・型を持つ新版を使う場合は依存の指定を更新すればよい。未解決の参照や束縛があれば、編集途中の SPG も変更せずに診断を返す。通常の確定・発行時に全体の型と保持条件も検証する。 [配布済み実例の定義](https://github.com/rvo-jp/Mizume/blob/82bfa8f60fb7c03767a3d36a8f622ee25c230f87/apps/delimited-check/checker.component.json)
 
-実行入口の仮引数など、組み立て後に一部の ID を使う場合は編集に `"symbols":[10,50]` を加える。`assembled_component.symbols` に指定したコンポーネント ID からその作業版のノード ID への対応を返す。宣言されていない ID は `unresolved_component_symbol`。同じコンポーネントを新しく組み立てるたびに、この対応で利用側の参照を解決できる。 [公開引数の照会と版の照合](AGENT_TOOLS.md#実行入口の公開引数と作用を取得する)
+実行入口の仮引数など、組み立て後に一部の ID を使う場合は編集に `"symbols":[10,50]` を加える。`assembled_component.symbols` に指定したコンポーネント ID からその作業版のノード ID への対応を返す。宣言されていない ID は `unresolved_component_symbol`。同じコンポーネントを新しく組み立てるたびに、この対応で利用側の参照を解決できる。 [公開引数の照会と版の照合](PUBLIC_INTERFACES.md#実行入口の公開引数と作用を取得する)
 
 ## モジュールへ公開関数を加える
 
