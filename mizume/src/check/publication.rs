@@ -88,13 +88,8 @@ pub(super) fn check_effects(
     }
 }
 
-pub(super) fn check_requirement(
-    graph: &Graph,
-    requirement: Id,
-    node: &Node,
-    analysis: &mut Analysis,
-) {
-    let Some(declaration) = graph.declared_publication(node) else {
+pub(super) fn check_requirement(graph: &Graph, requirement: Id, analysis: &mut Analysis) {
+    let Some(declaration) = graph.declared_publication(requirement) else {
         return;
     };
     let paths = match declaration.paths {
@@ -104,12 +99,11 @@ pub(super) fn check_requirement(
             return;
         }
     };
-    let interface = graph
-        .entry_interface()
-        .filter(|entry| declaration.target == Some(entry.entry));
-    let Some((entry, source)) =
-        interface.and_then(|entry| Some((entry, entry.publication_source(paths.destination)?)))
-    else {
+    let Some((entry, source)) = graph.entry_interface().and_then(|entry| {
+        entry
+            .publication_source_for(declaration.target?, paths.destination)
+            .map(|source| (entry, source))
+    }) else {
         analysis.error(
             "invalid_output_commit",
             requirement,

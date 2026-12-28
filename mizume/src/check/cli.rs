@@ -9,16 +9,16 @@ pub(super) fn check(
     id: Id,
     analysis: &mut Analysis,
 ) {
-    let Node::CommandLine {
+    let Some(Node::CommandLine {
         entry,
         output,
         choice,
         parsers,
         positionals,
         help,
-    } = &graph.nodes[&id]
+    }) = graph.nodes.get(&id)
     else {
-        unreachable!("checked command-line role");
+        return;
     };
     let Some(Node::Function { params, .. }) = graph.nodes.get(entry) else {
         analysis.error(

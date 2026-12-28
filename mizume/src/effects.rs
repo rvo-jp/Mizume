@@ -221,8 +221,7 @@ impl EffectIndex {
                 first_call: None,
             };
             let source = executable
-                .filter(|entry| entry.entry == function)
-                .and_then(|entry| entry.publication_source(publication.destination));
+                .and_then(|entry| entry.publication_source_for(function, publication.destination));
             if matches!(
                 source,
                 Some(PublicationSource::Returned(_) | PublicationSource::Streamed)

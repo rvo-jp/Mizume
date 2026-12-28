@@ -204,7 +204,11 @@ pub(crate) struct DeclaredPublication {
 
 impl Graph {
     /// A draft declaration can have no single target or fail to resolve its paths.
-    pub(crate) fn declared_publication(&self, node: &Node) -> Option<DeclaredPublication> {
+    pub(crate) fn declared_publication(&self, id: Id) -> Option<DeclaredPublication> {
+        self.resolve_publication(self.nodes.get(&id)?)
+    }
+
+    fn resolve_publication(&self, node: &Node) -> Option<DeclaredPublication> {
         let Node::Requirement {
             publish_output_on_success: Some(publication),
             allowed_file_effects,
@@ -231,7 +235,7 @@ impl Graph {
     /// Resolved single-target declarations, including non-entry targets in drafts.
     pub(crate) fn resolved_publications(&self) -> impl Iterator<Item = (Id, Id, OutputPaths)> + '_ {
         self.nodes.publication_nodes().filter_map(|(id, node)| {
-            let declaration = self.declared_publication(node)?;
+            let declaration = self.resolve_publication(node)?;
             Some((id, declaration.target?, declaration.paths.ok()?))
         })
     }
@@ -257,7 +261,15 @@ impl Graph {
 
     pub(crate) fn entry_publication(&self) -> Option<(Id, OutputPaths)> {
         let entry = self.entry?;
-        self.resolved_publications()
-            .find_map(|(id, target, paths)| (target == entry).then_some((id, paths)))
+        self.nodes.publication_nodes().find_map(|(id, node)| {
+            if matches!(node, Node::Requirement { targets, .. } if targets.as_slice() == [entry]) {
+                self.resolve_publication(node)?
+                    .paths
+                    .ok()
+                    .map(|paths| (id, paths))
+            } else {
+                None
+            }
+        })
     }
 }

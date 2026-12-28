@@ -33,17 +33,18 @@ impl<'a> ResultPolicies<'a> {
     /// duplicate policy cites the previous declaration.
     pub(super) fn check(&mut self, id: Id, analysis: &mut Analysis) {
         let graph = self.graph;
-        let node = &graph.nodes[&id];
-        let Node::Requirement {
-            retained,
-            targets,
-            preserve_reference,
-            preserve_result_from,
-            postcondition,
-            ..
-        } = node
+        let Some(
+            node @ Node::Requirement {
+                retained,
+                targets,
+                preserve_reference,
+                preserve_result_from,
+                postcondition,
+                ..
+            },
+        ) = graph.nodes.get(&id)
         else {
-            unreachable!("result policies are declared by requirements");
+            return;
         };
         let memberships = &self.memberships;
         if preserve_result_from.is_some() || postcondition.is_some() {

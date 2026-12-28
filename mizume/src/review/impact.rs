@@ -88,8 +88,8 @@ pub(super) fn route<'a>(
             let new = candidate.nodes.get(id);
             if read_limits(here).is_some() && read_limits(old) != read_limits(new) {
                 Some((*id, Relation::ExecutableReadPolicy))
-            } else if output_commit(graph, here).is_some()
-                && output_commit(&baseline.graph, old) != output_commit(candidate, new)
+            } else if output_commit(graph, *id).is_some()
+                && output_commit(&baseline.graph, *id) != output_commit(candidate, *id)
             {
                 Some((*id, Relation::ExecutableOutputPolicy))
             } else {

@@ -1349,6 +1349,7 @@ fn structure<'a>(
                 delegation,
                 allowed_file_effects,
                 file_read_limits,
+                publish_output_on_success,
                 substitute,
                 expected_result,
                 exit_code,
@@ -1383,7 +1384,9 @@ fn structure<'a>(
                         "give one valid size per scope for the executable entry or one of its path parameters",
                     );
                 }
-                publication::check_requirement(graph, id, node, analysis);
+                if publish_output_on_success.is_some() {
+                    publication::check_requirement(graph, id, analysis);
+                }
                 if let Some(spec) = delegation {
                     check_delegation_requirement(
                         graph,

@@ -1059,8 +1059,8 @@ fn read_limits(node: Option<&Node>) -> Option<&[crate::model::FileReadLimit]> {
     }
 }
 
-fn output_commit(graph: &Graph, node: Option<&Node>) -> Option<crate::model::OutputPaths> {
-    graph.declared_publication(node?)?.paths.ok()
+fn output_commit(graph: &Graph, requirement: Id) -> Option<crate::model::OutputPaths> {
+    graph.declared_publication(requirement)?.paths.ok()
 }
 
 fn boundary(

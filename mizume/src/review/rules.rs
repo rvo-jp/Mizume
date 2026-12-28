@@ -225,7 +225,7 @@ pub(super) fn run(
     }
     let output_condition = requirements
         .iter()
-        .find_map(|(_, node)| output_commit(baseline, Some(node)));
+        .find_map(|(id, _)| output_commit(baseline, *id));
     let has_read_limits = requirements.iter().any(|(_, node)| {
         matches!(
             node,

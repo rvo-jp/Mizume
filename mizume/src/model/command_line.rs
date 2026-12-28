@@ -210,6 +210,18 @@ impl<'a> EntryInterface<'a> {
         }
     }
 
+    pub(crate) fn publication_source_for(
+        self,
+        target: Id,
+        destination: Id,
+    ) -> Option<PublicationSource> {
+        if target == self.entry {
+            self.publication_source(destination)
+        } else {
+            None
+        }
+    }
+
     pub(crate) fn is_path_argument(self, id: Id) -> bool {
         self.params.contains(&id) && matches!(self.parameter(id), Some((_, Type::Path)))
     }
@@ -270,6 +282,7 @@ pub(crate) enum BoundArgumentValue {
 }
 
 impl Graph {
+    /// The lowest-ID command-line declaration, including invalid drafts.
     pub(crate) fn command_line(&self) -> Option<CommandLineRef<'_>> {
         let (id, node) = self.nodes.command_line_node()?;
         let Node::CommandLine {
