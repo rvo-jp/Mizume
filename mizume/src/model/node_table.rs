@@ -462,7 +462,7 @@ impl NodeTable {
                 })
                 .collect();
             // Avoid a fresh set and random reads when many rows would match.
-            if ranges.iter().map(|range| range.len()).sum::<usize>() > self.len() / 8 {
+            if ranges.iter().map(|range| range.len()).sum::<usize>() >= self.len().div_ceil(8) {
                 scan = Some(self.iter());
             } else {
                 selected.extend(ranges.into_iter().flatten().map(|&(_, id)| id));
