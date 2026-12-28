@@ -5,11 +5,31 @@ use std::collections::BTreeSet;
 
 include!(concat!(env!("OUT_DIR"), "/references.rs"));
 
-pub(super) fn source(name: &str) -> Option<&'static str> {
+fn source(name: &str) -> Option<&'static str> {
     SOURCES
         .binary_search_by_key(&name, |&(filename, _)| filename)
         .ok()
         .map(|index| SOURCES[index].1)
+}
+
+fn reader_markdown(markdown: &str) -> String {
+    markdown
+        .trim_end()
+        .lines()
+        .filter(|line| {
+            !matches!(
+                line.trim(),
+                "<!-- authority: user -->"
+                    | "<!-- authority: agent -->"
+                    | "<!-- authority: unknown -->"
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+pub(super) fn node_reference() -> String {
+    reader_markdown(source("NODES.md").expect("embedded node reference"))
 }
 
 struct Heading<'a> {
@@ -92,11 +112,7 @@ pub(super) fn describe(reference: &str) -> Outcome<Value> {
     let end = headings
         .get(index + 1)
         .map_or(document.len(), |heading| heading.offset);
-    let markdown: String = document[headings[index].offset..end]
-        .lines()
-        .filter(|line| !line.trim().starts_with("<!-- authority:"))
-        .collect::<Vec<_>>()
-        .join("\n");
+    let markdown = reader_markdown(&document[headings[index].offset..end]);
     let depth = headings[index].depth;
     let descendants = headings[index + 1..]
         .iter()

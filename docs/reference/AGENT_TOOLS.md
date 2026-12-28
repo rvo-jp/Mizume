@@ -98,4 +98,4 @@ stdio の初期化を行う MCP 2025-11-25 と、その形を共有する旧版�
 
 ### 参照文書の一節を読む
 
-ノード案内のリンク先を `describe {"reference":"FILE_FOLDS.md#固定幅のブロックを借りる"}` のように指定すると、その見出しから次の見出しの手前までを `markdown` に返す。下位節があれば、その照会先を `subsections` に返す。ファイル名だけを指定すると、見出しと次の照会に渡せる `reference` の一覧を `sections` に返す。処理系のビルドに含まれる `docs/reference/` の文書を使える。外部リンクや作業ディレクトリのファイルはこの照会の対象外。ファイル名が見つからないと `unknown_reference`、節が見つからないと `unknown_reference_section` を返す。
+`reference` にリンク先を文字列で指定する。例えば `describe {"reference":"FILE_FOLDS.md#固定幅のブロックを借りる"}` は、その見出しから次の見出しの手前までを `markdown` に返す。同じ文書内の `#見出し` を指定する場合は元のファイル名を付け、`#` 以降はリンクに記載された文字列を使う。下位節があれば、その照会先を `subsections` に返す。ファイル名だけを指定すると、見出しと次の照会に渡せる `reference` の一覧を `sections` に返す。処理系のビルドに含まれる `docs/reference/` の文書を使える。外部リンクや作業ディレクトリのファイルはこの照会の対象外。`reference` 以外の項目を同時に送るか、値が文字列以外なら `invalid_arguments` を返す。ファイル名が見つからないと `unknown_reference`、節が見つからないと `unknown_reference_section` を返す。
