@@ -31,7 +31,7 @@ Kernel は対象と到達先を一時試験バイナリにコンパイルする�
 
 引数の型が `byte_output` なら、関数例の該当位置に `{"output":{"initial":[0,0],"expected":[65,0]}}` を指定する。`initial` の長さを容量として渡す。`expected` を指定すると同じ長さの全バイトを照合する。作業領域として渡す場合や戻り値だけが契約に含まれる場合は `expected` を省略できる。配列はそれぞれ 8 MiB まで。試験バイナリは各出力引数に独立した領域を用意し、一回の呼び出しに対して戻り値と指定された出力を検査する。出力領域を共有する C 利用側の確認には、実際に同じポインタを渡す外部試験を使う。
 
-`function_checks.outputs` は照合した引数について位置 `argument`、容量 `bytes`、不一致があれば `first_difference` に最初の位置・期待バイト・実測バイトを返す。スカラーまたはレコードの観測値が一致しても、出力に不一致があれば `verify:true` での確定は失敗する。旧版の例を `review` で照合する場合も同じ出力条件を使う。`nodes` の `file_sizes_only:true` は `output_bytes` に容量を表示し、照合条件がない場合は `output_checked:false` も返す。 [C の書き込み境界と検証](C_INTEROP.md#c-から呼べる動的ライブラリ)
+`function_checks.outputs` は照合した引数について位置 `argument`、容量 `bytes`、不一致があれば `first_difference` に最初の位置・期待バイト・実測バイトを返す。スカラーまたはレコードの観測値が一致しても、出力に不一致があれば `verify:true` での確定は失敗する。旧版の例を `review` で照合する場合も同じ出力条件を使う。`nodes` の `file_sizes_only:true` は `output_bytes` に容量を表示し、照合条件がない場合は `output_checked:false` も返す。 [C の書き込み境界と検証](C_INTEROP.md#c-公開関数の型と署名)
 
 同じ関数または C 公開境界に同じ引数と出力の初期バイトを渡す条件は、一回の呼び出し結果を共有する。同じ引数に複数の出力条件があれば、それぞれをその結果と照合する。呼び出しごとに外部の状態が変わる場合も、相反する出力条件が別々の観測によって同時に合格することを防ぐ。 [同じ呼び出しを照合する試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_native_archive.py)
 

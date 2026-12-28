@@ -7,9 +7,9 @@ C ヘッダーを使った宣言の作成、出力、リンクと動作の照合
 
 `build` またはセッションの `compile` に `artifact:"c_header"` を渡すと、`c_export` の一覧から C17・C++17 向けの `.h` を生成する。利用側はこのヘッダーをインクルードして動的ライブラリや `.o` とリンクできる。`artifact:"c_import_header"` は `c_import` の一覧を使い、外部アダプターのビルド時に `-include` などで読み込ませる。外部の定義が異なる型を宣言すると、C/C++ コンパイラが矛盾を報告する。例えば、`const_bytes` の 1 引数は `const void *, size_t` に展開する。
 
-ヘッダーは確定版の宣言から生成する。実装の Hole を解決する前や、依存アーカイブを用意する前にも生成できる。生成時に C17 と C++17 の構文を Clang で照合し、予約語やマクロと衝突した宣言は `invalid_c_header` を返す。バイナリだけが入ったアーカイブの型や、外部関数の実行時の効果は、ヘッダーからは確認できない。 [C ABI のデータモデル](C_INTEROP.md#c-から呼べる動的ライブラリ)・[C と C++ の利用側の試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_byte_view.py)
+ヘッダーは確定版の宣言から生成する。実装の Hole を解決する前や、依存アーカイブを用意する前にも生成できる。生成時に C17 と C++17 の構文を Clang で照合し、予約語やマクロと衝突した宣言は `invalid_c_header` を返す。バイナリだけが入ったアーカイブの型や、外部関数の実行時の効果は、ヘッダーからは確認できない。 [C ABI のデータモデル](C_INTEROP.md#c-公開関数の型と署名)・[C と C++ の利用側の試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_byte_view.py)
 
-ヘッダーから [公開・取り込みの ABI 型](C_INTEROP.md#c-から呼べる動的ライブラリ) を照合するときは、使用するターゲットの Clang で標準のスカラー別名を解決する。ビット幅が同じ異なる C 型を署名の照合で同一視しない。 [C の固定幅整数型](https://www.open-std.org/JTC1/sc22/wg14/www/docs/n2465.pdf#page=12)
+ヘッダーから [公開・取り込みの ABI 型](C_INTEROP.md#c-公開関数の型と署名) を照合するときは、使用するターゲットの Clang で標準のスカラー別名を解決する。ビット幅が同じ異なる C 型を署名の照合で同一視しない。 [C の固定幅整数型](https://www.open-std.org/JTC1/sc22/wg14/www/docs/n2465.pdf#page=12)
 
 ## 外部の C ヘッダーから宣言を作る
 

@@ -3,7 +3,9 @@
 
 C に公開する型・署名と、外部呼び出しの借用・資源の規則を扱う。 [C の契約を作成・検証する](C_CONTRACTS.md)・[外部アーカイブとネイティブのリンク](NATIVE_LINKS.md)
 
-## C から呼べる動的ライブラリ
+<a name="c-から呼べる動的ライブラリ"></a>
+
+## C 公開関数の型と署名
 
 独立した根 `c_export` でモジュール公開関数の ID、リンカ上の名前と C の署名を宣言する。`arity` は全引数・戻り値が `int32_t` の署名を引数個数で表し、引数 0 個にも対応する。型を個別に指定する `signature` の `i32`・`u32` はともに SPG の `i32` と全ビットを交換し、C 側での型はそれぞれ `int32_t`・`uint32_t` になる。`i64` は `int64_t`、`size` は `size_t`、[`f64`](DESIGN.md#倍精度浮動小数点) は `double` と対応する。関数名からシンボル名を導くと SPG の表示名変更が既存バイナリに波及し、ビルド時だけ対応表を渡すと後続編集で型の変更を見逃す。SPG に宣言を保存すると、確定時に重複、対象の可視性、引数と戻り値を検査できる。宣言自体の削除・改訂は明示的な編集として可能。過去のバイナリや外部コードが使う宣言との互換性は利用側の試験で確かめる。
 
@@ -47,9 +49,9 @@ C の保持例ではレコードの期待値でスカラーと長さを同時に
 
 ## 外部 C 関数をオブジェクトから呼び出す
 
-`c_import` は C シンボル名と型を記録し、`unsafe_c_call` が宣言を参照する。通常の型・引数の順番を検査し、バイトビューをポインタと長さに展開する。`artifact:"object"` では、到達する C 呼び出しを外部ビルドで解決するシンボルとして出力する。リンクする実装と、その C 署名やバイト範囲・寿命・同期の前提には呼び出し側が責任を持つ。シンボルがリンクできても、その外部実装が宣言通りの型と効果を持つ保証は得られない。 [Apple の ARM64 ABI](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms)・[LLVM の呼び出し規約](https://llvm.org/docs/LangRef.html#calling-conventions)
+`c_import` は C シンボル名と型を記録し、`unsafe_c_call` が宣言を参照する。通常の型・引数の順番を検査し、バイトビューをポインタと長さに展開する。リンクする実装と、その C 署名やバイト範囲・寿命・同期の前提には呼び出し側が責任を持つ。シンボルがリンクできても、その外部実装が宣言通りの型と効果を持つ保証は得られない。 [Apple の ARM64 ABI](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms)・[LLVM の呼び出し規約](https://llvm.org/docs/LangRef.html#calling-conventions)
 
-外部呼び出しに達する場合、ファイル効果の検査は外部境界を未確認として扱い、純粋な実装を選ぶ合成の候補から外す。Mizume の読み取り上限は処理系を通るファイル操作に適用され、外部コードの効果・寿命の保証には別途契約が要る。 [アーカイブの版指定とリンク](NATIVE_LINKS.md#外部アーカイブの版を固定する)・[関数例の実行](VERIFICATION.md#公開関数の戻り値を保存する)・[検証結果を再利用する条件](VERIFICATION_EVIDENCE.md#同じセッションで検証結果を再利用する)・[リンクの試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_native_archive.py)
+外部呼び出しに達する場合、ファイル効果の検査は外部境界を未確認として扱い、純粋な実装を選ぶ合成の候補から外す。Mizume の読み取り上限は処理系を通るファイル操作に適用され、外部コードの効果・寿命の保証には別途契約が要る。 [オブジェクトの外部リンク](NATIVE_LINKS.md#動的ライブラリとオブジェクトを生成する)・[関数例の実行](VERIFICATION.md#公開関数の戻り値を保存する)・[検証結果を再利用する条件](VERIFICATION_EVIDENCE.md#同じセッションで検証結果を再利用する)・[リンクの試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_native_archive.py)
 
 ## C の資源を範囲内で使う
 
@@ -94,3 +96,10 @@ C の実装が同期呼び出し中だけ資源を借り、所有権を取った
 `retain_delegation` に要求の文面を渡すと、新しい C 公開宣言を対象に、委譲先、固定する位置と値、残りの引数の順序を保存する。保持した条件の ID は `delegation_requirement` に入る。同じ C シグネチャのまま別の実装を公開した場合も、Kernel は新しい結び付けで条件を検査する。条件は `{"function":ID,"argument":位置,"value":固定値}` として保存できる。
 
 元の C 宣言と関数を保持し、固定した項目以外の仮引数と ABI を宣言順で引き継ぐ。名前の衝突、位置や型の不一致は編集前の作業版を保持して拒否する。戻り値の `id` は新しい C 公開宣言の ID。MCP の `apply` では該当する `inserted` 項目に入る。既存の保存例を同時に検証するには `verify:true` を使う。
+
+## ネイティブ生成と外部依存
+
+- <a name="外部アーカイブの版を固定する"></a>[外部アーカイブの版を固定する](NATIVE_LINKS.md#外部アーカイブの版を固定する)
+- <a name="確定版の-c-公開関数を静的アーカイブにする"></a>[確定版から静的アーカイブを生成する](NATIVE_LINKS.md#確定版の-c-公開関数を静的アーカイブにする)
+- <a name="承認した静的アーカイブで-crc-32-を高速化する"></a>[CRC-32 の生成と外部アーカイブ](NATIVE_LINKS.md#承認した静的アーカイブで-crc-32-を高速化する)
+- <a name="sha-256の完全なブロックをarm64の命令で処理する"></a>[SHA-256 のネイティブ生成](NATIVE_LINKS.md#sha-256の完全なブロックをarm64の命令で処理する)
