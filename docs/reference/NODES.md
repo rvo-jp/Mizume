@@ -19,7 +19,7 @@
 
 - バッファ、ビューと読取り・書込み操作は [借りたバイト列の操作](MEMORY.md#借りたバイト列の操作) を参照。
 - ファイルの取得、範囲、ストリームと失敗の扱いは [入出力の意味論](FILE_IO.md) を参照。
-- `fold_file`、`fold_line_pair`、`with_line_index` は [バイト・ブロックの畳み込み](FILE_FOLDS.md)・[行とレコードの処理](FILE_RECORDS.md) を参照。
+- `fold_file` と `with_line_index` は [バイト・ブロックの畳み込み](FILE_FOLDS.md)・[行の処理と索引](FILE_RECORDS.md) を参照。`fold_line_pair` は [二入力の行を比較・統合する](FILE_PAIRS.md) を参照。
 - `with_artifact` と `build_artifact` は [ファイル成果物の組み立てと発行](FILE_PUBLICATION.md) を参照。
 
 ## 外部の C 宣言と資源
