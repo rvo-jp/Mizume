@@ -64,7 +64,7 @@ pub(super) fn select_release(
 ) -> Outcome<Value> {
     let metric = selection.metric.as_deref();
     let direction = selection.direction.unwrap_or_default();
-    let probe = publication.checks.native_probe;
+    let probe = publication.request.policy().native_probe();
     let approved = match metric {
         Some(name) => valid_metric_name(name) && probe.is_some_and(|probe| probe.records_metrics()),
         None => {
@@ -125,8 +125,8 @@ pub(super) fn select_release(
         let prepared = apply_edits(kernel, edits, shared_count).and_then(|()| {
             kernel.stage_release(
                 &args.checks,
-                publication.checks,
-                &publication.build,
+                &publication.request,
+                publication.output,
                 advance,
             )
         });

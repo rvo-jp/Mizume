@@ -20,15 +20,14 @@ use crate::{
     history::COMMIT_ID_PATTERN,
     identity::{AllocationMode, Tag},
     kernel::{
-        CommittedRelease, EditChecks, Kernel, Outcome, ReleaseBuild, ReleaseChecks, ReleaseProduct,
-        failure,
+        CommittedRelease, EditChecks, Kernel, Outcome, ReleaseProduct, ReleaseRequest, failure,
     },
     model::{BYTE_LIMIT, Id},
     native,
     refactor::PublicMigration,
     review::{
         plan::MAX_REQUIREMENT_REVISIONS,
-        release_policy::{self, Preflight, retention_unavailable},
+        release_policy::{self, BoundPolicy, Preflight, RequestedPolicy, retention_unavailable},
     },
 };
 use serde::Deserialize;
@@ -104,74 +103,17 @@ pub(super) struct ConfirmPreflight {
     publish_preflight_sha256: String,
 }
 
-impl Deliver {
-    fn apply_release_policy(
-        &mut self,
-        policy: &crate::review::release_policy::Policy,
-    ) -> Outcome<()> {
-        use crate::review::release_policy::{conflict, pin};
-        pin(&mut self.artifact, Some(&policy.artifact), "artifact")?;
-        pin(
-            &mut self.max_fold_buffer_bytes,
-            policy.max_fold_buffer_bytes.as_ref(),
-            "max_fold_buffer_bytes",
-        )?;
-        pin(
-            &mut self.fold_lookup_budget_bytes,
-            policy.fold_lookup_budget_bytes.as_ref(),
-            "fold_lookup_budget_bytes",
-        )?;
-        pin(
-            &mut self.fold_parallel_lanes,
-            policy.fold_parallel_lanes.as_ref(),
-            "fold_parallel_lanes",
-        )?;
-        pin(
-            &mut self.preserve_from,
-            policy.preserve_from.as_ref(),
-            "preserve_from",
-        )?;
-        pin(
-            &mut self.baseline_evidence,
-            policy.baseline_evidence.as_ref(),
-            "baseline_evidence",
-        )?;
-        pin(
-            &mut self.allow_toolchain_change,
-            Some(&policy.allow_toolchain_change),
-            "allow_toolchain_change",
-        )?;
-        pin(&mut self.plan_from, policy.plan_from.as_ref(), "plan_from")?;
-        pin(
-            &mut self.revise_requirements_for,
-            policy.revise_requirements_for.as_ref(),
-            "revise_requirements_for",
-        )?;
-        if !self.revise_requirements.is_empty() {
-            let mut requested = self.revise_requirements.clone();
-            let mut expected = policy.revise_requirements.clone();
-            requested.sort_unstable();
-            expected.sort_unstable();
-            if requested != expected {
-                return Err(conflict("revise_requirements"));
-            }
-        }
-        self.revise_requirements
-            .clone_from(&policy.revise_requirements);
-        Ok(())
-    }
-}
-
 struct Publication<'a> {
     dry_run: bool,
     expected_preflight_sha256: Option<&'a str>,
-    checks: ReleaseChecks<'a>,
-    build: ReleaseBuild<'a>,
+    request: ReleaseRequest<'a>,
+    output: &'a Path,
 }
 
 impl Publication<'_> {
     fn has_approved_plan(&self) -> bool {
-        self.checks.policy.is_some() && self.checks.plan.is_some()
+        let policy = self.request.policy();
+        policy.file().is_some() && policy.settings().plan_from.is_some()
     }
 }
 
@@ -198,14 +140,27 @@ pub(super) fn deliver(
         .is_some_and(|selection| !selection.is_null())
         && args.get("retain_preflight").and_then(Value::as_bool) == Some(true))
     .then(|| release_policy::request_digest(&args));
-    with_args(args, |mut args: Deliver| {
+    with_args(args, |args: Deliver| {
         guard_snapshot(kernel, args.revision, args.snapshot_sha256.as_deref())?;
-        let release_policy = release_policy::load()?;
-        if let Some(policy) = &release_policy {
-            args.apply_release_policy(&policy.fields)?;
-        }
+        let policy = BoundPolicy::bind(
+            RequestedPolicy {
+                artifact: args.artifact,
+                max_fold_buffer_bytes: args.max_fold_buffer_bytes,
+                fold_options: native::FoldOptions {
+                    lookup_budget: args.fold_lookup_budget_bytes,
+                    max_lanes: args.fold_parallel_lanes,
+                },
+                preserve_from: args.preserve_from,
+                baseline_evidence: args.baseline_evidence,
+                allow_toolchain_change: args.allow_toolchain_change,
+                plan_from: args.plan_from,
+                revise_requirements: args.revise_requirements,
+                revise_requirements_for: args.revise_requirements_for,
+            },
+            release_policy::load()?,
+        )?;
         if let Some(digest) = &args.expected_preflight_sha256
-            && (args.dry_run || release_policy.is_none() || !is_sha256(digest))
+            && (args.dry_run || policy.file().is_none() || !is_sha256(digest))
         {
             return Err(failure(
                 "invalid_arguments",
@@ -219,37 +174,20 @@ pub(super) fn deliver(
         ) {
             return Err(failure("invalid_arguments", None, message));
         }
-        let artifact = args.artifact.unwrap_or_default();
-        let fold_options = native::FoldOptions {
-            lookup_budget: args.fold_lookup_budget_bytes,
-            max_lanes: args.fold_parallel_lanes,
+        let expected_preflight_sha256 = args.expected_preflight_sha256.as_deref();
+        let allocation = if expected_preflight_sha256.is_some() {
+            AllocationMode::Replay(args.preflight_allocation_nonce)
+        } else if args.dry_run && policy.file().is_some() {
+            AllocationMode::Preview
+        } else {
+            AllocationMode::Fresh
         };
-        if let Some(message) = artifact.fold_limit_error(args.max_fold_buffer_bytes, fold_options) {
-            return Err(failure("invalid_arguments", None, message));
-        }
-        if args.export_library_evidence && !artifact.is_library() {
-            return Err(failure(
-                "invalid_arguments",
-                None,
-                "library evidence requires artifact:dylib or artifact:static_archive",
-            ));
-        }
-        let allow_toolchain_change = args.allow_toolchain_change.unwrap_or_default();
-        release_policy::validate_baseline(
-            args.preserve_from.as_deref(),
-            args.baseline_evidence.as_deref(),
-            allow_toolchain_change,
-        )
-        .map_err(|message| failure("invalid_arguments", None, message))?;
-        let revisions = release_policy::requirement_revisions(
-            &args.revise_requirements,
-            args.revise_requirements_for,
-            args.preserve_from
-                .as_ref()
-                .zip(args.plan_from.as_ref())
-                .is_some(),
-        )
-        .map_err(|message| failure("invalid_arguments", None, message))?;
+        let request = ReleaseRequest::new(
+            &policy,
+            allocation,
+            args.export_library_evidence,
+            args.retain_preflight,
+        )?;
         let path = output_path(kernel, &args.output)?;
         require_output_available(&path)?;
         let edits = ReleaseEdits {
@@ -265,61 +203,15 @@ pub(super) fn deliver(
             receipt: args.receipt,
             edits: args.edits,
         };
-        let policy = release_policy.as_ref().map(|policy| &policy.file);
-        let expected_preflight_sha256 = args.expected_preflight_sha256.as_deref();
-        let allocation = if expected_preflight_sha256.is_some() {
-            AllocationMode::Replay(args.preflight_allocation_nonce)
-        } else if args.dry_run && policy.is_some() {
-            AllocationMode::Preview
-        } else {
-            AllocationMode::Fresh
-        };
         let publication = Publication {
             dry_run: args.dry_run,
             expected_preflight_sha256,
-            checks: ReleaseChecks {
-                policy,
-                allocation,
-                native_probe: release_policy
-                    .as_ref()
-                    .and_then(|policy| policy.fields.native_probe.as_ref()),
-                native_headers: release_policy
-                    .as_ref()
-                    .map_or(&[], |policy| policy.fields.native_headers.as_slice()),
-                baseline: args.preserve_from.as_deref(),
-                baseline_evidence: args.baseline_evidence.as_deref(),
-                allow_toolchain_change,
-                plan: args.plan_from.as_deref(),
-                revise_requirements: &revisions,
-                revise_requirements_for: args.revise_requirements_for,
-                retain_preflight: args.retain_preflight,
-            },
-            build: ReleaseBuild {
-                output: &path,
-                history_independent: release_policy
-                    .as_ref()
-                    .map_or(&[], |policy| policy.fields.history_independent.as_slice()),
-                artifact,
-                max_fold_buffer_bytes: args.max_fold_buffer_bytes,
-                fold_options,
-                export_library_evidence: args.export_library_evidence,
-            },
+            request,
+            output: &path,
         };
         let keep = if args.retain_preflight {
             let slot = retained.ok_or_else(preflight_requires_session)?;
-            let retain_native = release_policy
-                .as_ref()
-                .is_some_and(|policy| policy.fields.retain_native_preflight);
-            if !publication.dry_run
-                || policy.is_none()
-                || publication
-                    .checks
-                    .native_probe
-                    .is_some_and(|probe| !probe.retain_preflight)
-                || (!publication.checks.native_headers.is_empty() && !retain_native)
-                || !publication.build.history_independent.is_empty()
-                || publication.checks.baseline_evidence.is_some()
-            {
+            if !publication.dry_run || !policy.permits_retention() {
                 return Err(retention_unavailable());
             }
             Some(slot)
@@ -375,7 +267,8 @@ fn finish(
     advance: bool,
     mut response: Value,
 ) -> Outcome<Value> {
-    let release = kernel.stage_release(checks, publication.checks, &publication.build, advance)?;
+    let release =
+        kernel.stage_release(checks, &publication.request, publication.output, advance)?;
     response["verified_requirements"] = json!(release.verified_requirements());
     let diff = release.diff();
     match detail {
@@ -386,6 +279,7 @@ fn finish(
         merge_receipt(&mut response, release.receipt());
         summarize_edit_receipt(detail, &mut response);
         let preflight = kernel.retain_release(release)?;
+        preflight.require_current_policy()?;
         return Ok(RetainedPreflight::record(slot, preflight, response));
     }
     let preflight = (release.product().policy_sha256().is_some()

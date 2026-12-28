@@ -151,11 +151,11 @@ mod tests {
     use super::*;
     use crate::{
         identity::AllocationMode,
-        kernel::{EditChecks, ReleaseBuild, ReleaseChecks},
+        kernel::{EditChecks, ReleaseRequest},
         model::Node,
-        native,
+        review::release_policy::{self, BoundPolicy, RequestedPolicy},
     };
-    use std::{collections::BTreeSet, fs, process::Command};
+    use std::{fs, process::Command};
 
     #[test]
     fn a_blocked_output_can_publish_the_same_artifact_after_the_graph_is_saved() {
@@ -191,30 +191,12 @@ mod tests {
         let policy_path = root.path().join("policy.json");
         let original_policy = br#"{"format":1,"artifact":"executable","max_fold_buffer_bytes":32}"#;
         fs::write(&policy_path, original_policy).unwrap();
-        let policy = crate::review::release_policy::load_file(&policy_path)
-            .unwrap()
-            .file;
-        let release_checks = ReleaseChecks {
-            policy: Some(&policy),
-            allocation: AllocationMode::Preview,
-            native_probe: None,
-            native_headers: &[],
-            baseline: None,
-            baseline_evidence: None,
-            allow_toolchain_change: false,
-            plan: None,
-            revise_requirements: &BTreeSet::new(),
-            revise_requirements_for: None,
-            retain_preflight: true,
-        };
-        let build = ReleaseBuild {
-            output: &output,
-            history_independent: &[],
-            artifact: native::DeliveryArtifact::Executable,
-            max_fold_buffer_bytes: None,
-            fold_options: native::FoldOptions::default(),
-            export_library_evidence: false,
-        };
+        let policy = BoundPolicy::bind(
+            RequestedPolicy::default(),
+            Some(release_policy::load_file(&policy_path).unwrap()),
+        )
+        .unwrap();
+        let request = ReleaseRequest::new(&policy, AllocationMode::Preview, false, true).unwrap();
         let checks = EditChecks {
             verify: true,
             reuse: false,
@@ -223,12 +205,12 @@ mod tests {
             migration: None,
         };
         let error = kernel
-            .stage_release(&checks, release_checks, &build, false)
+            .stage_release(&checks, &request, &output, false)
             .err()
             .expect("an edited candidate must advance the saved revision");
         assert_eq!(error[0].code, "invalid_release_revision");
         let release = kernel
-            .stage_release(&checks, release_checks, &build, true)
+            .stage_release(&checks, &request, &output, true)
             .unwrap();
         let digest = release.product().sha256().to_owned();
         let foreign_dir = tempfile::tempdir().unwrap();
@@ -246,6 +228,11 @@ mod tests {
         let preflight_sha256 = preview["preflight_sha256"].as_str().unwrap();
 
         assert_eq!(preview["artifact"]["status"], "verified");
+        assert_eq!(preview["max_fold_buffer_bytes"], 32);
+        assert_eq!(
+            preview["release_policy_sha256"],
+            policy.file().unwrap().sha256()
+        );
         assert_eq!(kernel.committed().revision, 1);
         assert!(!output.exists());
 
@@ -282,7 +269,7 @@ mod tests {
         kernel.require_current_snapshot().unwrap();
 
         // Model a new approval becoming current after the last confirmation check.
-        policy.require_current().unwrap();
+        policy.file().unwrap().require_current().unwrap();
         fs::write(
             &policy_path,
             br#"{"format":1,"artifact":"executable","max_fold_buffer_bytes":1}"#,

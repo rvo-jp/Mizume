@@ -2,8 +2,7 @@ mod recovery;
 mod release;
 
 pub(crate) use release::{
-    CommittedRelease, PreflightedRelease, ReleaseBuild, ReleaseChecks, ReleaseProduct,
-    VerifiedRelease,
+    CommittedRelease, PreflightedRelease, ReleaseProduct, ReleaseRequest, VerifiedRelease,
 };
 
 use crate::{

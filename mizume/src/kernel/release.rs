@@ -9,7 +9,7 @@ use crate::{
     refactor::PublicMigration,
     review::{
         GitBaseline, RecordedEvidenceRequest, ReleaseComparison, evidence, plan, proofs,
-        release_policy::{PolicyFile, Preflight, retention_unavailable},
+        release_policy::{self, BoundPolicy, PolicyFile, Preflight, retention_unavailable},
     },
 };
 use serde::Serialize;
@@ -19,19 +19,62 @@ use std::{
     sync::Arc,
 };
 
-#[derive(Clone, Copy)]
-pub(crate) struct ReleaseChecks<'a> {
-    pub(crate) policy: Option<&'a PolicyFile>,
-    pub(crate) allocation: identity::AllocationMode,
-    pub(crate) native_headers: &'a [approval::Approval],
-    pub(crate) native_probe: Option<&'a native::release_probe::Approval>,
-    pub(crate) baseline: Option<&'a str>,
-    pub(crate) baseline_evidence: Option<&'a str>,
-    pub(crate) allow_toolchain_change: bool,
-    pub(crate) plan: Option<&'a str>,
-    pub(crate) revise_requirements: &'a BTreeSet<Id>,
-    pub(crate) revise_requirements_for: Option<Id>,
-    pub(crate) retain_preflight: bool,
+pub(crate) struct ReleaseRequest<'a> {
+    policy: &'a BoundPolicy,
+    allocation: identity::AllocationMode,
+    revisions: BTreeSet<Id>,
+    export_library_evidence: bool,
+    retain_preflight: bool,
+}
+
+impl<'a> ReleaseRequest<'a> {
+    pub(crate) fn new(
+        policy: &'a BoundPolicy,
+        allocation: identity::AllocationMode,
+        export_library_evidence: bool,
+        retain_preflight: bool,
+    ) -> Outcome<Self> {
+        let settings = policy.settings();
+        let invalid = |message: &str| failure("invalid_arguments", None, message);
+        let artifact = settings.artifact.unwrap_or_default();
+        if let Some(message) =
+            artifact.fold_limit_error(settings.max_fold_buffer_bytes, settings.fold_options)
+        {
+            return Err(invalid(&message));
+        }
+        if export_library_evidence && !artifact.is_library() {
+            return Err(invalid(
+                "library evidence requires artifact:dylib or artifact:static_archive",
+            ));
+        }
+        release_policy::validate_baseline(
+            settings.preserve_from.as_deref(),
+            settings.baseline_evidence.as_deref(),
+            settings.allow_toolchain_change.unwrap_or_default(),
+        )
+        .map_err(invalid)?;
+        let revisions = release_policy::requirement_revisions(
+            &settings.revise_requirements,
+            settings.revise_requirements_for,
+            settings
+                .preserve_from
+                .as_ref()
+                .zip(settings.plan_from.as_ref())
+                .is_some(),
+        )
+        .map_err(|message| invalid(&message))?;
+        Ok(Self {
+            policy,
+            allocation,
+            revisions,
+            export_library_evidence,
+            retain_preflight,
+        })
+    }
+
+    pub(crate) fn policy(&self) -> &BoundPolicy {
+        self.policy
+    }
 }
 
 struct PreparedRelease {
@@ -39,15 +82,6 @@ struct PreparedRelease {
     comparison: Option<ReleaseComparison>,
     probe: native::release_probe::Prepared,
     plan: Option<plan::PreparedPlan>,
-}
-
-pub(crate) struct ReleaseBuild<'a> {
-    pub(crate) output: &'a Path,
-    pub(crate) artifact: native::DeliveryArtifact,
-    pub(crate) max_fold_buffer_bytes: Option<u32>,
-    pub(crate) fold_options: native::FoldOptions,
-    pub(crate) export_library_evidence: bool,
-    pub(crate) history_independent: &'a [Id],
 }
 
 pub(crate) struct ReleaseProduct {
@@ -153,6 +187,10 @@ pub(crate) struct PreflightedRelease {
 }
 
 impl PreflightedRelease {
+    pub(crate) fn require_current_policy(&self) -> Outcome<()> {
+        self.release.product.require_current_policy()
+    }
+
     pub(crate) fn with_selection(
         mut self,
         arguments: &str,
@@ -196,10 +234,12 @@ impl Kernel {
     pub(crate) fn stage_release(
         &mut self,
         checks: &EditChecks,
-        release: ReleaseChecks<'_>,
-        build: &ReleaseBuild<'_>,
+        release: &ReleaseRequest<'_>,
+        output: &Path,
         advance: bool,
     ) -> Outcome<VerifiedRelease> {
+        let settings = release.policy.settings();
+        let artifact = settings.artifact.unwrap_or_default();
         let candidate = self.draft()?;
         if !advance && candidate != self.committed() {
             return Err(failure(
@@ -209,8 +249,8 @@ impl Kernel {
             ));
         }
         if release.retain_preflight {
-            if (candidate.has_native_imports() && release.native_headers.is_empty())
-                || ((!build.artifact.is_library() || release.baseline.is_some())
+            if (candidate.has_native_imports() && release.policy.native_headers().is_empty())
+                || ((!artifact.is_library() || settings.preserve_from.is_some())
                     && native::crc32::may_select(candidate))
                 || (native::equivalence::proof_receipt::approval().is_some()
                     && proofs::has_checks(candidate))
@@ -226,12 +266,12 @@ impl Kernel {
         )?;
         let (verified, binary) = native::verified_artifact(
             checked,
-            build.output,
-            build.artifact,
-            build.max_fold_buffer_bytes,
-            build.fold_options,
+            output,
+            artifact,
+            settings.max_fold_buffer_bytes,
+            settings.fold_options,
         )?;
-        let library_evidence = build
+        let library_evidence = release
             .export_library_evidence
             .then(|| self.release_library_evidence(&prepared, &binary))
             .transpose()?;
@@ -239,8 +279,8 @@ impl Kernel {
             prepared,
             &binary,
             &verified,
-            release.native_probe,
-            build.history_independent,
+            release.policy.native_probe(),
+            release.policy.history_independent(),
         )?;
         binary.require_unchanged()?;
         Ok(VerifiedRelease {
@@ -251,9 +291,9 @@ impl Kernel {
                 binary,
                 library_evidence,
                 probe,
-                output: build.output.to_owned(),
-                policy: release.policy.cloned(),
-                max_fold_buffer_bytes: build.max_fold_buffer_bytes,
+                output: output.to_owned(),
+                policy: release.policy.file().cloned(),
+                max_fold_buffer_bytes: settings.max_fold_buffer_bytes,
             },
             verified_requirements: verified.native,
         })
@@ -305,7 +345,6 @@ impl Kernel {
 
     pub(crate) fn retain_release(&self, release: VerifiedRelease) -> Outcome<PreflightedRelease> {
         let receipt = self.fingerprint_release(&release)?;
-        release.product.require_current_policy()?;
         Ok(PreflightedRelease { release, receipt })
     }
 
@@ -359,28 +398,28 @@ impl Kernel {
         &self,
         policy: Option<&CallPolicy>,
         migration: Option<&PublicMigration>,
-        release: ReleaseChecks<'_>,
+        release: &ReleaseRequest<'_>,
         advance: bool,
     ) -> Outcome<(PreparedRelease, CheckedGraph<'_>)> {
+        let settings = release.policy.settings();
+        let headers = release.policy.native_headers();
+        let probe = release.policy.native_probe();
         let (mut commit, checked) =
             self.prepare_commit(policy, migration, advance, release.allocation)?;
         let draft = checked.graph();
-        commit.receipt.native_headers =
-            approval::confirm(self.directory(), draft, release.native_headers)?;
+        commit.receipt.native_headers = approval::confirm(self.directory(), draft, headers)?;
         // A verifier revision approves code without retiring the retained rule.
         // Classify selections against the approved plan before exempting any rules.
         let selects_revisions =
-            release.revise_requirements_for.is_some() || !release.revise_requirements.is_empty();
+            settings.revise_requirements_for.is_some() || !release.revisions.is_empty();
         if !selects_revisions {
-            proofs::require_preserved(&self.committed, draft, release.revise_requirements)?;
+            proofs::require_preserved(&self.committed, draft, &release.revisions)?;
         }
         let check_results = proofs::has_checks(draft);
-        let proposed = (release.plan.is_some()
-            || release.baseline.is_some()
+        let proposed = (settings.plan_from.is_some()
+            || settings.preserve_from.is_some()
             || check_results
-            || release
-                .native_probe
-                .is_some_and(native::release_probe::Approval::exports_event_contract))
+            || probe.is_some_and(native::release_probe::Approval::exports_event_contract))
         .then(|| self.prepared_graph(&commit, draft));
         let mut prepared = PreparedRelease {
             commit,
@@ -389,45 +428,45 @@ impl Kernel {
             plan: None,
         };
         if let Some(proposed) = &proposed {
-            if let Some(reference) = release.plan {
+            if let Some(reference) = settings.plan_from.as_deref() {
                 let (commit, plan) = crate::history::snapshot_at(self.store.path(), reference)?;
                 prepared.plan = Some(plan::prepare(commit, plan, proposed)?);
             }
-            if let Some(reference) = release.baseline {
+            if let Some(reference) = settings.preserve_from.as_deref() {
                 let baseline = GitBaseline::load(self.store.path(), reference)?;
                 if release.retain_preflight
-                    && ((release.native_headers.is_empty()
-                        && baseline.graph().has_native_imports())
+                    && ((headers.is_empty() && baseline.graph().has_native_imports())
                         || native::crc32::may_select(baseline.graph()))
                 {
                     return Err(retention_unavailable());
                 }
-                prepared.comparison = Some(
-                    baseline.compare(Arc::clone(proposed))?.prepare_release(
+                prepared.comparison =
+                    Some(baseline.compare(Arc::clone(proposed))?.prepare_release(
                         prepared.plan.as_ref(),
-                        release.revise_requirements,
-                        release.revise_requirements_for,
-                        release
-                            .baseline_evidence
-                            .map(|filename| RecordedEvidenceRequest {
+                        &release.revisions,
+                        settings.revise_requirements_for,
+                        settings.baseline_evidence.as_deref().map(|filename| {
+                            RecordedEvidenceRequest {
                                 filename,
-                                allow_toolchain_change: release.allow_toolchain_change,
-                            }),
-                    )?,
-                );
+                                allow_toolchain_change: settings
+                                    .allow_toolchain_change
+                                    .unwrap_or_default(),
+                            }
+                        }),
+                    )?);
             }
         }
         if selects_revisions {
             let Some(comparison) = &prepared.comparison else {
                 return Err(failure(
                     "invalid_requirement_revision",
-                    release.revise_requirements_for,
+                    settings.revise_requirements_for,
                     "select the approved baseline for these revisions",
                 ));
             };
             proofs::require_preserved(&self.committed, draft, comparison.revised_requirements())?;
         }
-        if let Some(probe) = release.native_probe {
+        if let Some(probe) = probe {
             let baseline = prepared
                 .comparison
                 .as_ref()

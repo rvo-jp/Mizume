@@ -24,8 +24,123 @@ use std::{
 const MAX_POLICY_BYTES: u64 = 16 * 1024;
 
 pub(crate) struct Loaded {
-    pub(crate) fields: Policy,
-    pub(crate) file: PolicyFile,
+    fields: Policy,
+    file: PolicyFile,
+}
+
+#[derive(Default)]
+pub(crate) struct RequestedPolicy {
+    pub(crate) artifact: Option<DeliveryArtifact>,
+    pub(crate) max_fold_buffer_bytes: Option<u32>,
+    pub(crate) fold_options: FoldOptions,
+    pub(crate) preserve_from: Option<String>,
+    pub(crate) baseline_evidence: Option<String>,
+    pub(crate) allow_toolchain_change: Option<bool>,
+    pub(crate) plan_from: Option<String>,
+    pub(crate) revise_requirements: Vec<Id>,
+    pub(crate) revise_requirements_for: Option<Id>,
+}
+
+/// The settings and the host file used to bind them are kept together.
+pub(crate) struct BoundPolicy {
+    effective: RequestedPolicy,
+    host: Option<Loaded>,
+}
+
+impl BoundPolicy {
+    pub(crate) fn bind(mut effective: RequestedPolicy, host: Option<Loaded>) -> Outcome<Self> {
+        if let Some(loaded) = &host {
+            let policy = &loaded.fields;
+            pin(&mut effective.artifact, Some(&policy.artifact), "artifact")?;
+            pin(
+                &mut effective.max_fold_buffer_bytes,
+                policy.max_fold_buffer_bytes.as_ref(),
+                "max_fold_buffer_bytes",
+            )?;
+            pin(
+                &mut effective.fold_options.lookup_budget,
+                policy.fold_lookup_budget_bytes.as_ref(),
+                "fold_lookup_budget_bytes",
+            )?;
+            pin(
+                &mut effective.fold_options.max_lanes,
+                policy.fold_parallel_lanes.as_ref(),
+                "fold_parallel_lanes",
+            )?;
+            pin(
+                &mut effective.preserve_from,
+                policy.preserve_from.as_ref(),
+                "preserve_from",
+            )?;
+            pin(
+                &mut effective.baseline_evidence,
+                policy.baseline_evidence.as_ref(),
+                "baseline_evidence",
+            )?;
+            pin(
+                &mut effective.allow_toolchain_change,
+                Some(&policy.allow_toolchain_change),
+                "allow_toolchain_change",
+            )?;
+            pin(
+                &mut effective.plan_from,
+                policy.plan_from.as_ref(),
+                "plan_from",
+            )?;
+            pin(
+                &mut effective.revise_requirements_for,
+                policy.revise_requirements_for.as_ref(),
+                "revise_requirements_for",
+            )?;
+            if !effective.revise_requirements.is_empty() {
+                let mut requested = effective.revise_requirements.clone();
+                let mut expected = policy.revise_requirements.clone();
+                requested.sort_unstable();
+                expected.sort_unstable();
+                if requested != expected {
+                    return Err(conflict("revise_requirements"));
+                }
+            }
+            effective
+                .revise_requirements
+                .clone_from(&policy.revise_requirements);
+        }
+        Ok(Self { effective, host })
+    }
+
+    pub(crate) fn settings(&self) -> &RequestedPolicy {
+        &self.effective
+    }
+
+    pub(crate) fn file(&self) -> Option<&PolicyFile> {
+        self.host.as_ref().map(|host| &host.file)
+    }
+
+    pub(crate) fn native_probe(&self) -> Option<&release_probe::Approval> {
+        self.host.as_ref()?.fields.native_probe.as_ref()
+    }
+
+    pub(crate) fn native_headers(&self) -> &[approval::Approval] {
+        self.host
+            .as_ref()
+            .map_or(&[], |host| &host.fields.native_headers)
+    }
+
+    pub(crate) fn history_independent(&self) -> &[Id] {
+        self.host
+            .as_ref()
+            .map_or(&[], |host| &host.fields.history_independent)
+    }
+
+    pub(crate) fn permits_retention(&self) -> bool {
+        self.host.as_ref().is_some_and(|host| {
+            self.native_probe()
+                .is_none_or(|probe| probe.retain_preflight)
+                && (self.native_headers().is_empty() || host.fields.retain_native_preflight)
+                && self.history_independent().is_empty()
+                && self.effective.baseline_evidence.is_none()
+        })
+    }
 }
 
 #[derive(Clone)]
@@ -103,7 +218,7 @@ pub(crate) fn request_digest(args: &serde_json::Value) -> String {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct Policy {
+struct Policy {
     format: u32,
     pub(crate) artifact: DeliveryArtifact,
     pub(crate) max_fold_buffer_bytes: Option<u32>,
@@ -328,7 +443,7 @@ pub(crate) fn requirement_revisions(
     Ok(revisions)
 }
 
-pub(crate) fn pin<T: Clone + PartialEq>(
+fn pin<T: Clone + PartialEq>(
     request: &mut Option<T>,
     pinned: Option<&T>,
     field: &str,
@@ -340,7 +455,7 @@ pub(crate) fn pin<T: Clone + PartialEq>(
     Ok(())
 }
 
-pub(crate) fn conflict(field: &str) -> crate::kernel::Failure {
+fn conflict(field: &str) -> crate::kernel::Failure {
     failure(
         "release_policy_conflict",
         None,
