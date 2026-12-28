@@ -607,13 +607,11 @@ fn collect_requirements<'a>(
             .collect(),
         ..PageRequirements::default()
     };
-    let targets = page.direct.keys().copied().chain(
-        public_scope
-            .into_iter()
-            .flat_map(|scope| scope.targets.iter().copied()),
-    );
-    for id in graph.nodes.declared_requirements_for(targets) {
-        let node = &graph.nodes[&id];
+    let targets: Vec<_> = match public_scope {
+        Some(scope) => scope.targets.iter().copied().collect(),
+        None => page.direct.keys().copied().collect(),
+    };
+    for (id, node) in graph.nodes.requirement_candidates(&targets) {
         let Node::Requirement {
             targets,
             statement,

@@ -329,22 +329,21 @@ pub(super) fn compare_cases(
         }
     }
 
-    for id in graph
-        .nodes
-        .declared_requirements_for(eligible.keys().copied())
-    {
+    let targets: Vec<_> = eligible.keys().copied().collect();
+    for (id, node) in graph.nodes.requirement_candidates(&targets) {
         let Node::Requirement {
             targets,
             inputs: recorded,
             expected_result: Some(result),
             substitute: None,
             ..
-        } = &graph.nodes[&id]
+        } = node
         else {
             continue;
         };
-        if let [target] = targets.as_slice() {
-            let evidence = eligible.get_mut(target).expect("indexed eligible target");
+        if let [target] = targets.as_slice()
+            && let Some(evidence) = eligible.get_mut(target)
+        {
             for (case, observed) in cases.iter().zip(evidence) {
                 if let Some(matches) = case.compare(graph, recorded, result) {
                     observed.record(id, matches);

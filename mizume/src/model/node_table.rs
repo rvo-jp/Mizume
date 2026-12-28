@@ -431,33 +431,45 @@ impl NodeTable {
             .map(|id| (*id, &self[id]))
     }
 
-    /// Requirements that explicitly declare a given target, in requirement ID
-    /// order. Use the incoming index for other references to the same nodes.
-    pub(crate) fn declared_requirements_for(
-        &self,
-        targets: impl IntoIterator<Item = Id>,
-    ) -> BTreeSet<Id> {
-        targets
-            .into_iter()
-            .flat_map(|target| {
-                let by_target = self.0.indexes.declared_requirements.get_or_init(|| {
-                    let mut rows = Vec::new();
-                    for (&requirement, node) in self {
-                        if let Node::Requirement { targets, .. } = node {
-                            rows.extend(targets.iter().map(|&target| (target, requirement)));
-                        }
+    /// Search declared requirement targets, preserving node order. A dense
+    /// selection uses the node table directly, so callers still check scope.
+    pub(crate) fn requirement_candidates<'a>(
+        &'a self,
+        targets: &[Id],
+    ) -> impl Iterator<Item = (Id, &'a Node)> + use<'a> {
+        let mut selected = BTreeSet::new();
+        let mut scan = None;
+        if !targets.is_empty() {
+            let by_target = self.0.indexes.declared_requirements.get_or_init(|| {
+                let mut rows = Vec::new();
+                for (&requirement, node) in self {
+                    if let Node::Requirement { targets, .. } = node {
+                        rows.extend(targets.iter().map(|&target| (target, requirement)));
                     }
-                    rows.sort_unstable();
-                    rows.dedup();
-                    rows
-                });
-                let start = by_target.partition_point(|&(id, _)| id < target);
-                let rest = &by_target[start..];
-                rest[..rest.partition_point(|&(id, _)| id == target)]
-                    .iter()
-                    .map(|&(_, requirement)| requirement)
-            })
-            .collect()
+                }
+                rows.sort_unstable();
+                rows.dedup();
+                rows
+            });
+            let ranges: Vec<_> = targets
+                .iter()
+                .map(|&target| {
+                    let start = by_target.partition_point(|&(id, _)| id < target);
+                    let rest = &by_target[start..];
+                    &rest[..rest.partition_point(|&(id, _)| id == target)]
+                })
+                .collect();
+            // Avoid a fresh set and random reads when many rows would match.
+            if ranges.iter().map(|range| range.len()).sum::<usize>() > self.len() / 8 {
+                scan = Some(self.iter());
+            } else {
+                selected.extend(ranges.into_iter().flatten().map(|&(_, id)| id));
+            }
+        }
+        selected
+            .into_iter()
+            .map(|id| (id, &self[&id]))
+            .chain(scan.into_iter().flatten().map(|(&id, node)| (id, node)))
     }
 
     pub(super) fn incoming(&self) -> &Incoming {
