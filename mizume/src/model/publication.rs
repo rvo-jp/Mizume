@@ -202,6 +202,13 @@ pub(crate) struct DeclaredPublication {
     pub paths: Result<OutputPaths, &'static str>,
 }
 
+fn single_target(targets: &[Id]) -> Option<Id> {
+    match targets {
+        [target] => Some(*target),
+        _ => None,
+    }
+}
+
 impl Graph {
     /// A draft declaration can have no single target or fail to resolve its paths.
     pub(crate) fn declared_publication(&self, id: Id) -> Option<DeclaredPublication> {
@@ -218,10 +225,7 @@ impl Graph {
         else {
             return None;
         };
-        let target = match targets.as_slice() {
-            [target] => Some(*target),
-            _ => None,
-        };
+        let target = single_target(targets);
         let params = match target.and_then(|target| self.nodes.get(&target)) {
             Some(Node::Function { params, .. }) => params.as_slice(),
             _ => &[],
@@ -262,7 +266,7 @@ impl Graph {
     pub(crate) fn entry_publication(&self) -> Option<(Id, OutputPaths)> {
         let entry = self.entry?;
         self.nodes.publication_nodes().find_map(|(id, node)| {
-            if matches!(node, Node::Requirement { targets, .. } if targets.as_slice() == [entry]) {
+            if matches!(node, Node::Requirement { targets, .. } if single_target(targets) == Some(entry)) {
                 self.resolve_publication(node)?
                     .paths
                     .ok()

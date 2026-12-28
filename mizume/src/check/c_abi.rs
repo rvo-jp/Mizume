@@ -9,27 +9,32 @@ use crate::{
         CSignature, CSignatureRef, Graph, Id, Literal, Membership, Node, Type, c_abi::valid_symbol,
     },
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 pub(super) struct Declarations<'a> {
     graph: &'a Graph,
-    memberships: &'a BTreeMap<Id, Membership>,
+    memberships: Arc<BTreeMap<Id, Membership>>,
     symbols: BTreeSet<&'a str>,
 }
 
 impl<'a> Declarations<'a> {
-    pub(super) fn new(graph: &'a Graph, memberships: &'a BTreeMap<Id, Membership>) -> Self {
+    pub(super) fn new(graph: &'a Graph) -> Self {
         Self {
             graph,
-            memberships,
+            memberships: graph.function_memberships(),
             symbols: BTreeSet::new(),
         }
     }
 
     /// Check one C import, export, resource, or native archive in graph order.
-    pub(super) fn check(&mut self, id: Id, node: &'a Node, analysis: &mut Analysis) {
+    pub(super) fn check(&mut self, id: Id, analysis: &mut Analysis) {
         let graph = self.graph;
-        let memberships = self.memberships;
+        let Some(node) = graph.nodes.get(&id) else {
+            return;
+        };
         match node {
             Node::NativeArchive {
                 name,
@@ -81,7 +86,7 @@ impl<'a> Declarations<'a> {
                             sig.params().map(|p| p.graph_type()),
                         )
                 });
-                if !memberships.get(function).is_some_and(|m| m.exported) || !compatible {
+                if !self.memberships.get(function).is_some_and(|m| m.exported) || !compatible {
                     analysis.error(
                         "invalid_c_export",
                         id,
@@ -260,7 +265,7 @@ impl<'a> Declarations<'a> {
                 }
                 check_archive(graph, archive.as_ref(), id, analysis);
             }
-            _ => unreachable!("the structure walk selects the C declarations"),
+            _ => {}
         }
     }
 

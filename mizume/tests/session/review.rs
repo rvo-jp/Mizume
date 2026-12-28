@@ -981,6 +981,23 @@ fn review_preserves_file_policies_at_public_argument_positions() {
         error && diagnostic(&invalid, "invalid_output_path_checks"),
         "{invalid}"
     );
+
+    let mut invalid_declaration = approval(json!({"destination":output}));
+    invalid_declaration["targets"] = json!([entry, input]);
+    let (error, invalid) = tool(
+        &mut agent,
+        "apply",
+        json!({"revision":4,"edits":[
+            {"op":"set_requirement_retained","id":writes,"retained":false},
+            {"op":"replace","id":writes,"node":invalid_declaration}
+        ]}),
+    );
+    assert!(
+        error
+            && diagnostic(&invalid, "invalid_output_path_checks")
+            && !diagnostic(&invalid, "invalid_output_commit"),
+        "{invalid}"
+    );
 }
 
 #[test]
