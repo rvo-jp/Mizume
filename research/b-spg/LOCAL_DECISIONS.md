@@ -1,7 +1,7 @@
 # 複数のモジュールが知っている情報から選択を導く
 <!-- authority: agent -->
 
-共通の要求に対し、各状態で合法な構造があることと、別々のモジュールがその決定時に知る情報だけで、毎回合法な構造を実行できることには差がある。[独立した局所関係の投影](INCOMPLETE_DESIGNS.md#局所の投影だけで全体を復元できる条件)は同じ候補を結合できる範囲を示す。ここでは、観測できる情報が異なる主体に分かれるときに、その候補を実際に選べる条件を求める。複数主体の観測経路に応じて実装を合成する問題は、分散合成で扱われている。 [Finkbeiner・Schewe, “Uniform Distributed Synthesis”](https://lics.siglog.org/archive/2005/FinkbeinerSchewe-UniformDistributedS.html)
+共通の要求に対し、各状態で合法な構造があることと、別々のモジュールがその決定時に知る情報だけで、毎回合法な構造を実行できることには差がある。[独立した局所関係の投影](SHARED_COMPLETIONS.md#局所の投影だけで全体を復元できる条件)は同じ候補を結合できる範囲を示す。ここでは、観測できる情報が異なる主体に分かれるときに、その候補を実際に選べる条件を求める。複数主体の観測経路に応じて実装を合成する問題は、分散合成で扱われている。 [Finkbeiner・Schewe, “Uniform Distributed Synthesis”](https://lics.siglog.org/archive/2005/FinkbeinerSchewe-UniformDistributedS.html)
 
 ## 合法な構造があるのに選べない
 
