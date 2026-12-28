@@ -16,6 +16,6 @@
 | 公開まで値をどう持ち、何が読まれるか | [成果の保持](OUTCOME_VALUES.md)・[借用と寿命](BORROWED_VALUES.md)・[順序付きの逐次公開](ORDERED_PUBLICATION.md)・[公開世代と物理領域](PUBLISHED_SNAPSHOTS.md) |
 | 作用順と共同の公開・観測 | [作用順の契約](EFFECT_ORDER.md)・[一括公開](ATOMIC_OBSERVATIONS.md)・[利用側に分かる情報](PUBLICATION_VISIBILITY.md)・[進行の約束](PROGRESS_CONTRACTS.md)・[時間内に開始する条件](TIMED_START.md) |
 | 同じ実行から取り込んだ履歴の合成 | [履歴の切点と記録の版](HISTORY_COORDINATES.md) |
-| 既存の約束を保つ編集とモジュールの差替え | [公開操作を共有する場合](MODULE_INTERFACES.md)・[独立に実装できる操作群](MODULE_DECOMPOSITION.md)・[編集の意味](PROGRAM_EDITS.md)・[元データの更新](VIEW_UPDATES.md)・[他ビューを保持する更新](INDEPENDENT_VIEW_UPDATES.md)・[整数の編集条件](INTEGER_EDITS.md)・[重なり合う編集グループ](EDIT_GROUPS.md)・[集計の変更](EDITABLE_AGGREGATES.md) |
+| 既存の約束を保つ編集とモジュールの差替え | [公開操作を共有する場合](MODULE_INTERFACES.md)・[受け手の旧状態を隠した更新記録](UPDATE_RECORDS.md)・[独立に実装できる操作群](MODULE_DECOMPOSITION.md)・[編集の意味](PROGRAM_EDITS.md)・[元データの更新](VIEW_UPDATES.md)・[他ビューを保持する更新](INDEPENDENT_VIEW_UPDATES.md)・[整数の編集条件](INTEGER_EDITS.md)・[重なり合う編集グループ](EDIT_GROUPS.md)・[集計の変更](EDITABLE_AGGREGATES.md) |
 | 配送の切替と、再開時に必要な情報 | [配送形式の切替](LIVE_REVISION.md)・[保存状態](RETAINED_STATE.md)・[再開時に共有する選択](CHOICE_OBSERVATIONS.md)・[環境間の保存状態](PORTABLE_STATE.md) |
 | 過去の外部操作への責務と監査 | [確定・再送・残務](EXTERNAL_COMMITMENTS.md)・[割当ての改訂](ALLOCATION_REVISION.md)・[過去の選択の再評価](COUNTERFACTUAL_REVIEW.md)・[実際の処理の再集計](COUNTERFACTUAL_REVIEW.md#同じ処理記録を別の重みで集計する)・[後続を保つ取消し](SELECTIVE_REPAIR.md) |
