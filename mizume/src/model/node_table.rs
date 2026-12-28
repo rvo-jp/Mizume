@@ -473,7 +473,7 @@ impl Graph {
         let nodes = &self.nodes;
         let mut selected = BTreeSet::new();
         let mut scan = None;
-        let mut dense_range = None;
+        let mut dense_ranges = None;
         if !targets.is_empty() {
             let by_target = nodes.0.indexes.declared_requirements.get_or_init(|| {
                 let mut rows = Vec::new();
@@ -498,8 +498,10 @@ impl Graph {
             // Avoid a fresh set and random reads when many rows would match.
             if ranges.iter().map(|range| range.len()).sum::<usize>() >= nodes.len().div_ceil(8) {
                 scan = Some(nodes.iter());
-                if let [range] = ranges.as_slice() {
-                    dense_range = Some(*range);
+                // For one or two targets, advance their sorted index cursors
+                // in the ordered scan instead of testing target membership.
+                if ranges.len() <= 2 {
+                    dense_ranges = Some(ranges);
                 }
             } else {
                 selected.extend(ranges.into_iter().flatten().map(|&(_, id)| id));
@@ -512,13 +514,17 @@ impl Graph {
                 selection.includes(node).then_some((id, node))
             })
             .chain(scan.into_iter().flatten().filter_map(move |(&id, node)| {
-                if let Some(range) = &mut dense_range {
-                    let (&(_, next), rest) = range.split_first()?;
-                    if id == next {
-                        *range = rest;
-                        return selection.includes(node).then_some((id, node));
+                if let Some(ranges) = &mut dense_ranges {
+                    let mut matched = false;
+                    for range in ranges {
+                        if let Some((&(_, next), rest)) = range.split_first()
+                            && id == next
+                        {
+                            *range = rest;
+                            matched = true;
+                        }
                     }
-                    return None;
+                    return (matched && selection.includes(node)).then_some((id, node));
                 }
                 let Node::Requirement {
                     targets: declared, ..
