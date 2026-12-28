@@ -431,20 +431,34 @@ impl NodeTable {
             .map(|id| (*id, &self[id]))
     }
 
-    /// Visit each requirement with any of the declared targets exactly once,
-    /// in ascending node ID order. An empty target list yields no candidates.
-    /// A dense selection may also yield unrelated nodes, so callers check
-    /// both the node kind and the applicable targets.
-    pub(crate) fn requirement_candidates<'a>(
+    pub(super) fn incoming(&self) -> &Incoming {
+        self.0.indexes.incoming.get_or_init(|| Incoming::new(self))
+    }
+
+    pub(super) fn cached_analysis(&self, inputs: &StructuralInputs) -> Option<Arc<Analysis>> {
+        let (cached, analysis) = self.0.indexes.analysis.get()?;
+        (cached == inputs).then(|| Arc::clone(analysis))
+    }
+
+    pub(super) fn cache_analysis(&self, inputs: StructuralInputs, analysis: &Arc<Analysis>) {
+        let _ = self.0.indexes.analysis.set((inputs, Arc::clone(analysis)));
+    }
+}
+
+impl Graph {
+    /// Visit requirements declared on any selected target once, in node ID order.
+    /// Other references, including references inside saved checks, do not count.
+    pub(crate) fn requirements_declared_for<'a, 's>(
         &'a self,
-        targets: &[Id],
-    ) -> impl Iterator<Item = (Id, &'a Node)> + use<'a> {
+        targets: &'s BTreeSet<Id>,
+    ) -> impl Iterator<Item = (Id, &'a Node)> + use<'a, 's> {
+        let nodes = &self.nodes;
         let mut selected = BTreeSet::new();
         let mut scan = None;
         if !targets.is_empty() {
-            let by_target = self.0.indexes.declared_requirements.get_or_init(|| {
+            let by_target = nodes.0.indexes.declared_requirements.get_or_init(|| {
                 let mut rows = Vec::new();
-                for (&requirement, node) in self {
+                for (&requirement, node) in nodes {
                     if let Node::Requirement { targets, .. } = node {
                         rows.extend(targets.iter().map(|&target| (target, requirement)));
                     }
@@ -462,29 +476,26 @@ impl NodeTable {
                 })
                 .collect();
             // Avoid a fresh set and random reads when many rows would match.
-            if ranges.iter().map(|range| range.len()).sum::<usize>() >= self.len().div_ceil(8) {
-                scan = Some(self.iter());
+            if ranges.iter().map(|range| range.len()).sum::<usize>() >= nodes.len().div_ceil(8) {
+                scan = Some(nodes.iter());
             } else {
                 selected.extend(ranges.into_iter().flatten().map(|&(_, id)| id));
             }
         }
-        selected
-            .into_iter()
-            .map(|id| (id, &self[&id]))
-            .chain(scan.into_iter().flatten().map(|(&id, node)| (id, node)))
-    }
-
-    pub(super) fn incoming(&self) -> &Incoming {
-        self.0.indexes.incoming.get_or_init(|| Incoming::new(self))
-    }
-
-    pub(super) fn cached_analysis(&self, inputs: &StructuralInputs) -> Option<Arc<Analysis>> {
-        let (cached, analysis) = self.0.indexes.analysis.get()?;
-        (cached == inputs).then(|| Arc::clone(analysis))
-    }
-
-    pub(super) fn cache_analysis(&self, inputs: StructuralInputs, analysis: &Arc<Analysis>) {
-        let _ = self.0.indexes.analysis.set((inputs, Arc::clone(analysis)));
+        selected.into_iter().map(|id| (id, &nodes[&id])).chain(
+            scan.into_iter().flatten().filter_map(|(&id, node)| {
+                let Node::Requirement {
+                    targets: declared, ..
+                } = node
+                else {
+                    return None;
+                };
+                declared
+                    .iter()
+                    .any(|target| targets.contains(target))
+                    .then_some((id, node))
+            }),
+        )
     }
 }
 

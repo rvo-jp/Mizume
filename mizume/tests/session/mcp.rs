@@ -2341,6 +2341,12 @@ fn mcp_public_api_groups_saved_examples_and_keeps_their_details_available() {
     .1;
     assert_eq!(by_module["functions"].as_array().unwrap().len(), 1);
     assert_eq!(by_module["functions"][0]["id"], 9);
+    assert_eq!(by_module["functions"][0]["requirements"], json!([]));
+    assert_eq!(
+        by_module["functions"][0]["shared_requirements"],
+        json!([19])
+    );
+    assert!(by_module.get("file_contracts").is_none(), "{by_module}");
     assert_eq!(
         by_module,
         tool(

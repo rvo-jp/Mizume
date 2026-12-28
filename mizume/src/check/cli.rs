@@ -7,8 +7,6 @@ pub(super) fn check(
     graph: &Graph,
     memberships: &BTreeMap<Id, Membership>,
     id: Id,
-    declaration: &Node,
-    duplicate: bool,
     analysis: &mut Analysis,
 ) {
     let Node::CommandLine {
@@ -18,7 +16,7 @@ pub(super) fn check(
         parsers,
         positionals,
         help,
-    } = declaration
+    } = &graph.nodes[&id]
     else {
         unreachable!("checked command-line role");
     };
@@ -36,7 +34,7 @@ pub(super) fn check(
             && choice.option() != "--help"
             && selector_matches(graph, choice)
     });
-    if duplicate
+    if graph.command_line().is_some_and(|first| first.id != id)
         || graph.entry != Some(*entry)
         || !valid_choice
         || help.is_empty()

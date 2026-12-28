@@ -214,22 +214,14 @@ impl EffectIndex {
         let executable = graph.entry_interface();
         let mut publication_output = None;
         let mut publication_stream = None;
-        for (&requirement, node) in &graph.nodes {
-            let Node::Requirement { targets, .. } = node else {
-                continue;
-            };
-            let ([function], Some(Ok(publication))) =
-                (targets.as_slice(), graph.output_paths(node))
-            else {
-                continue;
-            };
+        for (requirement, function, publication) in graph.resolved_publications() {
             let witness = EffectWitness {
-                function: *function,
+                function,
                 operation: requirement,
                 first_call: None,
             };
             let source = executable
-                .filter(|entry| entry.entry == *function)
+                .filter(|entry| entry.entry == function)
                 .and_then(|entry| entry.publication_source(publication.destination));
             if matches!(
                 source,
@@ -246,7 +238,7 @@ impl EffectIndex {
             {
                 // A staged publication can finish without supplying a required candidate.
                 witnesses
-                    .entry(*function)
+                    .entry(function)
                     .or_default()
                     .entry(Signal::MissingPublicationCandidate)
                     .or_insert(witness);
@@ -259,7 +251,7 @@ impl EffectIndex {
             let first_read = operations.len();
             // The executable wrapper performs these checks after the entry
             // function returns. Internal calls do not have these effects.
-            let entry = witnesses.entry(*function).or_default();
+            let entry = witnesses.entry(function).or_default();
             entry.entry(Signal::CheckedSave).or_insert(witness);
             if unconditional {
                 entry
@@ -278,7 +270,7 @@ impl EffectIndex {
                 entry_only: true,
             }));
             entry_path_checks.insert(
-                *function,
+                function,
                 EntryPathChecks {
                     witness,
                     unconditional,

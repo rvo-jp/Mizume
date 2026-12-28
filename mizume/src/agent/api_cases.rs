@@ -329,8 +329,8 @@ pub(super) fn compare_cases(
         }
     }
 
-    let targets: Vec<_> = eligible.keys().copied().collect();
-    for (id, node) in graph.nodes.requirement_candidates(&targets) {
+    let targets = eligible.keys().copied().collect();
+    for (id, node) in graph.requirements_declared_for(&targets) {
         let Node::Requirement {
             targets,
             inputs: recorded,

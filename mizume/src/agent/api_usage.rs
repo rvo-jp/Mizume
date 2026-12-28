@@ -607,11 +607,15 @@ fn collect_requirements<'a>(
             .collect(),
         ..PageRequirements::default()
     };
-    let targets: Vec<_> = match public_scope {
-        Some(scope) => scope.targets.iter().copied().collect(),
-        None => page.direct.keys().copied().collect(),
+    let direct_targets;
+    let targets = match public_scope {
+        Some(scope) => &scope.targets,
+        None => {
+            direct_targets = page.direct.keys().copied().collect();
+            &direct_targets
+        }
     };
-    for (id, node) in graph.nodes.requirement_candidates(&targets) {
+    for (id, node) in graph.requirements_declared_for(targets) {
         let Node::Requirement {
             targets,
             statement,
@@ -621,7 +625,7 @@ fn collect_requirements<'a>(
             ..
         } = node
         else {
-            continue;
+            unreachable!("the declared target query returns requirements");
         };
         if let (Some(scope), Some(allowed)) = (public_scope, allowed_file_effects) {
             page.files.add(id, *retained, targets, scope, allowed);
@@ -635,9 +639,7 @@ fn collect_requirements<'a>(
             continue;
         };
         let Some(requirements) = page.direct.get_mut(target) else {
-            if postcondition.is_some()
-                && public_scope.is_some_and(|scope| scope.targets.contains(target))
-            {
+            if postcondition.is_some() && public_scope.is_some() {
                 page.module_postcondition_count += 1;
                 if page.module_postconditions.len() < MAX_REQUIREMENTS {
                     page.module_postconditions.push((id, *target));

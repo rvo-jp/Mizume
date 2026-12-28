@@ -1016,7 +1016,6 @@ fn structure<'a>(
     let mut pending = Vec::new();
     let mut seen = BTreeSet::new();
     let mut delegations = BTreeMap::new();
-    let mut command_line_seen = false;
     let entry_interface = graph.entry_interface();
     let command_line = entry_interface.is_some_and(|entry| entry.command.is_some());
     for (&id, node) in &graph.nodes {
@@ -1102,8 +1101,7 @@ fn structure<'a>(
             }
             Node::CommandLine { .. } => {
                 pending.push((id, 1));
-                cli::check(graph, memberships, id, node, command_line_seen, analysis);
-                command_line_seen = true;
+                cli::check(graph, memberships, id, analysis);
             }
             Node::SumType { name, variants } => {
                 pending.push((id, 1));
@@ -1362,7 +1360,7 @@ fn structure<'a>(
                 ..
             } => {
                 seen.insert(id);
-                result_policies.check(id, node, analysis);
+                result_policies.check(id, analysis);
                 if let Some(allowed) = allowed_file_effects
                     && let Some(policy) =
                         prepare_file_effect_policy(graph, id, targets, allowed, analysis)
@@ -1385,7 +1383,7 @@ fn structure<'a>(
                         "give one valid size per scope for the executable entry or one of its path parameters",
                     );
                 }
-                publication::check_requirement(graph, id, targets, node, analysis);
+                publication::check_requirement(graph, id, node, analysis);
                 if let Some(spec) = delegation {
                     check_delegation_requirement(
                         graph,

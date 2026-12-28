@@ -91,14 +91,13 @@ pub(super) fn check_effects(
 pub(super) fn check_requirement(
     graph: &Graph,
     requirement: Id,
-    targets: &[Id],
     node: &Node,
     analysis: &mut Analysis,
 ) {
-    let Some(resolved) = graph.output_paths(node) else {
+    let Some(declaration) = graph.declared_publication(node) else {
         return;
     };
-    let paths = match resolved {
+    let paths = match declaration.paths {
         Ok(paths) => paths,
         Err(message) => {
             analysis.error("invalid_output_path_checks", requirement, message);
@@ -107,7 +106,7 @@ pub(super) fn check_requirement(
     };
     let interface = graph
         .entry_interface()
-        .filter(|entry| targets == [entry.entry]);
+        .filter(|entry| declaration.target == Some(entry.entry));
     let Some((entry, source)) =
         interface.and_then(|entry| Some((entry, entry.publication_source(paths.destination)?)))
     else {

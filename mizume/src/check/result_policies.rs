@@ -30,9 +30,10 @@ impl<'a> ResultPolicies<'a> {
     }
 
     /// Check each requirement from this graph in ascending ID order so a
-    /// duplicate policy cites the previous declaration. The node must come
-    /// from `id` in this graph. A different node kind panics.
-    pub(super) fn check(&mut self, id: Id, node: &Node, analysis: &mut Analysis) {
+    /// duplicate policy cites the previous declaration.
+    pub(super) fn check(&mut self, id: Id, analysis: &mut Analysis) {
+        let graph = self.graph;
+        let node = &graph.nodes[&id];
         let Node::Requirement {
             retained,
             targets,
@@ -44,7 +45,6 @@ impl<'a> ResultPolicies<'a> {
         else {
             unreachable!("result policies are declared by requirements");
         };
-        let graph = self.graph;
         let memberships = &self.memberships;
         if preserve_result_from.is_some() || postcondition.is_some() {
             let result_type = |ty: Type| {

@@ -197,8 +197,14 @@ impl OutputPublication {
     }
 }
 
+pub(crate) struct DeclaredPublication {
+    pub target: Option<Id>,
+    pub paths: Result<OutputPaths, &'static str>,
+}
+
 impl Graph {
-    pub(crate) fn output_paths(&self, node: &Node) -> Option<Result<OutputPaths, &'static str>> {
+    /// A draft declaration can have no single target or fail to resolve its paths.
+    pub(crate) fn declared_publication(&self, node: &Node) -> Option<DeclaredPublication> {
         let Node::Requirement {
             publish_output_on_success: Some(publication),
             allowed_file_effects,
@@ -208,18 +214,28 @@ impl Graph {
         else {
             return None;
         };
-        let params = match targets.as_slice() {
-            [target] => match self.nodes.get(target) {
-                Some(Node::Function { params, .. }) => params.as_slice(),
-                _ => &[],
-            },
+        let target = match targets.as_slice() {
+            [target] => Some(*target),
+            _ => None,
+        };
+        let params = match target.and_then(|target| self.nodes.get(&target)) {
+            Some(Node::Function { params, .. }) => params.as_slice(),
             _ => &[],
         };
-        Some(publication.resolve(self, params, allowed_file_effects.as_ref()))
+        Some(DeclaredPublication {
+            target,
+            paths: publication.resolve(self, params, allowed_file_effects.as_ref()),
+        })
     }
-}
 
-impl Graph {
+    /// Resolved single-target declarations, including non-entry targets in drafts.
+    pub(crate) fn resolved_publications(&self) -> impl Iterator<Item = (Id, Id, OutputPaths)> + '_ {
+        self.nodes.publication_nodes().filter_map(|(id, node)| {
+            let declaration = self.declared_publication(node)?;
+            Some((id, declaration.target?, declaration.paths.ok()?))
+        })
+    }
+
     pub(crate) fn returned_artifact(&self, function: Id) -> Option<ReturnedArtifact> {
         match self.nodes.get(&function)? {
             Node::Function {
@@ -241,13 +257,7 @@ impl Graph {
 
     pub(crate) fn entry_publication(&self) -> Option<(Id, OutputPaths)> {
         let entry = self.entry?;
-        self.nodes
-            .publication_nodes()
-            .find_map(|(id, node)| match node {
-                Node::Requirement { targets, .. } if targets.as_slice() == [entry] => {
-                    Some((id, self.output_paths(node)?.ok()?))
-                }
-                _ => None,
-            })
+        self.resolved_publications()
+            .find_map(|(id, target, paths)| (target == entry).then_some((id, paths)))
     }
 }
