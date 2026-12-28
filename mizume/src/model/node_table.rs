@@ -37,6 +37,7 @@ struct Storage {
 struct Indexes {
     incoming: OnceLock<Incoming>,
     executable_declarations: OnceLock<ExecutableDeclarations>,
+    declared_requirements: OnceLock<Vec<(Id, Id)>>,
     bound_calls: OnceLock<BTreeMap<Id, CallInvocation<'static>>>,
     analysis: OnceLock<(StructuralInputs, Arc<Analysis>)>,
     effects: Mutex<Option<CachedEffects>>,
@@ -428,6 +429,35 @@ impl NodeTable {
             .publications
             .iter()
             .map(|id| (*id, &self[id]))
+    }
+
+    /// Requirements that explicitly declare a given target, in requirement ID
+    /// order. Use the incoming index for other references to the same nodes.
+    pub(crate) fn declared_requirements_for(
+        &self,
+        targets: impl IntoIterator<Item = Id>,
+    ) -> BTreeSet<Id> {
+        targets
+            .into_iter()
+            .flat_map(|target| {
+                let by_target = self.0.indexes.declared_requirements.get_or_init(|| {
+                    let mut rows = Vec::new();
+                    for (&requirement, node) in self {
+                        if let Node::Requirement { targets, .. } = node {
+                            rows.extend(targets.iter().map(|&target| (target, requirement)));
+                        }
+                    }
+                    rows.sort_unstable();
+                    rows.dedup();
+                    rows
+                });
+                let start = by_target.partition_point(|&(id, _)| id < target);
+                let rest = &by_target[start..];
+                rest[..rest.partition_point(|&(id, _)| id == target)]
+                    .iter()
+                    .map(|&(_, requirement)| requirement)
+            })
+            .collect()
     }
 
     pub(super) fn incoming(&self) -> &Incoming {

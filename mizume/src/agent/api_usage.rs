@@ -607,7 +607,13 @@ fn collect_requirements<'a>(
             .collect(),
         ..PageRequirements::default()
     };
-    for (&id, node) in &graph.nodes {
+    let targets = page.direct.keys().copied().chain(
+        public_scope
+            .into_iter()
+            .flat_map(|scope| scope.targets.iter().copied()),
+    );
+    for id in graph.nodes.declared_requirements_for(targets) {
+        let node = &graph.nodes[&id];
         let Node::Requirement {
             targets,
             statement,

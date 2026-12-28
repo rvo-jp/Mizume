@@ -329,25 +329,25 @@ pub(super) fn compare_cases(
         }
     }
 
-    if !eligible.is_empty() {
-        for (&id, node) in &graph.nodes {
-            let Node::Requirement {
-                targets,
-                inputs: recorded,
-                expected_result: Some(result),
-                substitute: None,
-                ..
-            } = node
-            else {
-                continue;
-            };
-            if let [target] = targets.as_slice()
-                && let Some(evidence) = eligible.get_mut(target)
-            {
-                for (case, observed) in cases.iter().zip(evidence) {
-                    if let Some(matches) = case.compare(graph, recorded, result) {
-                        observed.record(id, matches);
-                    }
+    for id in graph
+        .nodes
+        .declared_requirements_for(eligible.keys().copied())
+    {
+        let Node::Requirement {
+            targets,
+            inputs: recorded,
+            expected_result: Some(result),
+            substitute: None,
+            ..
+        } = &graph.nodes[&id]
+        else {
+            continue;
+        };
+        if let [target] = targets.as_slice() {
+            let evidence = eligible.get_mut(target).expect("indexed eligible target");
+            for (case, observed) in cases.iter().zip(evidence) {
+                if let Some(matches) = case.compare(graph, recorded, result) {
+                    observed.record(id, matches);
                 }
             }
         }
