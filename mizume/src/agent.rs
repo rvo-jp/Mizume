@@ -1,3 +1,4 @@
+mod api_cases;
 mod api_usage;
 mod case_alias;
 mod catalog;
@@ -50,7 +51,7 @@ const SCHEMA_FIELD_PATH_DESCRIPTION: &str = "Property names from the item to one
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(untagged, deny_unknown_fields)]
 enum VerificationRequest {
-    ApiCase { api_case: api_usage::NativeCase },
+    ApiCase { api_case: api_cases::NativeCase },
     Saved(Verify),
 }
 
@@ -385,7 +386,7 @@ fn call(
             kernel.agent_write(|kernel| build(args, kernel))
         }),
         Tool::Verify => with_args(args, |args| match args {
-            VerificationRequest::ApiCase { api_case } => api_usage::observe_case(kernel, api_case),
+            VerificationRequest::ApiCase { api_case } => api_cases::observe_case(kernel, api_case),
             VerificationRequest::Saved(saved) => verify(kernel, saved),
         }),
         Tool::Review => with_args(args, |args: Review| {

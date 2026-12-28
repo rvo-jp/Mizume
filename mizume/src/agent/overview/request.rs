@@ -1,5 +1,5 @@
 //! The accepted overview payload and the enabled query forms.
-use super::super::{MAX_NAMES, PAGE_CURSOR_DESCRIPTION, api_usage, request_cursor};
+use super::super::{MAX_NAMES, PAGE_CURSOR_DESCRIPTION, api_cases, api_usage, request_cursor};
 use crate::{
     kernel::{Outcome, failure},
     model::{BoundArgumentValue, FileEffect, Id},
@@ -29,8 +29,8 @@ pub(in crate::agent) struct Overview {
     )]
     pub(super) include_snapshot_sha256: bool,
     view: Option<OverviewView>,
-    #[schemars(description = api_usage::EXAMPLE_QUERY_DESCRIPTION)]
-    case: Option<api_usage::ExampleQuery>,
+    #[schemars(description = api_cases::EXAMPLE_QUERY_DESCRIPTION)]
+    case: Option<api_cases::ExampleQuery>,
     for_call: Option<api_usage::CallContext>,
     #[serde(default)]
     case_decision: bool,
@@ -92,7 +92,7 @@ pub(super) enum DeclarationView {
     },
     SavedCase {
         c_api: bool,
-        case: api_usage::ExampleQuery,
+        case: api_cases::ExampleQuery,
         files: FileDetails,
     },
     Call(api_usage::CallContext),
@@ -105,7 +105,7 @@ pub(super) enum PageView {
     },
     Public {
         c_api: bool,
-        case: Option<api_usage::ExampleQuery>,
+        case: Option<api_cases::ExampleQuery>,
     },
 }
 
