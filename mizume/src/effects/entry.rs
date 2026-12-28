@@ -57,8 +57,7 @@ impl EffectIndex {
             .or_else(|| {
                 self.entry_path_checks
                     .get(&entry)
-                    .copied()
-                    .map(PublicationStreamEffect::InputAlias)
+                    .map(|check| PublicationStreamEffect::InputAlias(check.witness))
             })
     }
 
@@ -78,15 +77,11 @@ impl EffectIndex {
         // A linked archive can execute initialization before a CLI arm is
         // selected. Effects from the whole entry remain authoritative there.
         // Fixed publication checks can access paths outside the selected call.
-        let output_checks = self.entry_path_checks.get(&entry.entry).copied();
         if self.witness(entry.entry, Effect::ExternalCall).is_some()
-            || output_checks.is_some_and(|witness| {
-                graph
-                    .output_paths(&graph.nodes[&witness.operation])
-                    .is_some_and(|paths| {
-                        paths.is_ok_and(|paths| paths.has_unconditional_path_checks())
-                    })
-            })
+            || self
+                .entry_path_checks
+                .get(&entry.entry)
+                .is_some_and(|check| check.unconditional)
         {
             return None;
         }

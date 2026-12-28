@@ -25,6 +25,7 @@ use policy_path::PolicyPaths;
 use serde::Serialize;
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque, btree_map::Entry},
+    ops::Range,
     sync::{Arc, OnceLock},
 };
 
@@ -79,12 +80,19 @@ pub(crate) struct EffectIndex {
     witnesses: BTreeMap<Id, BTreeMap<Signal, EffectWitness>>,
     callers: BTreeMap<Id, Vec<(Id, Id)>>,
     operations: Vec<Operation>,
-    entry_path_checks: BTreeMap<Id, EffectWitness>,
+    entry_path_checks: BTreeMap<Id, EntryPathChecks>,
     publication_output: Option<(Id, EffectWitness)>,
     publication_stream: Option<EffectWitness>,
     policy_paths: PolicyPaths,
     paths: OnceLock<PathIndex>,
     assigned: OnceLock<BTreeSet<Id>>,
+}
+
+#[derive(Debug)]
+struct EntryPathChecks {
+    witness: EffectWitness,
+    unconditional: bool,
+    reads: Range<usize>,
 }
 
 impl EffectIndex {
@@ -247,12 +255,13 @@ impl EffectIndex {
                 continue;
             }
             let inputs = &publication.protect_inputs;
-            entry_path_checks.insert(*function, witness);
+            let unconditional = publication.has_unconditional_path_checks();
+            let first_read = operations.len();
             // The executable wrapper performs these checks after the entry
             // function returns. Internal calls do not have these effects.
             let entry = witnesses.entry(*function).or_default();
             entry.entry(Signal::CheckedSave).or_insert(witness);
-            if publication.has_unconditional_path_checks() {
+            if unconditional {
                 entry
                     .entry(Signal::Observed(Effect::StreamWrite))
                     .or_insert(witness);
@@ -268,6 +277,14 @@ impl EffectIndex {
                 witness,
                 entry_only: true,
             }));
+            entry_path_checks.insert(
+                *function,
+                EntryPathChecks {
+                    witness,
+                    unconditional,
+                    reads: first_read..operations.len(),
+                },
+            );
         }
         let policy_paths = PolicyPaths::resolve(graph, &operations, policy_sites);
         Self {

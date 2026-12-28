@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{
     check::MAX_DEPTH,
-    model::{FileEffect, Graph, Id, Node, Type},
+    model::{Graph, Id, Node, Type},
 };
 use booleans::{BooleanFacts, Known};
 use std::{
@@ -67,15 +67,13 @@ pub(super) fn assess(
     facts: Vec<(Id, bool)>,
     allowed: &FileGrants<'_>,
 ) -> FilePolicyResult {
-    if let Some(&witness) = index.entry_path_checks.get(&target)
-        && let Some(Ok(publication)) = graph.output_paths(&graph.nodes[&witness.operation])
-    {
-        for parameter in publication.protect_inputs {
+    if let Some(check) = index.entry_path_checks.get(&target) {
+        for operation in &index.operations[check.reads.clone()] {
             if let outcome @ FilePolicyResult::Violated(_) =
-                assess_access(target, FileEffect::Read, witness, allowed, || {
+                assess_access(target, operation.kind, operation.witness, allowed, || {
                     [FileUse {
-                        parameter: Some(parameter),
-                        witness,
+                        parameter: Some(operation.path),
+                        witness: operation.witness,
                     }]
                 })
             {
