@@ -23,10 +23,10 @@ use crate::effects::{
 };
 use crate::model::{
     ApprovedPostcondition, ArrayRepeat, ArtifactOutcome, BYTE_LIMIT, BinaryLayouts, Delegation,
-    FORMAT, FileEffect, FileEffectPolicy, FileInputRange, FileInputSource, Graph,
-    Id, Input, LineIndexKind, MAX_PROTECTED_INPUTS, Membership, Node, PredicatePin,
-    PublicationSource, RecordFrame, RecordFrameSource, RecordProjection, Role, Type, USAGE_EXIT,
-    predicate_arguments, valid_fixture_argument,
+    FORMAT, FileEffect, FileEffectPolicy, FileInputRange, FileInputSource, Graph, Id, Input,
+    LineIndexKind, MAX_PROTECTED_INPUTS, Membership, Node, PredicatePin, PublicationSource,
+    RecordFrame, RecordFrameSource, RecordProjection, Role, Type, USAGE_EXIT, predicate_arguments,
+    valid_fixture_argument,
 };
 use fixtures::{
     example_target_matches, literal_compatible, same_example_signature, saved_result_compatible,
