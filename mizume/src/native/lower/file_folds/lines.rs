@@ -1,12 +1,10 @@
-use super::{Captures, fold_state_type};
+use super::{Captures, fold_rejection_status, fold_state_type};
 use crate::{
     model::{
         FileTransform, Graph, Id, LineBoundary, LineFallback, LineIndexCollection, LineIndexProbe,
         LineInput, LinePart, Node, Type,
     },
-    native::lower::{
-        FieldLayout, FileFoldCode, Function, byte_constant, fold_rejection_status, llvm_type,
-    },
+    native::lower::{FieldLayout, FileFoldCode, Function, byte_constant, llvm_type},
 };
 use std::{borrow::Cow, collections::BTreeMap, fmt::Write};
 

@@ -1,4 +1,5 @@
 //! Borrow one line from each bounded input and run the pure step on that pair.
+use super::fold_rejection_status;
 mod order;
 mod outcome;
 
@@ -8,7 +9,7 @@ use crate::{
         Graph, Id, LineCapture, LinePart, Node, PairedLineInput, PairedLineOrder,
         PairedLineOutcome, PairedLineProjection, Type,
     },
-    native::lower::{FieldLayout, FileFoldCode, Function, fold_rejection_status, llvm_type},
+    native::lower::{FieldLayout, FileFoldCode, Function, llvm_type},
 };
 use order::OrderContext;
 use std::{borrow::Cow, collections::BTreeMap, fmt::Write};

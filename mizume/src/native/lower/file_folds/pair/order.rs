@@ -1,6 +1,7 @@
+use super::super::FOLD_DATA_ERROR;
 use crate::{
     model::{Graph, Id, PairedKeyError, PairedLineInput, PairedLineOrder, Type},
-    native::lower::{FOLD_DATA_ERROR, FieldLayout, FileFoldCode, Function, llvm_type, sums},
+    native::lower::{FieldLayout, FileFoldCode, Function, llvm_type, sums},
 };
 use std::{collections::BTreeMap, fmt::Write};
 

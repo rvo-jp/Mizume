@@ -1,5 +1,7 @@
 //! Prepare the native calls and keep caller-visible results tied to their status.
-use super::{fold_state_type, lines::LineContext, validation_layout};
+use super::{
+    FOLD_DATA_ERROR, FOLD_REJECTED, fold_state_type, lines::LineContext, validation_layout,
+};
 use crate::{
     model::{
         BinaryLayouts, BlockShape, FileValidation, FoldDestination, FoldInput, FoldSource, Id,
@@ -7,7 +9,7 @@ use crate::{
     },
     native::{
         entry,
-        lower::{FOLD_DATA_ERROR, FOLD_REJECTED, Function, llvm_type},
+        lower::{Function, llvm_type},
     },
 };
 use std::fmt::Write;

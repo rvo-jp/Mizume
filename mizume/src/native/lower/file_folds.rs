@@ -19,6 +19,18 @@ use captures::Captures;
 pub(super) use pair::{emit as emit_line_pair, emit_value as emit_line_pair_value};
 use std::{collections::BTreeMap, fmt::Write};
 
+// This callback code crosses the private file runner ABI and is normalized to 65.
+const FOLD_REJECTED: i32 = -1;
+const FOLD_DATA_ERROR: i32 = 65;
+
+fn fold_rejection_status(observed: bool) -> i32 {
+    if observed {
+        FOLD_REJECTED
+    } else {
+        FOLD_DATA_ERROR
+    }
+}
+
 pub(super) fn emit_file_fold(
     graph: &Graph,
     fields: &BTreeMap<Id, FieldLayout>,
@@ -188,7 +200,7 @@ entry:
     let observes_rejection = output
         .as_ref()
         .is_some_and(|output| output.rejected_state.is_some());
-    let refusal = super::fold_rejection_status(observes_rejection);
+    let refusal = fold_rejection_status(observes_rejection);
     if let Some(output) = output {
         let mut emit = Function::new(graph, fields, None, FileFoldCode::default());
         emit_bytes(&mut emit, &output.on_byte);
