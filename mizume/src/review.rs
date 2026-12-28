@@ -229,8 +229,8 @@ impl Comparison {
         let before_pending = pending_requirements(before.analysis());
         let current_pending = pending_requirements(current.analysis());
         let current_holes = current.analysis().holes.len();
-        let baseline_read_budgets = before.analysis().read_budgets.clone();
-        let candidate_read_budgets = current.analysis().read_budgets.clone();
+        let baseline_read_budgets = before.analysis().read_budgets().clone();
+        let candidate_read_budgets = current.analysis().read_budgets().clone();
         let baseline = AlignedBase::prepare(base, &candidate)?;
         let base = &baseline.graph;
         let diff = Diff::between(base, &candidate);

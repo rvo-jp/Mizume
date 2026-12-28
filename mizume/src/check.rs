@@ -441,7 +441,7 @@ pub struct Analysis {
     #[serde(skip)]
     output_commit: Option<CheckedPublication>,
     #[serde(skip)]
-    pub(crate) read_budgets: ReadBudgets,
+    read_budgets: ReadBudgets,
     #[serde(skip)]
     entry_types: Option<Vec<Type>>,
     #[serde(skip)]
@@ -466,6 +466,10 @@ pub enum CheckMode {
 }
 
 impl Analysis {
+    pub(crate) fn read_budgets(&self) -> &ReadBudgets {
+        &self.read_budgets
+    }
+
     pub(crate) fn json_type(&self, value: Id) -> Type {
         self.json_types[&value]
     }

@@ -71,7 +71,7 @@ pub(super) fn emit(ir: &mut String, program: &Buildable<'_>, loads_arm_hwcap: bo
     let choice = command_line.and_then(|cli| cli.choice);
     let selector = choice.map(|choice| emit_selector(ir, graph, choice));
     let argv_positions: BTreeMap<_, _> = interface.positionals().zip(1..).collect();
-    let read_limits = &program.analysis().read_budgets;
+    let read_limits = program.analysis().read_budgets();
     writeln!(ir, "define i32 @main(i32 %argc, ptr %argv) {{\nentry:").unwrap();
     ir.push_str(load_hwcap);
     let shared = if let Some(total) = read_limits.invocation_limit(None) {
