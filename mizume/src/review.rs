@@ -280,13 +280,14 @@ impl Comparison {
         ids.extend(shared_examples);
         let old_publication = base.entry_publication().map(|(_, paths)| paths);
         let new_publication = candidate.entry_publication().map(|(_, paths)| paths);
-        let baseline_read_budgets = if baseline.has_translation() {
-            ReadBudgets::for_aligned_graph(base)
-        } else {
-            baseline_read_budgets
+        let changed_runtime_policy = old_publication != new_publication || {
+            let baseline_read_budgets = if baseline.has_translation() {
+                ReadBudgets::for_aligned_graph(base)
+            } else {
+                baseline_read_budgets
+            };
+            baseline_read_budgets != candidate_read_budgets
         };
-        let changed_runtime_policy =
-            old_publication != new_publication || baseline_read_budgets != candidate_read_budgets;
         // Native exit-code examples run the selected executable even if their
         // declaration links to a different program node.
         if changed_runtime_policy
