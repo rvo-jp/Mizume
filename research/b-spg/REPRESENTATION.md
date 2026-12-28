@@ -9,7 +9,7 @@
 | --- | --- |
 | 公開する操作でどんな成果や名前を作れるか | [公開操作から構成できる処理と名前](OPERATIONS_AND_NAMES.md) |
 | 選んだ成果に必要な計算・検査・取得先 | [台帳と件数表](DESIGN.md#台帳で比べる二つの表現)・[供給元の選択](DECISION_EVIDENCE.md#どの供給元を待つかも成果の条件から導く) |
-| 計算や選択の意味を保った実装の差替え | [演算の法則と、再構成できる式の形](EQUATIONAL_REPRESENTATION.md)・[型を越えて使う列操作](GENERIC_SEQUENCES.md)・[数値の観測点](NUMERIC_OBSERVATIONS.md)・[近似誤差の相関](APPROXIMATE_OBSERVATIONS.md)・[再帰](CONSTRUCTIVE_RECURSION.md)・[不在と順序](CONFIRMED_ABSENCE.md)・[計画を選べる条件](SEMANTIC_BINDINGS.md)・[入力の分割と合成](SEGMENTED_EXECUTION.md) |
+| 計算や選択の意味を保った実装の差替え | [演算の法則と、再構成できる式の形](EQUATIONAL_REPRESENTATION.md)・[型を越えて使う列操作](GENERIC_SEQUENCES.md)・[数値の観測点](NUMERIC_OBSERVATIONS.md)・[近似誤差の相関](APPROXIMATE_OBSERVATIONS.md)・[再帰](CONSTRUCTIVE_RECURSION.md)・[不在と順序](CONFIRMED_ABSENCE.md)・[計画を選べる条件](SEMANTIC_BINDINGS.md)・[公開操作の範囲での等価性](PROOF_SCOPE.md)・[入力の分割と合成](SEGMENTED_EXECUTION.md) |
 | 誰が何をいつ選べ、その根拠で公開できるか | [選択を支える観測](DECISION_EVIDENCE.md)・[主体に分かれた情報](LOCAL_DECISIONS.md)・[改訂手順の正本](REVISION_PLANS.md#二つの正本)・[保存状態を変えた後の計画](REVISION_PLANS.md#保存状態を差し替えた後も同じ計画を使う) |
 | 共同の条件と実行順、同時に扱う資源 | [同じ補完に課す要求](INCOMPLETE_DESIGNS.md)・[局所検証](REQUIREMENT_COMPOSITION.md)・[撤回できる数値制約](REVOCABLE_BOUNDS.md)・[共有資源](RESOURCE_SCHEDULES.md)・[記憶領域の共用](STORAGE_REUSE.md) |
 | 公開まで値をどう持ち、何が読まれるか | [成果の保持](OUTCOME_VALUES.md)・[借用と寿命](BORROWED_VALUES.md)・[順序付きの逐次公開](ORDERED_PUBLICATION.md) |
