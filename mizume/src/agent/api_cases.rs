@@ -3,7 +3,7 @@ use crate::{
     check::fixtures::{example_target_matches, saved_result_compatible},
     effects::{Effect, EffectIndex},
     kernel::{Kernel, Outcome, failure},
-    model::{FileEffect, Graph, Id, Input, Literal, Node, ReturnValue},
+    model::{FileEffect, Graph, Id, Input, Literal, Node, RequirementSelection, ReturnValue},
     native,
 };
 use serde::{Deserialize, Serialize};
@@ -330,12 +330,13 @@ pub(super) fn compare_cases(
     }
 
     let targets = eligible.keys().copied().collect();
-    for (id, node) in graph.requirements_declared_for(&targets) {
+    for (id, node) in
+        graph.requirements_declared_for(&targets, RequirementSelection::DirectReturnExamples)
+    {
         let Node::Requirement {
             targets,
             inputs: recorded,
             expected_result: Some(result),
-            substitute: None,
             ..
         } = node
         else {

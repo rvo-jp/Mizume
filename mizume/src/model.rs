@@ -41,7 +41,7 @@ pub(crate) use edges::EdgeKind;
 pub use edges::Role;
 pub(crate) use file_input::FileInputSource;
 pub(crate) use fold_input::{FoldInput, FoldSource};
-pub(crate) use node_table::{DeclarationKind, NodeTable};
+pub(crate) use node_table::{DeclarationKind, NodeTable, RequirementSelection};
 pub(crate) use predicate::{
     BoundEquation, PredicateArgument, ResultEquation, direct_result, predicate_arguments,
 };

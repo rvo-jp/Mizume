@@ -72,6 +72,23 @@ pub(crate) enum DeclarationKind {
     Module,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum RequirementSelection {
+    All,
+    DirectReturnExamples,
+}
+
+impl RequirementSelection {
+    fn includes(self, node: &Node) -> bool {
+        match self {
+            Self::All => true,
+            Self::DirectReturnExamples => matches!(node, Node::Requirement {
+                targets, expected_result: Some(_), substitute: None, ..
+            } if targets.len() == 1),
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 struct DeclarationNames {
     functions: BTreeMap<String, Vec<Id>>,
@@ -451,6 +468,7 @@ impl Graph {
     pub(crate) fn requirements_declared_for<'a, 's>(
         &'a self,
         targets: &'s BTreeSet<Id>,
+        selection: RequirementSelection,
     ) -> impl Iterator<Item = (Id, &'a Node)> + use<'a, 's> {
         let nodes = &self.nodes;
         let mut selected = BTreeSet::new();
@@ -487,13 +505,18 @@ impl Graph {
                 selected.extend(ranges.into_iter().flatten().map(|&(_, id)| id));
             }
         }
-        selected.into_iter().map(|id| (id, &nodes[&id])).chain(
-            scan.into_iter().flatten().filter_map(move |(&id, node)| {
+        selected
+            .into_iter()
+            .filter_map(move |id| {
+                let node = &nodes[&id];
+                selection.includes(node).then_some((id, node))
+            })
+            .chain(scan.into_iter().flatten().filter_map(move |(&id, node)| {
                 if let Some(range) = &mut dense_range {
                     let (&(_, next), rest) = range.split_first()?;
                     if id == next {
                         *range = rest;
-                        return Some((id, node));
+                        return selection.includes(node).then_some((id, node));
                     }
                     return None;
                 }
@@ -503,12 +526,9 @@ impl Graph {
                 else {
                     return None;
                 };
-                declared
-                    .iter()
-                    .any(|target| targets.contains(target))
+                (selection.includes(node) && declared.iter().any(|target| targets.contains(target)))
                     .then_some((id, node))
-            }),
-        )
+            }))
     }
 }
 

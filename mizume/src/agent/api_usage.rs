@@ -5,7 +5,8 @@ use crate::{
     effects::{EffectIndex, FileGrants, FilePolicyResult, assess_call_file_policy},
     kernel::{Outcome, failure},
     model::{
-        BooleanCondition, FileEffectPolicy, FilePermission, Graph, Id, Membership, Node, Type,
+        BooleanCondition, FileEffectPolicy, FilePermission, Graph, Id, Membership, Node,
+        RequirementSelection, Type,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -615,7 +616,7 @@ fn collect_requirements<'a>(
             &direct_targets
         }
     };
-    for (id, node) in graph.requirements_declared_for(targets) {
+    for (id, node) in graph.requirements_declared_for(targets, RequirementSelection::All) {
         let Node::Requirement {
             targets,
             statement,
