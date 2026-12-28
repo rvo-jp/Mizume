@@ -431,8 +431,10 @@ impl NodeTable {
             .map(|id| (*id, &self[id]))
     }
 
-    /// Search declared requirement targets, preserving node order. A dense
-    /// selection uses the node table directly, so callers still check scope.
+    /// Visit each requirement with any of the declared targets exactly once,
+    /// in ascending node ID order. An empty target list yields no candidates.
+    /// A dense selection may also yield unrelated nodes, so callers check
+    /// both the node kind and the applicable targets.
     pub(crate) fn requirement_candidates<'a>(
         &'a self,
         targets: &[Id],
