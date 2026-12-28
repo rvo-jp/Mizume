@@ -7,25 +7,31 @@ use crate::{
         predicate_arguments,
     },
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 pub(super) struct ResultPolicies<'a> {
     graph: &'a Graph,
-    memberships: &'a BTreeMap<Id, Membership>,
+    memberships: Arc<BTreeMap<Id, Membership>>,
     predicate_pins: BTreeMap<Id, Option<PredicatePin>>,
     reference_policies: BTreeMap<Id, Id>,
 }
 
 impl<'a> ResultPolicies<'a> {
-    pub(super) fn new(graph: &'a Graph, memberships: &'a BTreeMap<Id, Membership>) -> Self {
+    pub(super) fn new(graph: &'a Graph) -> Self {
         Self {
             graph,
-            memberships,
+            memberships: graph.function_memberships(),
             predicate_pins: BTreeMap::new(),
             reference_policies: BTreeMap::new(),
         }
     }
 
+    /// Check each requirement from this graph in ascending ID order so a
+    /// duplicate policy cites the previous declaration. The node must come
+    /// from `id` in this graph. A different node kind panics.
     pub(super) fn check(&mut self, id: Id, node: &Node, analysis: &mut Analysis) {
         let Node::Requirement {
             retained,
@@ -39,7 +45,7 @@ impl<'a> ResultPolicies<'a> {
             unreachable!("result policies are declared by requirements");
         };
         let graph = self.graph;
-        let memberships = self.memberships;
+        let memberships = &self.memberships;
         if preserve_result_from.is_some() || postcondition.is_some() {
             let result_type = |ty: Type| {
                 (ty.is_native_scalar() || matches!(ty, Type::Record(_)))

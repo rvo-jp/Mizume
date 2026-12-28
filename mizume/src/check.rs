@@ -1012,7 +1012,7 @@ fn structure<'a>(
     let mut native = c_abi::Declarations::new(graph, memberships);
     let mut record_owners = BTreeSet::new();
     let mut format_owners = BTreeSet::new();
-    let mut result_policies = result_policies::ResultPolicies::new(graph, memberships);
+    let mut result_policies = result_policies::ResultPolicies::new(graph);
     let mut pending = Vec::new();
     let mut seen = BTreeSet::new();
     let mut delegations = BTreeMap::new();
