@@ -455,6 +455,7 @@ impl Graph {
         let nodes = &self.nodes;
         let mut selected = BTreeSet::new();
         let mut scan = None;
+        let mut dense_range = None;
         if !targets.is_empty() {
             let by_target = nodes.0.indexes.declared_requirements.get_or_init(|| {
                 let mut rows = Vec::new();
@@ -474,16 +475,28 @@ impl Graph {
                     let rest = &by_target[start..];
                     &rest[..rest.partition_point(|&(id, _)| id == target)]
                 })
+                .filter(|range| !range.is_empty())
                 .collect();
             // Avoid a fresh set and random reads when many rows would match.
             if ranges.iter().map(|range| range.len()).sum::<usize>() >= nodes.len().div_ceil(8) {
                 scan = Some(nodes.iter());
+                if let [range] = ranges.as_slice() {
+                    dense_range = Some(*range);
+                }
             } else {
                 selected.extend(ranges.into_iter().flatten().map(|&(_, id)| id));
             }
         }
         selected.into_iter().map(|id| (id, &nodes[&id])).chain(
-            scan.into_iter().flatten().filter_map(|(&id, node)| {
+            scan.into_iter().flatten().filter_map(move |(&id, node)| {
+                if let Some(range) = &mut dense_range {
+                    let (&(_, next), rest) = range.split_first()?;
+                    if id == next {
+                        *range = rest;
+                        return Some((id, node));
+                    }
+                    return None;
+                }
                 let Node::Requirement {
                     targets: declared, ..
                 } = node
