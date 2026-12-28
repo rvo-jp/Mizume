@@ -1,4 +1,5 @@
 //! Lower file-fold callbacks and the summaries used for ordered joining.
+mod calls;
 mod captures;
 mod copy;
 mod lines;
@@ -15,7 +16,6 @@ use crate::{
     },
 };
 use captures::Captures;
-pub(super) use lines::LineContext;
 pub(super) use pair::{emit as emit_line_pair, emit_value as emit_line_pair_value};
 use std::{collections::BTreeMap, fmt::Write};
 
@@ -342,7 +342,7 @@ fn emit_until(
     ).unwrap();
 }
 
-pub(super) fn validation_layout(graph: &Graph, state: Id, validation: Id) -> String {
+fn validation_layout(graph: &Graph, state: Id, validation: Id) -> String {
     let state = llvm_type(fold_state_type(graph, state));
     let validation = llvm_type(fold_state_type(graph, validation));
     format!("{{ {state}, {validation} }}")

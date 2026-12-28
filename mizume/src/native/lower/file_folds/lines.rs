@@ -10,8 +10,8 @@ use crate::{
 };
 use std::{borrow::Cow, collections::BTreeMap, fmt::Write};
 
-pub(in crate::native::lower) struct LineContext {
-    pub(in crate::native::lower) storage: String,
+pub(super) struct LineContext {
+    pub(super) storage: String,
     captures: Captures,
     boundary: Option<(Id, Cow<'static, str>)>,
     index_capture: Option<(Id, Id)>,
@@ -19,7 +19,7 @@ pub(in crate::native::lower) struct LineContext {
 }
 
 impl LineContext {
-    pub(in crate::native::lower) fn new(graph: &Graph, state: &str, line: &LineInput) -> Self {
+    pub(super) fn new(graph: &Graph, state: &str, line: &LineInput) -> Self {
         let captures = Captures::new(graph, &line.captures);
         let boundary = line.boundary.as_ref().map(|boundary| {
             (
@@ -47,7 +47,7 @@ impl LineContext {
         }
     }
 
-    pub(in crate::native::lower) fn store(&self, code: &mut Function<'_>, fold: Id) {
+    pub(super) fn store(&self, code: &mut Function<'_>, fold: Id) {
         self.captures.store(code, &self.storage, fold);
         if let Some((initial, ty)) = &self.boundary {
             let field = self.captures.next_field();
