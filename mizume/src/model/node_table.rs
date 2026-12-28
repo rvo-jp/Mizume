@@ -36,12 +36,19 @@ struct Storage {
 #[derive(Debug, Default)]
 struct Indexes {
     incoming: OnceLock<Incoming>,
+    executable_declarations: OnceLock<ExecutableDeclarations>,
     bound_calls: OnceLock<BTreeMap<Id, CallInvocation<'static>>>,
     analysis: OnceLock<(StructuralInputs, Arc<Analysis>)>,
     effects: Mutex<Option<CachedEffects>>,
     memberships: OnceLock<Memberships>,
     names: OnceLock<DeclarationNames>,
     binary_formats: OnceLock<BinaryFormats>,
+}
+
+#[derive(Debug, Default)]
+struct ExecutableDeclarations {
+    command_line: Option<Id>,
+    publications: Vec<Id>,
 }
 
 #[derive(Debug)]
@@ -389,6 +396,38 @@ impl NodeTable {
         for page in Arc::unwrap_or_clone(other.0).pages.into_values() {
             self.extend(Arc::unwrap_or_clone(page));
         }
+    }
+
+    // Cache raw declarations. Graph projections bind them to the selected entry.
+    fn executable_declarations(&self) -> &ExecutableDeclarations {
+        self.0.indexes.executable_declarations.get_or_init(|| {
+            let mut declarations = ExecutableDeclarations::default();
+            for (&id, node) in self {
+                match node {
+                    Node::CommandLine { .. } => {
+                        declarations.command_line.get_or_insert(id);
+                    }
+                    Node::Requirement {
+                        publish_output_on_success: Some(_),
+                        ..
+                    } => declarations.publications.push(id),
+                    _ => {}
+                }
+            }
+            declarations
+        })
+    }
+
+    pub(super) fn command_line_node(&self) -> Option<(Id, &Node)> {
+        let id = self.executable_declarations().command_line?;
+        Some((id, &self[&id]))
+    }
+
+    pub(super) fn publication_nodes(&self) -> impl Iterator<Item = (Id, &Node)> + '_ {
+        self.executable_declarations()
+            .publications
+            .iter()
+            .map(|id| (*id, &self[id]))
     }
 
     pub(super) fn incoming(&self) -> &Incoming {

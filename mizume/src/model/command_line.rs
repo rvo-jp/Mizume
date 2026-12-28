@@ -270,6 +270,29 @@ pub(crate) enum BoundArgumentValue {
 }
 
 impl Graph {
+    pub(crate) fn command_line(&self) -> Option<CommandLineRef<'_>> {
+        let (id, node) = self.nodes.command_line_node()?;
+        let Node::CommandLine {
+            choice,
+            parsers,
+            output,
+            positionals,
+            help,
+            ..
+        } = node
+        else {
+            unreachable!("the command line index selects a command line node");
+        };
+        Some(CommandLineRef {
+            id,
+            output: *output,
+            choice: choice.as_ref(),
+            parsers,
+            positionals: positionals.as_deref(),
+            help,
+        })
+    }
+
     pub(crate) fn entry_interface(&self) -> Option<EntryInterface<'_>> {
         let entry = self.entry?;
         let Node::Function { name, params, .. } = self.nodes.get(&entry)? else {

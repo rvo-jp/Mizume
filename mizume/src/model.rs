@@ -34,7 +34,7 @@ pub(crate) use binary_layout::{BinaryLayout, BinaryLayouts, BinaryPlacement};
 pub use binary64::Binary64;
 pub(crate) use command_line::{
     BoundArgument, BoundArgumentValue, BoundArguments, CliArgumentParser, CliChoice,
-    CommandLineRef, EntryInterface, valid_fixture_argument,
+    EntryInterface, valid_fixture_argument,
 };
 pub(crate) use dependencies::{same_function_dependencies, same_function_slice};
 pub(crate) use edges::EdgeKind;
@@ -3309,27 +3309,6 @@ impl Graph {
         params.iter().enumerate().find_map(|(position, &id)| {
             matches!(self.nodes.get(&id), Some(Node::Parameter { ty: actual, role: Some(binding), .. })
                 if *actual == ty && *binding == role).then_some((position, id))
-        })
-    }
-
-    pub(crate) fn command_line(&self) -> Option<CommandLineRef<'_>> {
-        self.nodes.iter().find_map(|(&id, node)| match node {
-            Node::CommandLine {
-                choice,
-                parsers,
-                output,
-                positionals,
-                help,
-                ..
-            } => Some(CommandLineRef {
-                id,
-                output: *output,
-                choice: choice.as_ref(),
-                parsers,
-                positionals: positionals.as_deref(),
-                help,
-            }),
-            _ => None,
         })
     }
 

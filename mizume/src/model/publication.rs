@@ -241,11 +241,13 @@ impl Graph {
 
     pub(crate) fn entry_publication(&self) -> Option<(Id, OutputPaths)> {
         let entry = self.entry?;
-        self.nodes.iter().find_map(|(&id, node)| match node {
-            Node::Requirement { targets, .. } if targets.as_slice() == [entry] => {
-                Some((id, self.output_paths(node)?.ok()?))
-            }
-            _ => None,
-        })
+        self.nodes
+            .publication_nodes()
+            .find_map(|(id, node)| match node {
+                Node::Requirement { targets, .. } if targets.as_slice() == [entry] => {
+                    Some((id, self.output_paths(node)?.ok()?))
+                }
+                _ => None,
+            })
     }
 }
