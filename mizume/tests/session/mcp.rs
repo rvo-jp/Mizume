@@ -512,6 +512,54 @@ fn mcp_advertises_a_compact_catalog_by_default_and_can_show_the_full_schema() {
 }
 
 #[test]
+fn mcp_reads_one_embedded_reference_section_from_an_empty_project() {
+    let temp = tempfile::tempdir().unwrap();
+    fs::write(temp.path().join("FILE_FOLDS.md"), "project-local text").unwrap();
+    let mut session = Session::open_as("mcp", &temp.path().join("project.spg.json"));
+    initialize(&mut session, "2025-11-25");
+    let section = "FILE_FOLDS.md#固定幅のブロックを借りる";
+    let (failed, guide) = tool(&mut session, "describe", json!({}));
+    assert!(!failed && guide["nodes"].as_str().unwrap().contains(section));
+    let (failed, contents) = tool(
+        &mut session,
+        "describe",
+        json!({"reference":"FILE_FOLDS.md"}),
+    );
+    assert!(!failed && contents["markdown"].is_null(), "{contents}");
+    assert!(
+        contents["sections"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["reference"] == section)
+    );
+    let (failed, result) = tool(&mut session, "describe", json!({"reference":section}));
+    assert!(!failed && result["reference"] == section, "{result}");
+    let markdown = result["markdown"].as_str().unwrap();
+    assert!(markdown.starts_with("## 固定幅のブロックを借りる\n"));
+    assert!(markdown.contains("prefix_bytes") && markdown.contains("正常なEOF"));
+    assert!(!markdown.contains("状態に応じて次の長さ") && !markdown.contains("project-local text"));
+    assert_eq!(
+        result["subsections"][0]["reference"],
+        "FILE_FOLDS.md#状態に応じて次の長さを指定する"
+    );
+    for (reference, code) in [
+        ("../FILE_FOLDS.md", "unknown_reference"),
+        ("FILE_FOLDS.md#absent", "unknown_reference_section"),
+    ] {
+        let (failed, result) = tool(&mut session, "describe", json!({"reference":reference}));
+        assert!(failed && diagnostic(&result, code), "{result}");
+    }
+    let (failed, result) = tool(
+        &mut session,
+        "describe",
+        json!({"reference":section,"kind":"i32"}),
+    );
+    assert!(failed && diagnostic(&result, "invalid_arguments"));
+    session.close();
+}
+
+#[test]
 fn mcp_describes_accepted_node_and_edit_fields() {
     let temp = tempfile::tempdir().unwrap();
     let mut session = Session::open_as("mcp", &temp.path().join("project.spg.json"));
@@ -3311,6 +3359,11 @@ fn shell_calls_share_mcp_bodies_revision_guards_and_diagnostics() {
         ("apply", edit.clone(), true),
         ("overview", json!({"names":["fee"]}), true),
         ("describe", json!({"tool":"apply"}), true),
+        (
+            "describe",
+            json!({"reference":"FILE_FOLDS.md#固定幅のブロックを借りる"}),
+            true,
+        ),
         ("apply", edit, false),
     ] {
         let mut mcp = Session::open_as("mcp", &left);

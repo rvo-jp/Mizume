@@ -107,7 +107,7 @@ fn definition(kind: Tool, catalog: Catalog) -> Value {
         ),
         Tool::Describe => typed_tool::<Describe>(
             name,
-            "Read the node guide or a schema. Use edit for an individual edit and kind for an individual node. For a tool, describe its advertised compact schema on a compact connection, or set detail:full for all definitions.",
+            "Read the node guide, a reference section, or a schema. Set reference to a filename or a filename#section link from the guide. Use edit for an individual edit and kind for an individual node. For a tool, describe its advertised compact schema on a compact connection, or set detail:full for all definitions.",
             true,
         ),
         Tool::Apply => typed_tool::<Apply>(

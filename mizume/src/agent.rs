@@ -7,6 +7,7 @@ mod edits;
 mod mcp;
 mod overview;
 mod protocol;
+mod reference;
 mod request_shape;
 mod session;
 
@@ -236,7 +237,7 @@ struct Recover {
 #[serde(
     deny_unknown_fields,
     untagged,
-    expecting = "an empty object or one tool, edit, or kind selector"
+    expecting = "an empty object or one tool, edit, kind, or reference selector"
 )]
 enum Describe {
     Edit {
@@ -254,6 +255,9 @@ enum Describe {
     Tool {
         tool: String,
         detail: Option<Catalog>,
+    },
+    Reference {
+        reference: String,
     },
     Guide {
         #[serde(rename = "tool")]
@@ -482,6 +486,7 @@ fn describe(args: Describe, catalog: Catalog) -> Outcome<Value> {
         Describe::Edit { edit, field } => return describe_item(SchemaItem::Edit, edit, field),
         Describe::Node { kind, field } => return describe_item(SchemaItem::Node, kind, field),
         Describe::Tool { tool, detail } => (tool, detail),
+        Describe::Reference { reference: target } => return reference::describe(&target),
         Describe::Guide { .. } => return Ok(json!({"nodes": catalog::node_guide()})),
     };
     tools(detail.unwrap_or(catalog))
