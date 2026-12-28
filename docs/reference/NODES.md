@@ -24,7 +24,7 @@
 
 ## 外部の C 宣言と資源
 
-`c_export`、`c_import`、`native_archive`、`with_c_resource` は [ABI と借用・解放](C_INTEROP.md) を参照。ヘッダーや既存ライブラリとの照合は [外部の C 宣言と検査](C_CONTRACTS.md) にある。
+`c_export`、`c_import`、`with_c_resource` は [ABI と借用・解放](C_INTEROP.md) を参照。`native_archive` は [外部アーカイブの版指定](NATIVE_LINKS.md#外部アーカイブの版を固定する) で扱う。ヘッダーや既存ライブラリとの照合は [外部の C 宣言と検査](C_CONTRACTS.md) にある。
 
 ## 実行入口と要求
 
