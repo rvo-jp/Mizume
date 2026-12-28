@@ -5,18 +5,6 @@
 
 ## 外部アーカイブの版を固定する
 
-共有の `native_archive` を更新する際に、既存の C 宣言を引き継げるか確かめるには `apply` または `deliver` で `update_native_archive` を使う。
-
-```json
-{"op":"update_native_archive","id":12,"header":"include/dependency.h","sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}
-```
-
-`id` は共有依存のノード。プロジェクト内の C ヘッダーと、新しい `sha256` またはターゲット別の `targets` を一つ指定する。Kernel はこの依存を直接参照する C インポート、資源経由のインポート、資源の取得と解放を集める。この編集時点の宣言を、ヘッダー内の型と実際に参照する C シンボルに現在のターゲットの Clang で照合し、合う場合に版の指定を更新する。`refactorings` の `native_archive` と `checked_import_symbols` で依存 ID と照合件数を返す。シンボルの欠落、型や名前の不一致では `c_header_binding_mismatch`、引数の宣言が省略されている形式では `unsupported_c_prototype` を返す。
-
-アーカイブの `sha256` または `targets` を変更する場合、すでに外部資源の無効化を宣言した C インポートは、同じ操作の `import_invalidations:[{"import":21,"invalidates":[17]}]` で新版の契約を確認する。省略は `c_import_invalidation_unconfirmed`。同じ資源 ID を指定すれば引き継ぎ、空配列で解除し、新しい無効化も指定できる。対象はこの共有依存の C インポートに限り、重複や別の宣言は `invalid_native_archive_invalidation` で拒否する。Kernel は新しい宣言を使ってすべての資源範囲を再検査してから依存版を更新する。 [依存を変更した回帰試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_native_archive.py)
-
-ヘッダーがアーカイブに対応することは依存を選定する側が確認する。ヘッダーが読み込む付随ファイルも元の相対配置で用意する。アーカイブのハッシュ、実際のリンク、保存した動作は通常の `deliver` で検査する。ターゲットが複数ある場合は各環境で照合する。 [libdeflate の版更新](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/C_HEADER_BINDINGS.md#引数付きの資源取得と依存更新を検査する)・[Zstandard の版更新](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/ZSTD_RESOURCES.md#二版の発行)
-
 macOS または GNU/Linux で統合先を固定するには、`c_import.archive` に自己完結した `.a` の SHA-256 を小文字で指定する。MCP サーバーや CLI を起動する側の環境変数 `MIZUME_NATIVE_ARCHIVES` に、実行を許可するアーカイブを置いた絶対ディレクトリを設定する。ファイル名は `<SHA-256>.a` とする。パスやリンカーフラグを SPG の操作から渡す必要はない。
 
 Linux ではターゲット用にビルドした ELF 静的アーカイブを使う。動的ライブラリにリンクする場合は外部依存を PIC でビルドする。 [動的ライブラリの出力名](C_INTEROP.md#c-から呼べる動的ライブラリ)
@@ -32,6 +20,34 @@ macOS のユニバーサル静的アーカイブを一つのハッシュで固�
 アーカイブを使うネイティブリンクには、対象の標準C++ライブラリを加える。GNU/Linuxでは標準の数値関数を解決するため `libm` も加える。
 
 アーカイブが見つからないか指定した内容と異なる場合、宣言したシンボルがない場合は診断を返す。`artifact:"object"` は引き続き外部リンク用のオブジェクトを生成し、リンク先を選ぶ外部ビルドが依存版を管理する。 [再ビルド手順](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/SIMDUTF_OBSERVATIONS.md#同じハッシュでアーカイブを再ビルドする)・[二つの simdutf リリースの検証](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/SIMDUTF_OBSERVATIONS.md#外部ビルドで-simdutf-を差し替える)
+
+## 共有依存の版を更新する
+
+共有の `native_archive` を更新する際に、既存の C 宣言を引き継げるか確かめるには `apply` または `deliver` で `update_native_archive` を使う。
+
+```json
+{"op":"update_native_archive","id":12,"header":"include/dependency.h","sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}
+```
+
+`id` は共有依存のノード。プロジェクト内の C ヘッダーと、新しい `sha256` またはターゲット別の `targets` を一つ指定する。Kernel はこの依存を直接参照する C インポート、資源経由のインポート、資源の取得と解放を集める。この編集時点の宣言を、ヘッダー内の型と実際に参照する C シンボルに現在のターゲットの Clang で照合し、合う場合に版の指定を更新する。`refactorings` の `native_archive` と `checked_import_symbols` で依存 ID と照合件数を返す。シンボルの欠落、型や名前の不一致では `c_header_binding_mismatch`、引数の宣言が省略されている形式では `unsupported_c_prototype` を返す。
+
+アーカイブの `sha256` または `targets` を変更する場合、すでに外部資源の無効化を宣言した C インポートは、同じ操作の `import_invalidations:[{"import":21,"invalidates":[17]}]` で新版の契約を確認する。省略は `c_import_invalidation_unconfirmed`。同じ資源 ID を指定すれば引き継ぎ、空配列で解除し、新しい無効化も指定できる。対象はこの共有依存の C インポートに限り、重複や別の宣言は `invalid_native_archive_invalidation` で拒否する。Kernel は新しい宣言を使ってすべての資源範囲を再検査してから依存版を更新する。 [依存を変更した回帰試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_native_archive.py)
+
+ヘッダーがアーカイブに対応することは依存を選定する側が確認する。ヘッダーが読み込む付随ファイルも元の相対配置で用意する。アーカイブのハッシュ、実際のリンク、保存した動作は通常の `deliver` で検査する。ターゲットが複数ある場合は各環境で照合する。 [libdeflate の版更新](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/C_HEADER_BINDINGS.md#引数付きの資源取得と依存更新を検査する)・[Zstandard の版更新](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/ZSTD_RESOURCES.md#二版の発行)
+
+## 確定版の C 公開関数を静的アーカイブにする
+
+`build` またはセッションの `compile` で `artifact:"static_archive"` と拡張子 `.a` の出力名を指定する。確定版から自己完結した C 公開関数の静的アーカイブを生成し、応答の `archive_sha256` に生成したバイト列の SHA-256 を返す。別の Mizume プロジェクトへ渡す場合は、ホストが `<SHA-256>.a` として配置し、利用側が上記の共有依存にその値を指定する。
+
+```json
+{"artifact":"static_archive","output":"libprovider.a"}
+```
+
+生成した位置独立オブジェクトを、GNU/Linux では GNU `ar`、macOS では Apple `libtool` の決定的な形式でまとめる。既存の出力ファイルがある場合は `output_exists` を返す。公開関数が外部インポートに到達する場合は `static_archive_requires_self_contained_library` を返す。依存のあるライブラリを組み立てる場合は、`object` の出力を利用側のビルドでリンクする。 [GNU ar の形式](https://sourceware.org/binutils/docs/binutils/ar-cmdline.html)・[Apple libtool の形式](https://github.com/apple-oss-distributions/cctools/blob/main/misc/libtool.c)
+
+`deliver` でも `artifact:"static_archive"` を指定できる。少なくとも一つの保存済み C 公開関数の実行例が必要。Kernel は候補の `.a` の全メンバーを検証用の共有ライブラリへリンクし、その入口を実行する。合格した場合は、リンクに使った `.a` を発行し、`artifact.sha256` にそのハッシュを返す。承認済みの外部検査を設定した場合は、発行候補の `.a` が検査プログラムに渡る。 [GNU ld の全メンバー指定](https://sourceware.org/binutils/docs/ld/Options.html#index-_002d_002dwhole_002darchive)・[Apple ld のアーカイブ指定](https://github.com/apple-oss-distributions/ld64/blob/main/doc/man/man1/ld-classic.1)・[発行と C++ リンクの試験](../../mizume/tests/session/native.rs)
+
+配布する `.a` と C ヘッダーを同じ確定版から生成する場合は、`overview` に `include_snapshot_sha256:true` を指定し、得られた `revision` と `snapshot_sha256` を渡す。`deliver` を `edits:[]` で使えば、同じ指定を `build` の `artifact:"c_header"` にも渡せる。どちらかが一致しなければファイルを生成しない。発行時に編集する場合は、発行した版を同じ接続から照会する。 [確定版を指定する操作](AGENT_TOOLS.md#mcp-ツール)
 
 ## 実行物に選ばれる高速化
 
@@ -54,17 +70,3 @@ macOSとGNU/Linuxのarm64では、実行入口から到達するSHA-256圧縮関
 macOS arm64のC公開成果物では、同じ照合を公開関数から到達する範囲に適用する。単体オブジェクト、静的アーカイブ、共有ライブラリに命令を生成できる。C公開例は候補成果物を使う。関数を直接観測する例、代入、内部プローブにはSPGの計算を生成する。 [C++からの照合](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/BINARY_LAYOUT.md#cから借りた入力と出力でsha-256を使う)
 
 GNU/Linux arm64の実行ファイルでは、SHAとCRCが起動時に一度取得したCPU機能を共有し、各命令の可否を個別に判定する。機能が得られない場合はSHAのSPGの計算とCRCの表を使う。この判定を生成する実行ファイルでは `getauxval` を外部アーカイブから定義できない。 [LinuxのCPU機能](https://docs.kernel.org/arch/arm64/elf_hwcaps.html)
-
-## 確定版の C 公開関数を静的アーカイブにする
-
-`build` またはセッションの `compile` で `artifact:"static_archive"` と拡張子 `.a` の出力名を指定する。確定版から自己完結した C 公開関数の静的アーカイブを生成し、応答の `archive_sha256` に生成したバイト列の SHA-256 を返す。別の Mizume プロジェクトへ渡す場合は、ホストが `<SHA-256>.a` として配置し、利用側が上記の共有依存にその値を指定する。
-
-```json
-{"artifact":"static_archive","output":"libprovider.a"}
-```
-
-生成した位置独立オブジェクトを、GNU/Linux では GNU `ar`、macOS では Apple `libtool` の決定的な形式でまとめる。既存の出力ファイルがある場合は `output_exists` を返す。公開関数が外部インポートに到達する場合は `static_archive_requires_self_contained_library` を返す。依存のあるライブラリを組み立てる場合は、`object` の出力を利用側のビルドでリンクする。 [GNU ar の形式](https://sourceware.org/binutils/docs/binutils/ar-cmdline.html)・[Apple libtool の形式](https://github.com/apple-oss-distributions/cctools/blob/main/misc/libtool.c)
-
-`deliver` でも `artifact:"static_archive"` を指定できる。少なくとも一つの保存済み C 公開関数の実行例が必要。Kernel は候補の `.a` の全メンバーを検証用の共有ライブラリへリンクし、その入口を実行する。合格した場合は、リンクに使った `.a` を発行し、`artifact.sha256` にそのハッシュを返す。承認済みの外部検査を設定した場合は、発行候補の `.a` が検査プログラムに渡る。 [GNU ld の全メンバー指定](https://sourceware.org/binutils/docs/ld/Options.html#index-_002d_002dwhole_002darchive)・[Apple ld のアーカイブ指定](https://github.com/apple-oss-distributions/ld64/blob/main/doc/man/man1/ld-classic.1)・[発行と C++ リンクの試験](../../mizume/tests/session/native.rs)
-
-配布する `.a` と C ヘッダーを同じ確定版から生成する場合は、`overview` に `include_snapshot_sha256:true` を指定し、得られた `revision` と `snapshot_sha256` を渡す。`deliver` を `edits:[]` で使えば、同じ指定を `build` の `artifact:"c_header"` にも渡せる。どちらかが一致しなければファイルを生成しない。発行時に編集する場合は、発行した版を同じ接続から照会する。 [確定版を指定する操作](AGENT_TOOLS.md#mcp-ツール)
