@@ -14,7 +14,7 @@
 | 共同の条件と実行順、同時に扱う資源 | [同じ補完に課す要求](INCOMPLETE_DESIGNS.md)・[局所検証](REQUIREMENT_COMPOSITION.md)・[撤回できる数値制約](REVOCABLE_BOUNDS.md)・[共有容量](RESOURCE_SCHEDULES.md)・[記憶領域の共用](STORAGE_REUSE.md) |
 | 個別の要求が受理されるか、どの資源を引き続き使えるか | [成否の契約](RESOURCE_ACCEPTANCE.md)・[資源の引渡し](RESOURCE_ASSIGNMENT.md) |
 | 公開まで値をどう持ち、何が読まれるか | [成果の保持](OUTCOME_VALUES.md)・[借用と寿命](BORROWED_VALUES.md)・[順序付きの逐次公開](ORDERED_PUBLICATION.md)・[公開世代と物理領域](PUBLISHED_SNAPSHOTS.md) |
-| 作用順と共同の公開・観測 | [作用順の契約](EFFECT_ORDER.md)・[一括公開](ATOMIC_OBSERVATIONS.md)・[利用側に分かる情報](PUBLICATION_VISIBILITY.md)・[進行の約束](PROGRESS_CONTRACTS.md)・[時間内に開始する条件](TIMED_START.md) |
+| 作用順と共同の公開・観測 | [作用順の契約](EFFECT_ORDER.md)・[一括公開](ATOMIC_OBSERVATIONS.md)・[確定を照合する証拠の隠蔽](PROVENANCE_INTERFACES.md)・[利用側に分かる情報](PUBLICATION_VISIBILITY.md)・[進行の約束](PROGRESS_CONTRACTS.md)・[時間内に開始する条件](TIMED_START.md) |
 | 同じ実行から取り込んだ履歴の合成 | [履歴の切点と記録の版](HISTORY_COORDINATES.md) |
 | 同じ参照を扱い、いつ実アドレスを固定するか | [公開参照の同一性](OBSERVABLE_IDENTITY.md) |
 | 既存の約束を保つ編集とモジュールの差替え | [公開操作を共有する場合](MODULE_INTERFACES.md)・[受け手の旧状態を隠した更新記録](UPDATE_RECORDS.md)・[独立に実装できる操作群](MODULE_DECOMPOSITION.md)・[編集の意味](PROGRAM_EDITS.md)・[元データの更新](VIEW_UPDATES.md)・[他ビューを保持する更新](INDEPENDENT_VIEW_UPDATES.md)・[整数の編集条件](INTEGER_EDITS.md)・[重なり合う編集グループ](EDIT_GROUPS.md)・[集計の変更](EDITABLE_AGGREGATES.md) |
