@@ -155,6 +155,7 @@ pub(crate) struct VerifiedRelease {
     draft: Draft,
     commit: PreparedCommit,
     product: ReleaseProduct,
+    retention_checked: bool,
     verified_requirements: Vec<Id>,
 }
 
@@ -249,7 +250,8 @@ impl Kernel {
             ));
         }
         if release.retain_preflight {
-            if (candidate.has_native_imports() && release.policy.native_headers().is_empty())
+            if !release.policy.permits_retention()
+                || (candidate.has_native_imports() && release.policy.native_headers().is_empty())
                 || ((!artifact.is_library() || settings.preserve_from.is_some())
                     && native::crc32::may_select(candidate))
                 || (native::equivalence::proof_receipt::approval().is_some()
@@ -295,6 +297,7 @@ impl Kernel {
                 policy: release.policy.file().cloned(),
                 max_fold_buffer_bytes: settings.max_fold_buffer_bytes,
             },
+            retention_checked: release.retain_preflight,
             verified_requirements: verified.native,
         })
     }
@@ -344,6 +347,9 @@ impl Kernel {
     }
 
     pub(crate) fn retain_release(&self, release: VerifiedRelease) -> Outcome<PreflightedRelease> {
+        if !release.retention_checked {
+            return Err(retention_unavailable());
+        }
         let receipt = self.fingerprint_release(&release)?;
         Ok(PreflightedRelease { release, receipt })
     }

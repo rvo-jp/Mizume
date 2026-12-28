@@ -177,16 +177,18 @@ mod tests {
         kernel.set_entry(Some(entry)).unwrap();
         kernel.commit(None, None).unwrap();
 
-        kernel.begin(1).unwrap();
-        kernel
-            .replace(value, node(json!({"kind":"i32","value":23})))
-            .unwrap();
-        kernel
-            .insert(node(
-                json!({"kind":"requirement","statement":"Return the new code",
+        let edit = |kernel: &mut Kernel| {
+            kernel.begin(1).unwrap();
+            kernel
+                .replace(value, node(json!({"kind":"i32","value":23})))
+                .unwrap();
+            kernel
+                .insert(node(
+                    json!({"kind":"requirement","statement":"Return the new code",
             "targets":[entry],"retained":true,"inputs":[],"exit_code":23}),
-            ))
-            .unwrap();
+                ))
+                .unwrap();
+        };
         let output = kernel.directory().join("product");
         let policy_path = root.path().join("policy.json");
         let original_policy = br#"{"format":1,"artifact":"executable","max_fold_buffer_bytes":32}"#;
@@ -204,6 +206,18 @@ mod tests {
             policy: None,
             migration: None,
         };
+        edit(&mut kernel);
+        let immediate = ReleaseRequest::new(&policy, AllocationMode::Fresh, false, false).unwrap();
+        let immediate = kernel
+            .stage_release(&checks, &immediate, &output, true)
+            .unwrap();
+        let error = kernel
+            .retain_release(immediate)
+            .err()
+            .expect("ordinary verification permits no retention");
+        assert_eq!(error[0].code, "preflight_retention_unavailable");
+
+        edit(&mut kernel);
         let error = kernel
             .stage_release(&checks, &request, &output, false)
             .err()
