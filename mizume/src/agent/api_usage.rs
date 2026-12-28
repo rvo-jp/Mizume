@@ -413,7 +413,7 @@ pub(super) fn decision(
     case: ExampleQuery,
     summary: impl FnOnce(Id) -> Value,
 ) -> Outcome<Value> {
-    let comparisons = compare_cases(graph, memberships, entries, case)?;
+    let comparisons = compare_cases(graph, entries, case)?;
     let mut result = match comparisons.select() {
         Ok((id, _)) => {
             let mut parameter_budget = ParameterBudget::default();
@@ -699,7 +699,7 @@ pub(super) fn project(
 ) -> Outcome<Value> {
     let entries = || roots.iter().map(|(id, _)| *id);
     let comparisons = case
-        .map(|case| compare_cases(graph, memberships, entries(), case))
+        .map(|case| compare_cases(graph, entries(), case))
         .transpose()?;
     let key = if c_api { "exports" } else { "functions" };
     if roots.is_empty() {

@@ -1,7 +1,7 @@
 use super::protocol::Request;
 use super::{
     Apply, MAX_NAMES, ResponseDetail,
-    api_cases::{EXAMPLE_QUERY_DESCRIPTION, ExampleQuery, compare_cases},
+    api_cases::{EXAMPLE_QUERY_DESCRIPTION, ExampleQuery, MatchingExamples, compare_cases},
     edits::apply_checked,
 };
 use crate::{
@@ -107,7 +107,7 @@ pub(super) fn alias(kernel: &mut Kernel, args: Alias) -> Outcome<Value> {
     kernel.require_revision(revision)?;
     let module = resolve_module(graph, &args.module)?;
     let entries = candidates(graph, module, &args.names)?;
-    let comparisons = compare_cases(graph, &graph.function_memberships(), entries, args.case)?;
+    let comparisons = compare_cases(graph, entries, args.case)?;
     let (source, example) = match comparisons.select() {
         Ok(selected) => selected,
         Err(mut receipt) => {
@@ -140,7 +140,7 @@ pub(super) fn alias(kernel: &mut Kernel, args: Alias) -> Outcome<Value> {
         kernel,
         Some(&RetargetedCExamples {
             export: id,
-            sources: example.to_vec(),
+            sources: example.ids().to_vec(),
         }),
         |kernel, response| {
             response["verified_change"] = checked_change(kernel, id, &node, args.inherit_examples)?;
@@ -152,8 +152,8 @@ pub(super) fn alias(kernel: &mut Kernel, args: Alias) -> Outcome<Value> {
                             "verified_alias_examples_count":result["verified_alias_examples_count"],
                             "verified_requirements_count":result["verified_requirements_count"]});
     match example {
-        [id] => receipt["example"] = json!(id),
-        ids => receipt["examples"] = json!(ids),
+        MatchingExamples::Single { id } => receipt["example"] = json!(id),
+        MatchingExamples::All { ids } => receipt["examples"] = json!(ids),
     }
     Ok(receipt)
 }

@@ -3,7 +3,7 @@ use crate::{
     check::fixtures::{example_target_matches, saved_result_compatible},
     effects::{Effect, EffectIndex},
     kernel::{Kernel, Outcome, failure},
-    model::{FileEffect, Graph, Id, Input, Literal, Membership, Node, ReturnValue},
+    model::{FileEffect, Graph, Id, Input, Literal, Node, ReturnValue},
     native,
 };
 use serde::{Deserialize, Serialize};
@@ -154,13 +154,13 @@ impl ExampleQuery {
 
 #[derive(Serialize)]
 #[serde(untagged)]
-enum MatchingExamples {
+pub(super) enum MatchingExamples {
     Single { id: Id },
     All { ids: Vec<Id> },
 }
 
 impl MatchingExamples {
-    fn ids(&self) -> &[Id] {
+    pub(super) fn ids(&self) -> &[Id] {
         match self {
             Self::Single { id } => std::slice::from_ref(id),
             Self::All { ids } => ids,
@@ -313,16 +313,16 @@ pub(super) struct Comparisons(BTreeMap<Id, ExampleVerdict>);
 
 pub(super) fn compare_cases(
     graph: &Graph,
-    memberships: &BTreeMap<Id, Membership>,
     entries: impl IntoIterator<Item = Id>,
     case: ExampleQuery,
 ) -> Outcome<Comparisons> {
     let cases = case.resolve(graph)?;
     let first = &cases[0];
+    let memberships = graph.function_memberships();
     let mut verdicts = BTreeMap::new();
     let mut eligible = BTreeMap::new();
     for id in entries {
-        if example_target_matches(graph, memberships, id, first.expected.ty(), &first.inputs) {
+        if example_target_matches(graph, &memberships, id, first.expected.ty(), &first.inputs) {
             eligible.insert(id, vec![ExampleEvidence::default(); cases.len()]);
         } else {
             verdicts.insert(id, ExampleVerdict::Incompatible);
@@ -387,7 +387,7 @@ impl Comparisons {
         json!(coverage)
     }
 
-    pub(super) fn select(&self) -> Result<(Id, &[Id]), Value> {
+    pub(super) fn select(&self) -> Result<(Id, &MatchingExamples), Value> {
         let verdicts = &self.0;
         for (id, verdict) in verdicts {
             if let ExampleVerdict::Conflicting {
@@ -419,7 +419,7 @@ impl Comparisons {
             (Some((first, _)), Some((second, _))) => {
                 Err(json!({"status":"ambiguous","exports":[first,second]}))
             }
-            (Some((id, examples)), None) => Ok((id, examples.ids())),
+            (Some(entry), None) => Ok(entry),
         }
     }
 }
