@@ -23,7 +23,7 @@ Mizume 本体の設計判断に使う結論と、その根拠への入口。 [�
 
 ### Research B
 
-正本の候補では、公開する振る舞い、維持する変更の約束、確定した履歴のうち、後で必要な区別を保持する。入力名と出力順を宣言した新規処理の対照では、同じ正本から二つの実行を生成し、旧版の操作や履歴を維持する約束なしに出力順を改訂できた。 [正本に保持する条件](https://github.com/rvo-jp/Mizume/blob/c101b0f508627ef74c77f1ef36972aa3c5eac11a/research/b-spg/PROGRAM_CORE.md)・[B の表現案と問い](https://github.com/rvo-jp/Mizume/blob/c101b0f508627ef74c77f1ef36972aa3c5eac11a/research/b-spg/REPRESENTATION.md#表現を選ぶための問い)
+正本の候補では、公開する振る舞い、維持する変更の約束、確定した履歴のうち、後で必要な区別を保持する。入力名と出力順を宣言した新規処理の対照では、同じ正本から二つの実行を生成し、旧版の操作や履歴を維持する約束なしに出力順を改訂できた。 [正本に保持する条件](https://github.com/rvo-jp/Mizume/blob/fa77946f1e99ca4c9dca71dc376f48343d621bef/research/b-spg/PROGRAM_CORE.md)・[B の表現案と問い](https://github.com/rvo-jp/Mizume/blob/fa77946f1e99ca4c9dca71dc376f48343d621bef/research/b-spg/REPRESENTATION.md#表現を選ぶための問い)
 
 - **内部の差し替え。** 有限状態の逐次モデルでは、群の外の操作が群内の後続応答を変えない場合に限り、他群の状態を読まずに各群を実装できる。例えば設定変更の影響は、変更、取得、読取りの三操作を順に行って初めて観測できる。 [独立な操作群を分ける条件](https://github.com/rvo-jp/Mizume/blob/72d67ebcfdb32ed20b262d4043e9d073c85b1f18/research/b-spg/MODULE_DECOMPOSITION.md#独立な操作群の必要十分条件)
 - **運用の根拠の引継ぎ。** 改訂後も同じ結果を保証できる範囲を、実際に取得した版と、保持した観測から導く。同じ取得結果で閾値だけを変える場合、新しい閾値が旧版の不採用値の最大値より大きく、採用値の最小値以下なら、採否を保てる。 [規則を変えても結果が保たれる範囲](https://github.com/rvo-jp/Mizume/blob/1d4fcdf43d4b6528f61690c2731be0ae079fb9ce/research/b-spg/MODULE_INTERFACES.md#新しい規則でも結果が変わらない範囲)
