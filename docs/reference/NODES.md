@@ -30,4 +30,4 @@
 
 - `command_line`、実行例の引数と標準入出力は [入口の宣言と実行条件](FILE_IO.md)・[CLI の保存例](SESSION.md#基本操作) を参照。
 - 関数の引数、戻り値、出力バッファは [公開関数の保存例](VERIFICATION.md) を参照。全入力で保つ条件は [戻り値の契約](RESULT_CONTRACTS.md)、実行経路と上限は [ファイル作用と読み取り予算](FILE_POLICY.md) にある。
-- `delegation`、`parameter_flow`、`forbid_calls` は [公開境界と呼び出しの編集](EDITING.md)・[条件分岐の補完](COMPLETION.md#保存例から条件分岐を組み立てる) を参照。
+- `delegation`、`parameter_flow`、`forbid_calls` は [公開境界と呼び出しの編集](EDITING.md)・[条件分岐の補完](COMPLETION.md#保存例から条件分岐を組み立てる)・[C のバイト処理の委譲](C_CONTRACTS.md#c-ヘッダーからバイト処理の公開入口を作る) を参照。

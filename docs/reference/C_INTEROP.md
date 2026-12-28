@@ -23,7 +23,7 @@ C 公開引数 `mutable_bytes` は `void *, size_t` を書き込み用の `byte_
 
 ## 外部 C が更新するバイト長
 
-バイト引数の長さを C 関数が更新する場合、`c_import.result` で `record`、C 戻り値の `returned` フィールド、`lengths` を指定する。`lengths` の各要素は引数位置 `parameter` と更新後の `size` フィールド `field` を指定する。例えば `{"record":48,"returned":49,"lengths":[{"parameter":0,"field":50}]}` は引数位置0の長さをフィールド50へ保存する。少なくとも一つのバイト引数を指定し、同じ位置やフィールドを繰り返さない。対応するレコードや型が一致しない場合は `invalid_c_import_result` を返す。 [宣言形式](NODES.md)
+バイト引数の長さを C 関数が更新する場合、`c_import.result` で `record`、C 戻り値の `returned` フィールド、`lengths` を指定する。`lengths` の各要素は引数位置 `parameter` と更新後の `size` フィールド `field` を指定する。例えば `{"record":48,"returned":49,"lengths":[{"parameter":0,"field":50}]}` は引数位置0の長さをフィールド50へ保存する。`lengths[].parameter` は C 宣言の論理引数を0から数え、バイト引数を選ぶ。`returned` と `lengths` でレコードの全フィールドを一度ずつ指定する。少なくとも一つの長さを指定し、同じ引数位置を繰り返さない。対応するレコードや型が一致しない場合は `invalid_c_import_result` を返す。
 
 指定した長さは各ビューの長さで初期化し、独立した `size_t *` で渡す。指定しないバイト引数は長さを値で渡す。`const_u8_bytes` と `mutable_u8_bytes` のデータポインタは `const uint8_t *` と `uint8_t *` で、SPG の借用型は `byte_view` と `byte_output`。C の戻り値を含むレコードは `unsafe_c_call` 一回で取得し、同じ呼び出しの出力バイトと照合できる。C が返した長さは観測値で、元のビューの容量を変更しない。C 実装はデータと長さのポインタを保持せず、借りた範囲を守る。返された長さを使う前に呼び出しの状態と元の容量を確認する。 [型・幅・出力を照合する試験](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/benchmarks/native/test_native_archive.py)
 

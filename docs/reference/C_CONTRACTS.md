@@ -109,7 +109,7 @@ mizume observe-library contract.spg.json --bundle dist/runtime.json public.h inp
  "retained":true}
 ```
 
-`views` はバイトビューだけを数えた 0 始まりの位置。省略すると C 宣言の順で全ビューを使い、空配列なら初期値を返す。Kernel が各ビューを指定順に一度ずつ渡し、戻り値を次の呼び出しの状態にする。生成した関数を `accumulator` と同じモジュールに公開し、C 宣言とリンケージを元のヘッダーに照合する。最大32入口、各15ビュー。グループ内で失敗すると作業版を保持する。
+保持する委譲条件は `delegation:{"function":ID,"views":[0,1]}` の形で、指定したバイト処理を各ビューへ順番に適用する。`views` はバイトビューだけを数えた 0 始まりの位置。省略すると C 宣言の順で全ビューを使い、空配列なら初期値を返す。Kernel が各ビューを指定順に一度ずつ渡し、戻り値を次の呼び出しの状態にする。生成した関数を `accumulator` と同じモジュールに公開し、C 宣言とリンケージを元のヘッダーに照合する。最大32入口、各15ビュー。グループ内で失敗すると作業版を保持する。
 
 `retained:true` は C 公開宣言ごとに同じ順序と委譲先を保持条件として保存する。後の検証では、同型の別のビューへの差し替えや呼び出しの省略を診断する。委譲先の計算は、公開入口の利用例や別の契約で確認する。`refactorings[].declared_exports` の各項目には C 宣言の `id`、実装の `function`、保存した場合は `requirement` が入る。 [CRC32C の公開入口](https://github.com/rvo-jp/Mizume/blob/f7d8dbcb28c81b057e43c4e2ff7dbc42ab8c4724/docs/studies/C_HEADER_BINDINGS.md#バイト処理の公開入口を組み立てる)
 
